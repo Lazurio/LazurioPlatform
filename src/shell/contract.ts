@@ -188,16 +188,15 @@ export type ShellSetupItem = Readonly<
  * whenever the Launchpad cannot tell GitHub's state. */
 export type ShellSetup = Readonly<{
   /** Buddy's step where the Environment has him (decision F65, additive in
-   * v1): `ready` when he is signed in and the person confirmed his names,
-   * `unknown` while that cannot be read. Absent: no Buddy here. */
+   * v1): `ready` when the person confirmed his names, `unknown` while that
+   * cannot be read. Absent: no Buddy here. */
   buddy?: "ready" | "missing" | "unknown";
   /** What Buddy's step needs next before the person met him (decision F60's
    * addendum of 2026-10-26, additive in v1), only with `buddy` `missing`
-   * while his names are not confirmed: `sign-in` until he is signed in, then
-   * `introduce`. Absent once the names are confirmed, a later sign-out
-   * included, whenever it is not known, and without Buddy. Never a name or a
-   * code. */
-  buddyNext?: "sign-in" | "introduce";
+   * while his names are not confirmed: `introduce`, his meeting. Absent
+   * once the names are confirmed, whenever it is not known, and without
+   * Buddy. Never a name or a code. */
+  buddyNext?: "introduce";
   /** Absent: not known. `ready`: an agent can work here (the person's
    * sign-in or the Organization's AI); additive in v1 (root decision 0201). */
   ai?: "ready" | "missing";
@@ -292,8 +291,8 @@ export type ShellBuddySignal = Readonly<{
 export type ShellBuddy = Readonly<{
   origin: string;
   /** The sign by his avatar (plan LZD-0033), only for Buddy GEN4 on the
-   * person's own Osobní Prostředí, whose Launchpad follows it; absent for
-   * Buddy GEN3 and wherever the account names him. */
+   * person's own Osobní Prostředí, whose Launchpad follows it; absent
+   * wherever the account names him. */
   signal?: ShellBuddySignal;
 }>;
 
@@ -317,6 +316,22 @@ export type Shell = Readonly<{
    * worker's address then retires. Absent otherwise, and always absent on a
    * page that belongs to no Environment. */
   offlineGuide?: true;
+  /** True where the current Environment lets its Chat draw Lazurio's tools
+   * and the profile in its own left panel instead of the rail (F36's addendum
+   * of 2026-12-23, additive in v1): `subscribePanel` says so to the page and
+   * `<lazurio-tools>` and `<lazurio-profile>` draw. `<lazurio-product>` draws
+   * then too, and in the column head of MausBot stands for the switch (F36's
+   * addendum of 2026-12-29). Absent, the panel is off and these elements draw
+   * nothing. A Launchpad sends it only while its Machine
+   * handover permits it (`entry.chat_panel`). */
+  chatPanel?: true;
+  /** The version of Lazurio the current Environment can be updated to now
+   * (F36's addendum of 2026-12-29, additive in v1): `<lazurio-profile>`
+   * announces it and leads to the Environment's Settings, where the update
+   * is. A Launchpad sends it only with `chatPanel`; absent while there is
+   * none, while an update runs and where none can be started, and always
+   * absent on a page that belongs to no Environment. */
+  updateTo?: string;
   operator: ShellOperator;
   environments: readonly ShellEnvironment[];
   organizations: readonly ShellOrganization[];
@@ -387,6 +402,12 @@ export function isShellUrl(value: unknown): value is string {
     return false;
   }
 }
+
+/** A version as a release of Lazurio is named, bounded: it is only shown. The
+ * producer asks this too and does not announce another one, which would cost
+ * the whole document. */
+export const isShellVersion = (value: unknown): value is string =>
+  text(value, 64) && /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(value);
 
 /** An address of `lazurio.shell.v1`, which is always the page's own document
  * (its host provides it, or the elements read it on the page's own origin):
@@ -659,8 +680,7 @@ export function parseShellSetup(
     // Buddy's next part only beside his step that is missing.
     !(
       buddyNext === undefined ||
-      (buddy === "missing" &&
-        (buddyNext === "sign-in" || buddyNext === "introduce"))
+      (buddy === "missing" && buddyNext === "introduce")
     ) ||
     !(ai === undefined || ai === "ready" || ai === "missing") ||
     (github !== "connected" && github !== "missing") ||
@@ -770,7 +790,10 @@ export function parseShellTheme(
  * shape beside a current Environment, which it describes, and absent (not
  * even null) on a page that belongs to no Environment. So is the optional
  * `offlineGuide` (decision F41): absent, false or true beside a current
- * Environment, kept only when true. The optional `signOut` (F36's addendum
+ * Environment, kept only when true. So is the optional `chatPanel` (F36's
+ * addendum of 2026-12-23). The optional `updateTo` (F36's addendum of
+ * 2026-12-29) is absent, null or a version beside a current Environment,
+ * kept only when it is one. The optional `signOut` (F36's addendum
  * of 2026-10-16) is absent, null or an address as the Dashboard's; kept only
  * when it is one. The optional `audience` (decision F55) is absent, null or
  * `public` beside a current Environment, kept only when `public`. The
@@ -807,6 +830,22 @@ export function parseShell(input: unknown): Shell | null {
     (current === null && offlineGuide !== undefined)
   )
     return null;
+  const chatPanel = input.chatPanel;
+  if (
+    !(chatPanel === undefined || typeof chatPanel === "boolean") ||
+    (current === null && chatPanel !== undefined)
+  )
+    return null;
+  const updateTo = input.updateTo;
+  if (
+    !(
+      updateTo === undefined ||
+      updateTo === null ||
+      isShellVersion(updateTo)
+    ) ||
+    (current === null && updateTo !== undefined)
+  )
+    return null;
   // A public Environment's audience describes the current Environment too.
   const audience = input.audience;
   if (
@@ -839,6 +878,8 @@ export function parseShell(input: unknown): Shell | null {
     current: current as string | null,
     ...(setup === undefined ? {} : { setup }),
     ...(offlineGuide === true ? { offlineGuide } : {}),
+    ...(chatPanel === true ? { chatPanel } : {}),
+    ...(typeof updateTo === "string" ? { updateTo } : {}),
     operator: shared.operator,
     environments: shared.environments,
     organizations: shared.organizations,
@@ -981,14 +1022,12 @@ export type AccountApplication = Readonly<{
   url: string;
   /** The person's application role there (decision 0234). */
   role: "admin" | "user";
-  /** The source's statement that the Application serves an MCP server at
-   * `<url>/mcp` (plan LZD-0037), taken from the Application's one source of
-   * truth (the Dashboard's producer, HumanAndMachine-ai/Dashboard#557). Apps
-   * offers to connect it only where its own probe also finds the
-   * Application's host admitting MCP sign-in for that origin; the probe
-   * cannot see behind the gateway, so a wrong statement shows after sign-in
-   * as a connection without tools (until the gateway answers `/mcp` only for
-   * an Application that declares it, HumanAndMachine-ai/Machines#1382). */
+  /** The source's optional statement that the Application serves MCP at
+   * `<url>/mcp`. A missing value is unknown: the current account producer
+   * omits Auth's null hint. Unless explicitly false, the host's probe may
+   * offer sign-in. Only a verified get_app_context answer from the selected
+   * connection proves a working Application connection; the probe sees the
+   * gateway and cannot establish whether the Application behind it has MCP. */
   mcp?: boolean;
 }>;
 

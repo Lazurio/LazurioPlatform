@@ -103,7 +103,7 @@ test("the name the person creates in Composio: the Organization's words in Camel
     ["Příklad s.r.o.", "PrikladSRO"],
     ["lazurio_example_organization", "LazurioExampleOrganization"],
     ["LazurioExampleOrganization", "LazurioExampleOrganization"],
-    ["Spectoda", "Spectoda"],
+    ["Northwind", "Northwind"],
     ["iOS Studio", "IOSStudio"],
     ["3M Česko", "Org3MCesko"],
     ["  Acme -- Corp!  ", "AcmeCorp"],
@@ -132,11 +132,11 @@ test("every name Composio allows for the Organization matches it, the one the di
       "elsewhere",
     );
   }
-  // The real organizations keep matching.
+  // Existing names without a separator keep matching.
   for (const [display, name] of [
     ["Human and Machine", "humanandmachine"],
-    ["Spectoda", "spectoda"],
-    ["Lumbio", "lumbio"],
+    ["Northwind", "northwind"],
+    ["Contoso", "contoso"],
   ] as const)
     expect(verdict(display, name)).toBe("matches");
   // Each Organization's own Composio name matches it.
@@ -199,21 +199,21 @@ test("the verdict over the account's organizations", () => {
     current: "jana_workspace",
   });
   expect(
-    composioOrganizationVerdict(named, listed("spectoda", "spectoda")),
+    composioOrganizationVerdict(named, listed("northwind", "northwind")),
   ).toEqual({
     kind: "missing",
     name: "Human and Machine",
-    current: "spectoda",
+    current: "northwind",
   });
   expect(
     composioOrganizationVerdict(
       named,
-      listed("spectoda", "spectoda", "Human and Machine", "humanandmachine"),
+      listed("northwind", "northwind", "Human and Machine", "humanandmachine"),
     ),
   ).toEqual({
     kind: "ambiguous",
     name: "Human and Machine",
-    current: "spectoda",
+    current: "northwind",
   });
 });
 

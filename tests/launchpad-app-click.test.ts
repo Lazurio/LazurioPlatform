@@ -1,15 +1,15 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { browserSocketUrl, connectCdp } from "../src/browser/people/cdp";
+import { connectCdp } from "../src/browser/people/cdp";
 import { initializeHandoverFolder } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
 import { bootElementId } from "../src/launchpad/boot";
 import type { AuthFetcher } from "../src/launchpad/hosted-trust";
 import { startLaunchpad } from "../src/launchpad/server";
+import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 import { binding, handoverEntry } from "./fixtures/machine-bindings";
 import organization from "./fixtures/machine-context.json";
 import { freePort } from "./fixtures/ports";
@@ -29,8 +29,6 @@ import { freePort } from "./fixtures/ports";
 const chrome: string | null = (() => {
   const named = process.env.LAZURIO_TEST_CHROME;
   if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
   for (const name of [
     "google-chrome",
     "google-chrome-stable",
@@ -42,7 +40,6 @@ const chrome: string | null = (() => {
   }
   return null;
 })();
-const posix = process.platform !== "win32";
 const uid = process.getuid?.() ?? -1;
 
 const host = "workspace.example.lazurio.io";
@@ -155,22 +152,12 @@ async function headlessChrome(executable: string) {
       "--disable-gpu",
       // The runners' Linux user namespaces refuse Chrome's own sandbox;
       // only this test's loopback pages are opened.
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     { stdout: "ignore", stderr: "ignore" },
   );
-  const portFile = join(profile, "DevToolsActivePort");
-  const started = Date.now();
-  // A cold Chrome on a Linux runner that runs four test files at once can
-  // take longer than 15 s to write its port (#1065's shards); 45 s, as in
-  // public-vault.test.ts.
-  while (!existsSync(portFile)) {
-    if (Date.now() - started > 45_000) throw new Error("Chrome did not start");
-    await Bun.sleep(100);
-  }
-  const port = Number((await readFile(portFile, "utf8")).split("\n")[0]);
-  const cdp = await connectCdp(await browserSocketUrl(port));
+  const cdp = await connectCdp(await chromeDevToolsSocket(profile));
   const { targetId } = (await cdp.send("Target.createTarget", {
     url: "about:blank",
   })) as { targetId: string };
@@ -255,7 +242,7 @@ const look = (app: string) =>
   `({ ready: document.documentElement.hasAttribute("data-ready"), href: ${tab(app)}?.href ?? null })`;
 const click = (app: string) => `(${tab(app)}.click(), true)`;
 
-test.skipIf(chrome === null || !posix || uid === 0)(
+test.skipIf(chrome === null || uid === 0)(
   "a plain click on Chat or Automate follows the recorded origin and asks the Launchpad for no pairing",
   async () => {
     if (chrome === null) return;

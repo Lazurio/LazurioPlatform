@@ -32,7 +32,7 @@ export const brainPin: BrainPin = Object.freeze({
 });
 
 /** The server's address: loopback only, the port every client of the brain
- * already uses (Hermes, Executor, the Launchpad's memory page). */
+ * already uses (Executor, the Launchpad's memory page). */
 export const brainPort = 3131;
 export const brainUrl = `http://127.0.0.1:${brainPort}`;
 
@@ -60,7 +60,7 @@ export type BrainPaths = Readonly<{
   releases: string;
   /** The interim installer's command, taken over in place. */
   interimCommand: string;
-  /** Machines' system command on a free Environment (`workspace_hermes`). */
+  /** Machines' system command on a free Environment. */
   machinesCommand: string;
   units: string;
   brain: string;

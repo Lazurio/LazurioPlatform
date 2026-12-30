@@ -77,6 +77,9 @@ export function launchpadBoot(
     /** Buddy GEN4's sign as the Launchpad follows it, as the shell
      * document carries it. */
     buddySignal?: BuddySignal | undefined;
+    /** Whether the handover permits Chat's own left panel, as the shell
+     * document says it. */
+    chatPanel?: boolean | undefined;
   }>,
 ): LaunchpadBoot {
   let shell: Shell | null = null;
@@ -94,6 +97,7 @@ export function launchpadBoot(
         ...(input.buddySignal === undefined
           ? {}
           : { buddySignal: input.buddySignal }),
+        chatPanel: input.chatPanel === true,
       }),
       input.tailnet,
     );

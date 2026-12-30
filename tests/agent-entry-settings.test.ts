@@ -16,6 +16,7 @@ import { type FakeRelay, fakeRelay } from "./fixtures/fake-relay";
 import {
   binding,
   bindings,
+  entries,
   handoverEntry,
   withBrowser,
   withEnvironmentRelay,
@@ -42,6 +43,31 @@ const beside = {
   cs: "- **Lazurio jen ve vlastním prohlížeči uživatele.**",
   en: "- **Lazurio only in the user's own browser.**",
 } as const;
+// LazurioPlatform#1536: an acting Environment whose handover names no relay
+// is told that its agents cannot open colleagues' applications and not to
+// run `lazurio apps`, which would answer `relay-absent`.
+const notHere = {
+  cs: "- **Aplikace kolegů.** Agenti tohoto Prostředí aplikace kolegů zatím otevřít nemohou: jeho předání neuvádí relay do Lazuria. Příkazy `lazurio apps` tady nespouštěj, odpověděly by `relay-absent`. Aplikace, které kolegové uživateli zpřístupnili, otevře uživatel ve svém prohlížeči v Apps; jinou cestu dovnitř nehledej a nikdy se v nich nepřihlašuj.",
+  en: "- **Colleagues' applications.** Agents of this Environment cannot open colleagues' applications yet: its handover names no relay to Lazurio. Do not run `lazurio apps` here; it would answer `relay-absent`. The user opens the applications colleagues share with them in their own browser from Apps; do not look for another way in and never sign in there.",
+} as const;
+// The browser entries of a work Environment of one operator and of a personal
+// one, with the relay the commands need.
+const { team: _team, ...operatorOwner } = organization.owner;
+const withRelay = {
+  organization: binding({
+    ...organization,
+    owner: operatorOwner,
+    entry: withEnvironmentRelay(
+      withBrowser(entries.organization, "workspace.example.lazurio.io"),
+    ),
+  }),
+  personal: binding({
+    ...personal,
+    entry: withEnvironmentRelay(
+      withBrowser(entries.personal, "example.lazurio.io"),
+    ),
+  }),
+};
 
 const manualOf = (
   preset: PresetName,
@@ -56,15 +82,32 @@ const manualOf = (
 
 test("the manual's rule on colleagues' applications, exactly as the contract words it, right after Lazurio only in the user's own browser", () => {
   for (const locale of ["cs", "en"] as const) {
-    for (const [preset, machine] of [
-      ["hosted-organization-personal", bindings.organizationBrowser],
-      ["hosted-personal", bindings.personalBrowser],
+    for (const [preset, machine, without] of [
+      [
+        "hosted-organization-personal",
+        withRelay.organization,
+        bindings.organizationBrowser,
+      ],
+      ["hosted-personal", withRelay.personal, bindings.personalBrowser],
     ] as const) {
       const manual = manualOf(preset, machine, locale);
       expect(manual).toContain(rule[locale]);
+      expect(manual).not.toContain(notHere[locale]);
       const lines = manual.split("\n");
       const at = lines.indexOf(rule[locale]);
       expect(lines[at - 1]?.startsWith(beside[locale])).toBe(true);
+      // Without the relay in the handover: never the commands, only the
+      // sentence that they are not available here (LazurioPlatform#1536).
+      const plain = manualOf(preset, without, locale);
+      expect(plain).not.toContain(rule[locale]);
+      expect(plain).not.toContain("lazurio apps shared");
+      expect(plain).toContain(notHere[locale]);
+      const plainLines = plain.split("\n");
+      expect(
+        plainLines[plainLines.indexOf(notHere[locale]) - 1]?.startsWith(
+          beside[locale],
+        ),
+      ).toBe(true);
     }
     // Not on a Team Environment (out of the contract's scope), and not
     // where there is no Environment browser to open an application in.
@@ -232,102 +275,96 @@ function workDocument(host: string, relay: boolean, listenPort: number) {
   };
 }
 
-test.skipIf(process.platform === "win32")(
-  "POST /api/agent-entry: the switch read through the relay as this Environment, never as the person, and the Dashboard page",
-  async () => {
-    const host = "work03.example.lazurio.io";
-    let state: "on" | "off" | "down" = "on";
-    const relay = await fakeRelay(() =>
-      state === "down" ? new Response("", { status: 502 }) : listAnswer(state),
-    );
-    cleanups.push(() => relay.close());
-    const port = freePort();
-    const ask = await hostedLaunchpad(
-      "hosted-organization-personal",
-      workDocument(host, true, port),
-      host,
-      port,
-      relay,
-    );
-    expect(await ask()).toEqual({
-      status: 200,
-      body: { available: true, agentEntry: "on", page },
-    });
-    state = "off";
-    expect((await ask()).body).toEqual({
-      available: true,
-      agentEntry: "off",
-      page,
-    });
-    // Not readable now: unknown with its reason, never "off".
-    state = "down";
-    expect((await ask()).body).toEqual({
-      available: true,
-      agentEntry: null,
-      reason: "relay-unreachable",
-      page,
-    });
-    // Only the relay's read path, with nothing of the person: no cookie,
-    // no token.
-    expect(relay.requests.length).toBe(3);
-    for (const request of relay.requests) {
-      expect([request.method, request.path]).toEqual([
-        "GET",
-        "/shared-applications",
-      ]);
-      expect(request.headers.cookie).toBeUndefined();
-      expect(request.headers.authorization).toBeUndefined();
-    }
-  },
-);
+test("POST /api/agent-entry: the switch read through the relay as this Environment, never as the person, and the Dashboard page", async () => {
+  const host = "work03.example.lazurio.io";
+  let state: "on" | "off" | "down" = "on";
+  const relay = await fakeRelay(() =>
+    state === "down" ? new Response("", { status: 502 }) : listAnswer(state),
+  );
+  cleanups.push(() => relay.close());
+  const port = freePort();
+  const ask = await hostedLaunchpad(
+    "hosted-organization-personal",
+    workDocument(host, true, port),
+    host,
+    port,
+    relay,
+  );
+  expect(await ask()).toEqual({
+    status: 200,
+    body: { available: true, agentEntry: "on", page },
+  });
+  state = "off";
+  expect((await ask()).body).toEqual({
+    available: true,
+    agentEntry: "off",
+    page,
+  });
+  // Not readable now: unknown with its reason, never "off".
+  state = "down";
+  expect((await ask()).body).toEqual({
+    available: true,
+    agentEntry: null,
+    reason: "relay-unreachable",
+    page,
+  });
+  // Only the relay's read path, with nothing of the person: no cookie,
+  // no token.
+  expect(relay.requests.length).toBe(3);
+  for (const request of relay.requests) {
+    expect([request.method, request.path]).toEqual([
+      "GET",
+      "/shared-applications",
+    ]);
+    expect(request.headers.cookie).toBeUndefined();
+    expect(request.headers.authorization).toBeUndefined();
+  }
+});
 
-test.skipIf(process.platform === "win32")(
-  "POST /api/agent-entry: no switch where the Environment has no relay or is a Team's, and a personal one's page is the Dashboard home",
-  async () => {
-    const relay = await fakeRelay(() => listAnswer("on"));
-    cleanups.push(() => relay.close());
-    const host = "work03.example.lazurio.io";
-    const port = freePort();
-    const noRelay = await hostedLaunchpad(
-      "hosted-organization-personal",
-      workDocument(host, false, port),
-      host,
-      port,
-      relay,
-    );
-    expect(await noRelay()).toEqual({
-      status: 200,
-      body: { available: false },
-    });
-    const teamPort = freePort();
-    const team = await hostedLaunchpad(
-      "hosted-organization-team",
-      { ...workDocument(host, true, teamPort), owner: organization.owner },
-      host,
-      teamPort,
-      relay,
-    );
-    expect((await team()).body).toEqual({ available: false });
-    expect(relay.requests).toEqual([]);
+test("POST /api/agent-entry: no switch where the Environment has no relay or is a Team's, and a personal one's page is the Dashboard home", async () => {
+  const relay = await fakeRelay(() => listAnswer("on"));
+  cleanups.push(() => relay.close());
+  const host = "work03.example.lazurio.io";
+  const port = freePort();
+  const noRelay = await hostedLaunchpad(
+    "hosted-organization-personal",
+    workDocument(host, false, port),
+    host,
+    port,
+    relay,
+  );
+  expect(await noRelay()).toEqual({
+    status: 200,
+    body: { available: false },
+  });
+  const teamPort = freePort();
+  const team = await hostedLaunchpad(
+    "hosted-organization-team",
+    { ...workDocument(host, true, teamPort), owner: organization.owner },
+    host,
+    teamPort,
+    relay,
+  );
+  expect((await team()).body).toEqual({ available: false });
+  expect(relay.requests).toEqual([]);
 
-    const personalHost = "example.lazurio.io";
-    const personalPort = freePort();
-    const own = await hostedLaunchpad(
-      "hosted-personal",
-      {
-        ...personal,
-        entry: withEnvironmentRelay(
-          withBrowser(handoverEntry(personalHost, personalPort), personalHost),
-        ),
-      },
-      personalHost,
-      personalPort,
-      relay,
-    );
-    expect((await own()).body).toEqual({
-      available: true,
-      agentEntry: "on",
-      page: "https://dashboard.lazurio.ai/home",
-    });
-  },
-);
+  const personalHost = "example.lazurio.io";
+  const personalPort = freePort();
+  const own = await hostedLaunchpad(
+    "hosted-personal",
+    {
+      ...personal,
+      entry: withEnvironmentRelay(
+        withBrowser(handoverEntry(personalHost, personalPort), personalHost),
+      ),
+    },
+    personalHost,
+    personalPort,
+    relay,
+  );
+  expect((await own()).body).toEqual({
+    available: true,
+    agentEntry: "on",
+    page: "https://dashboard.lazurio.ai/home",
+  });
+});

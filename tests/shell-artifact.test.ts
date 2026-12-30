@@ -39,7 +39,6 @@ import { tarEntries } from "./fixtures/ustar";
 // tests/browser-contract-artifact.test.ts runs the contract's vectors against
 // the packed module.
 
-const posixTest = test.skipIf(process.platform === "win32");
 const root = join(import.meta.dir, "..");
 const vendor = join(root, "src", "shell", "vendor");
 const browserContractSource = join(root, "src", "browser", "contract");
@@ -131,25 +130,22 @@ test("the packed shell.js is the script the Launchpad embeds, byte for byte", ()
   );
 });
 
-posixTest(
-  "the packed script and fonts are the bytes the Launchpad serves under /.lazurio/",
-  async () => {
-    await privatePage(async (get) => {
-      const served = async (path: string) => {
-        const answer = await get(path);
-        expect(answer.status).toBe(200);
-        return sha256Hex(new Uint8Array(await answer.arrayBuffer()));
-      };
-      expect(await served("/.lazurio/shell.js")).toBe(
-        sha256Hex(bytesOf("shell.js")),
+test("the packed script and fonts are the bytes the Launchpad serves under /.lazurio/", async () => {
+  await privatePage(async (get) => {
+    const served = async (path: string) => {
+      const answer = await get(path);
+      expect(answer.status).toBe(200);
+      return sha256Hex(new Uint8Array(await answer.arrayBuffer()));
+    };
+    expect(await served("/.lazurio/shell.js")).toBe(
+      sha256Hex(bytesOf("shell.js")),
+    );
+    for (const { file } of shellFonts)
+      expect(await served(`/.lazurio/fonts/${file}`)).toBe(
+        sha256Hex(bytesOf(`fonts/${file}`)),
       );
-      for (const { file } of shellFonts)
-        expect(await served(`/.lazurio/fonts/${file}`)).toBe(
-          sha256Hex(bytesOf(`fonts/${file}`)),
-        );
-    });
-  },
-);
+  });
+});
 
 test("the fonts are the vendored files with their licences, beside the licences of the Platform and of Iconoir", async () => {
   const fontLicences = (await readdir(join(vendor, "fonts"))).filter((name) =>
@@ -326,26 +322,23 @@ test("the same inputs give the same archive: sorted regular files, 0644, owner 0
   expect(sha256Hex(await buildShellArtifact(release))).toBe(sha256Hex(archive));
 }, 60_000);
 
-posixTest(
-  "a standard tar unpacks exactly the packed files, without a warning",
-  async () => {
-    const directory = join(scratch, "unpacked");
-    await mkdir(directory);
-    const file = join(scratch, shellArtifactFile);
-    await writeFile(file, archive);
-    const result = await runChild(["tar", "-xzf", file, "-C", directory]);
-    expect(result.stderr).toBe("");
-    expect(result.exitCode).toBe(0);
-    const unpacked = [
-      ...new Bun.Glob("**").scanSync({ cwd: directory, dot: true }),
-    ].sort();
-    expect(unpacked).toEqual([...packed.keys()].sort());
-    for (const path of unpacked)
-      expect(sha256Hex(await readFile(join(directory, path)))).toBe(
-        sha256Hex(bytesOf(path)),
-      );
-  },
-);
+test("a standard tar unpacks exactly the packed files, without a warning", async () => {
+  const directory = join(scratch, "unpacked");
+  await mkdir(directory);
+  const file = join(scratch, shellArtifactFile);
+  await writeFile(file, archive);
+  const result = await runChild(["tar", "-xzf", file, "-C", directory]);
+  expect(result.stderr).toBe("");
+  expect(result.exitCode).toBe(0);
+  const unpacked = [
+    ...new Bun.Glob("**").scanSync({ cwd: directory, dot: true }),
+  ].sort();
+  expect(unpacked).toEqual([...packed.keys()].sort());
+  for (const path of unpacked)
+    expect(sha256Hex(await readFile(join(directory, path)))).toBe(
+      sha256Hex(bytesOf(path)),
+    );
+});
 
 test("contract.js reads the documents in code without a DOM, as the source does", async () => {
   // The guard of this test: no DOM here, so any access would throw.

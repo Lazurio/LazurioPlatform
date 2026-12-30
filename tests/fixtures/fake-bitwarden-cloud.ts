@@ -7,9 +7,12 @@ import {
   type BitwardenConnection,
   personalVaultContextOf,
   personalVaultName,
+  vaultContextOf,
 } from "../../src/vault/context";
 import { bitwardenRegions } from "../../src/vault/endpoints";
 import type { VaultHost, VaultJournalEntry } from "../../src/vault/flow";
+import { personalVaultContext } from "../../src/vault/host";
+import { pilotContextOf } from "../../src/vault/legacy-0197/context";
 import type { BitwardenPin } from "../../src/vault/pin";
 import {
   deriveMasterKey,
@@ -93,6 +96,8 @@ export async function startFakeBitwardenCloud(home: string) {
     /** The token answer leaves the KDF out: the prelogin says it. */
     kdfInToken: true,
     rateLimit: false,
+    /** Every API-key sign-in is refused with this answer instead (#959). */
+    tokenRefusal: null as Readonly<{ status: number; body: unknown }> | null,
   };
   const membersFile = (organization: string) =>
     join(world, `members-${organization}`);
@@ -285,6 +290,8 @@ export async function startFakeBitwardenCloud(home: string) {
         });
       }
       if (url.pathname === "/connect/token") {
+        if (flags.tokenRefusal !== null)
+          return json(flags.tokenRefusal.body, flags.tokenRefusal.status);
         // A person's password grant meets new-device verification: never
         // what this Platform sends.
         if (value.grant_type !== "client_credentials")
@@ -308,6 +315,43 @@ export async function startFakeBitwardenCloud(home: string) {
           value.deviceType !== "21"
         )
           return json({ error: "invalid_client" }, 400);
+        // An accepted key without a client version: the cloud's Identity
+        // refuses it (bitwarden/server `ClientVersionValidator`).
+        if (
+          !/^\d+\.\d+\.\d+$/.test(
+            request.headers.get("bitwarden-client-version") ?? "",
+          )
+        )
+          return json(
+            {
+              error: "version_header_missing",
+              error_description: "No client version header found",
+              ErrorModel: { Message: "No client version header found" },
+            },
+            400,
+          );
+        // An account with v2 encryption and a client below the minimum for
+        // it (bitwarden/server `main`, `MinimumClientVersionForV2Encryption`
+        // 2026.10.1 as of 2026-12-05): refused before its keys are given.
+        const version = (request.headers.get("bitwarden-client-version") ?? "")
+          .split(".")
+          .map(Number);
+        const [year = 0, month = 0, patch = 0] = version;
+        if (
+          account.protectedUserKey.startsWith("7.") &&
+          year * 10_000 + month * 100 + patch < 2026_10_01
+        )
+          return json(
+            {
+              error: "invalid_client_version",
+              error_description:
+                "Please update your app to continue using Bitwarden",
+              ErrorModel: {
+                Message: "Please update your app to continue using Bitwarden",
+              },
+            },
+            400,
+          );
         return json({
           access_token: `eyJhbGciOiJub25lIn0.${Buffer.from(JSON.stringify({ sub: account.id })).toString("base64url")}.signature`,
           expires_in: 3600,
@@ -711,6 +755,56 @@ export async function personalContext(connection: string) {
   });
   if (context === null) throw new Error("Expected a personal Environment");
   return context;
+}
+
+/** The personal Environment `example` connected the 0197 way: its pilot's
+ * custody as F43 wrote it (invented values) under the host's directory, and
+ * the context the production composition reads for it (src/vault/host.ts
+ * `personalVaultContext`), with the connection read at `connection` (the
+ * host's by default). */
+export async function personalPilot(
+  host: Pick<VaultHost, "directory" | "connection">,
+) {
+  const handover = personalHandoverAt("example.lazurio.io", null);
+  const own = vaultContextOf({ handover, environment: "personal" });
+  const pilot = pilotContextOf({ handover, environment: "personal" });
+  if (own.kind !== "unsupported" || pilot === null)
+    throw new Error("Expected a pilot's handover");
+  const directory = host.directory(pilot.host, pilot.address);
+  const custody = async (name: string, value: unknown) => {
+    await mkdir(join(directory, "bw"), { recursive: true, mode: 0o700 });
+    await writeFile(join(directory, "bw", name), JSON.stringify(value), {
+      mode: 0o600,
+    });
+  };
+  await custody("lazurio-account.json", {
+    email: pilot.account,
+    server: pilot.vault,
+    deviceIdentifier: "0b9e2f3a-5c1d-4e8f-9a7b-1c2d3e4f5a6b",
+    masterPassword: "a".repeat(43),
+    createdAt: "2026-10-01T00:00:00.000Z",
+    clientId: "user.6a5f4e3d-2c1b-4a9f-8e7d-6c5b4a3f2e1d",
+    clientSecret: "a1b2c3d4e5f6a1b2",
+  });
+  await custody("lazurio-vault.json", {
+    organizationId: "0b9e2f3a-5c1d-4e8f-9a7b-1c2d3e4f5a6b",
+    collectionId: "6a5f4e3d-2c1b-4a9f-8e7d-6c5b4a3f2e1d",
+    fingerprint: "invented-fingerprint-phrase",
+  });
+  return {
+    directory,
+    contextAt:
+      (connection = host.connection): VaultHost["context"] =>
+      () =>
+        personalVaultContext({
+          handover,
+          owner: "example",
+          own,
+          pilot,
+          directory: host.directory,
+          connection,
+        }),
+  };
 }
 
 /** A vault host on a private home with the fake cloud and release, whose

@@ -80,7 +80,6 @@ const localProfile = {
   purpose: "human",
   locale: "en",
   detail: "concise",
-  coordination: "direct",
 } as const;
 
 type World = Readonly<{
@@ -212,6 +211,8 @@ function context(
       }),
       machineContext: options.machineContext ?? (async () => null),
       health: options.health ?? (async () => ({ kind: "none" })),
+      // A Folder read again by recover (#1400) never waits in a test.
+      sleep: async () => {},
     },
   };
 }
@@ -621,7 +622,7 @@ test("a missing required tool fails, a missing recommended one needs attention",
 // this Environment does not reach GitHub over SSH as that account needs
 // attention; a working link is ok. The status runs the sign-in's own proof
 // (GitHub's host keys and ssh -T), answered here by the fake runner.
-test.skipIf(process.platform === "win32" || realSshKeygen === null)(
+test.skipIf(realSshKeygen === null)(
   "--sign-in: gh signed in without a working SSH link needs attention, a working one is ok",
   async () => {
     const world = await createWorld({
@@ -741,65 +742,59 @@ test.skipIf(process.platform === "win32" || realSshKeygen === null)(
 // account's used-up rate limit is signed in and needs attention as
 // `github-rate-limited`, never as a missing sign-in; no key list, meta or
 // ssh is asked meanwhile.
-test.skipIf(process.platform === "win32")(
-  "--sign-in: gh refused for GitHub's rate limit is signed in and rate-limited",
-  async () => {
-    const world = await createWorld({
-      tools: ["gh", "composio", "ssh", "ssh-keygen"],
-    });
-    const asked: string[] = [];
-    const limited: ToolRunner = async (command) => {
-      const name = command[0]?.split("/").at(-1);
-      const args = command.slice(1).join(" ");
-      if (name === "gh" && args === "auth status --json hosts")
-        return {
-          exitCode: 0,
-          stdout: JSON.stringify({
-            hosts: {
-              "github.com": [
-                {
-                  state: "error",
-                  error:
-                    "HTTP 403: API rate limit exceeded for user ID 583231. (https://api.github.com/)",
-                  active: true,
-                  login: "octo",
-                  tokenSource: "keyring",
-                },
-              ],
-            },
-          }),
-          stderr: "",
-        };
-      if (name === "gh" && args === "api rate_limit")
-        return {
-          exitCode: 0,
-          stdout: JSON.stringify({
-            resources: { core: { remaining: 0, reset: 1_795_471_566 } },
-          }),
-          stderr: "",
-        };
-      if (name === "gh" || name === "ssh") asked.push(`${name} ${args}`);
-      return toolRun(command, 10_000, {});
-    };
-    const answer = await doctor(world, ["--sign-in"], { toolRun: limited });
-    expect(answer.code).toBe(exitAttention);
-    expect(find(answer.json, "tool", "gh")).toMatchObject({
-      outcome: "warn",
-      reason: "github-rate-limited",
-      context: { tool: "gh", signIn: "signed-in" },
-    });
-    expect(
-      asked.filter(
-        (call) =>
-          call.startsWith("gh api") ||
-          call.startsWith("ssh ") ||
-          call === "ssh",
-      ),
-    ).toEqual([]);
-    expectSameAnswer(answer.human, answer.json);
-  },
-  30_000,
-);
+test("--sign-in: gh refused for GitHub's rate limit is signed in and rate-limited", async () => {
+  const world = await createWorld({
+    tools: ["gh", "composio", "ssh", "ssh-keygen"],
+  });
+  const asked: string[] = [];
+  const limited: ToolRunner = async (command) => {
+    const name = command[0]?.split("/").at(-1);
+    const args = command.slice(1).join(" ");
+    if (name === "gh" && args === "auth status --json hosts")
+      return {
+        exitCode: 0,
+        stdout: JSON.stringify({
+          hosts: {
+            "github.com": [
+              {
+                state: "error",
+                error:
+                  "HTTP 403: API rate limit exceeded for user ID 583231. (https://api.github.com/)",
+                active: true,
+                login: "octo",
+                tokenSource: "keyring",
+              },
+            ],
+          },
+        }),
+        stderr: "",
+      };
+    if (name === "gh" && args === "api rate_limit")
+      return {
+        exitCode: 0,
+        stdout: JSON.stringify({
+          resources: { core: { remaining: 0, reset: 1_795_471_566 } },
+        }),
+        stderr: "",
+      };
+    if (name === "gh" || name === "ssh") asked.push(`${name} ${args}`);
+    return toolRun(command, 10_000, {});
+  };
+  const answer = await doctor(world, ["--sign-in"], { toolRun: limited });
+  expect(answer.code).toBe(exitAttention);
+  expect(find(answer.json, "tool", "gh")).toMatchObject({
+    outcome: "warn",
+    reason: "github-rate-limited",
+    context: { tool: "gh", signIn: "signed-in" },
+  });
+  expect(
+    asked.filter(
+      (call) =>
+        call.startsWith("gh api") || call.startsWith("ssh ") || call === "ssh",
+    ),
+  ).toEqual([]);
+  expectSameAnswer(answer.human, answer.json);
+}, 30_000);
 
 test("a module that is not executable needs attention with its typed reason", async () => {
   const world = await createWorld();
@@ -904,204 +899,192 @@ test("the Personalspace's modules are never named or counted (launchpad-parity B
   expectSameAnswer(result.human, result.json);
 });
 
-test.skipIf(process.platform === "win32")(
-  "hosted: a top-level entry the Folder does not own is reported, a workstation's own files are not",
-  async () => {
-    // Decision F10's addendum of 2026-11-03: such an entry no longer stops a
-    // refresh, so doctor names it instead.
-    const hosted = await createWorld({ hosted: true });
-    const clean = await doctor(hosted);
-    expect(find(clean.json, "folder-top-level")).toEqual({
-      id: "folder-top-level",
-      outcome: "ok",
-    });
-    await mkdir(join(hosted.folder, "drafts"));
-    await writeFile(join(hosted.folder, "poznámky.txt"), "not Lazurio's");
-    const foreign = await doctor(hosted);
-    expect(foreign.code).toBe(exitAttention);
-    expect(find(foreign.json, "folder-top-level")).toEqual({
-      id: "folder-top-level",
-      outcome: "warn",
-      reason: "foreign-entries",
-      context: { entries: 2, entry: "drafts" },
-    });
-    expectSameAnswer(foreign.human, foreign.json);
-    // A top level that cannot be listed is unknown, never `ok` (Pablo's
-    // review of #817); root lists any directory, so it is not tried there.
-    if (process.getuid?.() !== 0) {
-      await chmod(hosted.folder, 0o300);
-      try {
-        expect(find((await doctor(hosted)).json, "folder-top-level")).toEqual({
-          id: "folder-top-level",
-          outcome: "warn",
-          reason: "top-level-unreadable",
-        });
-      } finally {
-        await chmod(hosted.folder, 0o700);
-      }
+test("hosted: a top-level entry the Folder does not own is reported, a workstation's own files are not", async () => {
+  // Decision F10's addendum of 2026-11-03: such an entry no longer stops a
+  // refresh, so doctor names it instead.
+  const hosted = await createWorld({ hosted: true });
+  const clean = await doctor(hosted);
+  expect(find(clean.json, "folder-top-level")).toEqual({
+    id: "folder-top-level",
+    outcome: "ok",
+  });
+  await mkdir(join(hosted.folder, "drafts"));
+  await writeFile(join(hosted.folder, "poznámky.txt"), "not Lazurio's");
+  const foreign = await doctor(hosted);
+  expect(foreign.code).toBe(exitAttention);
+  expect(find(foreign.json, "folder-top-level")).toEqual({
+    id: "folder-top-level",
+    outcome: "warn",
+    reason: "foreign-entries",
+    context: { entries: 2, entry: "drafts" },
+  });
+  expectSameAnswer(foreign.human, foreign.json);
+  // A top level that cannot be listed is unknown, never `ok` (Pablo's
+  // review of #817); root lists any directory, so it is not tried there.
+  if (process.getuid?.() !== 0) {
+    await chmod(hosted.folder, 0o300);
+    try {
+      expect(find((await doctor(hosted)).json, "folder-top-level")).toEqual({
+        id: "folder-top-level",
+        outcome: "warn",
+        reason: "top-level-unreadable",
+      });
+    } finally {
+      await chmod(hosted.folder, 0o700);
     }
-    const workstation = await createWorld();
-    await writeFile(join(workstation.folder, "notes.txt"), "the person's own");
-    expect(find((await doctor(workstation)).json, "folder-top-level")).toEqual({
-      id: "folder-top-level",
-      outcome: "ok",
-    });
-  },
-);
+  }
+  const workstation = await createWorld();
+  await writeFile(join(workstation.folder, "notes.txt"), "the person's own");
+  expect(find((await doctor(workstation)).json, "folder-top-level")).toEqual({
+    id: "folder-top-level",
+    outcome: "ok",
+  });
+});
 
-test.skipIf(process.platform === "win32")(
-  "hosted: the recorded binding against the live handover, by reason only",
-  async () => {
-    const world = await createWorld({ hosted: true });
-    const recorded = digestOf(handoverDocument());
-    const live = (document: unknown, digest: string) => async () => ({
-      context: document as never,
-      digest,
+test("hosted: the recorded binding against the live handover, by reason only", async () => {
+  const world = await createWorld({ hosted: true });
+  const recorded = digestOf(handoverDocument());
+  const live = (document: unknown, digest: string) => async () => ({
+    context: document as never,
+    digest,
+  });
+  const same = await doctor(world, [], {
+    machineContext: live(handoverDocument(), recorded),
+  });
+  expect(find(same.json, "machine-binding")).toEqual({
+    id: "machine-binding",
+    outcome: "ok",
+    context: { machineKind: "workspace-vm" },
+  });
+  expect(find(same.json, "machine-entry")).toEqual({
+    id: "machine-entry",
+    outcome: "ok",
+  });
+  const rewritten = "d".repeat(64);
+  const changed = await doctor(world, [], {
+    machineContext: live(handoverDocument(), rewritten),
+  });
+  expect(changed.code).toBe(exitAttention);
+  expect(find(changed.json, "machine-binding")).toEqual({
+    id: "machine-binding",
+    outcome: "warn",
+    reason: "handover-changed",
+  });
+  const other = await doctor(world, [], {
+    machineContext: live(handoverDocument("other-vm"), rewritten),
+  });
+  expect(find(other.json, "machine-binding")?.reason).toBe(
+    "machine-identity-changed",
+  );
+  const absent = await doctor(world);
+  expect(find(absent.json, "machine-binding")?.reason).toBe(
+    "handover-unreadable",
+  );
+  for (const result of [same, changed, other, absent]) {
+    for (const digest of [recorded, rewritten]) {
+      expect(result.stdout).not.toContain(digest);
+      expect(result.human).not.toContain(digest);
+    }
+    expect(result.stdout).not.toContain("other-vm");
+    expectTierOne(result.stdout, world);
+    expectSameAnswer(result.human, result.json);
+  }
+});
+
+test("hosted: an Owner Organization the handover names by another login is another Machine without the same recorded id, whatever its organization_key (F10, addendum 2026-11-27)", async () => {
+  const world = await createWorld({ hosted: true });
+  // The Folder recorded `example` without an Organization id; the
+  // handover now names `exampleorg`, its organization_key `ExampleOrg`.
+  const relabelled = (organizationKey: string) => ({
+    ...handoverDocument(),
+    owner: {
+      ...handoverDocument().owner,
+      organization: "exampleorg",
+      organization_key: organizationKey,
+    },
+  });
+  const live = (document: unknown) => async () => ({
+    context: document as never,
+    digest: digestOf(document),
+  });
+  const results = [];
+  for (const key of ["ExampleOrg", "AnotherOrg"]) {
+    const result = await doctor(world, [], {
+      machineContext: live(relabelled(key)),
     });
-    const same = await doctor(world, [], {
-      machineContext: live(handoverDocument(), recorded),
-    });
-    expect(find(same.json, "machine-binding")).toEqual({
-      id: "machine-binding",
-      outcome: "ok",
-      context: { machineKind: "workspace-vm" },
-    });
-    expect(find(same.json, "machine-entry")).toEqual({
-      id: "machine-entry",
-      outcome: "ok",
-    });
-    const rewritten = "d".repeat(64);
-    const changed = await doctor(world, [], {
-      machineContext: live(handoverDocument(), rewritten),
-    });
-    expect(changed.code).toBe(exitAttention);
-    expect(find(changed.json, "machine-binding")).toEqual({
-      id: "machine-binding",
-      outcome: "warn",
-      reason: "handover-changed",
-    });
-    const other = await doctor(world, [], {
-      machineContext: live(handoverDocument("other-vm"), rewritten),
-    });
-    expect(find(other.json, "machine-binding")?.reason).toBe(
+    expect(find(result.json, "machine-binding")?.reason).toBe(
       "machine-identity-changed",
     );
-    const absent = await doctor(world);
-    expect(find(absent.json, "machine-binding")?.reason).toBe(
-      "handover-unreadable",
-    );
-    for (const result of [same, changed, other, absent]) {
-      for (const digest of [recorded, rewritten]) {
-        expect(result.stdout).not.toContain(digest);
-        expect(result.human).not.toContain(digest);
-      }
-      expect(result.stdout).not.toContain("other-vm");
-      expectTierOne(result.stdout, world);
-      expectSameAnswer(result.human, result.json);
-    }
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "hosted: an Owner Organization the handover names by another login is another Machine without the same recorded id, whatever its organization_key (F10, addendum 2026-11-27)",
-  async () => {
-    const world = await createWorld({ hosted: true });
-    // The Folder recorded `example` without an Organization id; the
-    // handover now names `exampleorg`, its organization_key `ExampleOrg`.
-    const relabelled = (organizationKey: string) => ({
-      ...handoverDocument(),
-      owner: {
-        ...handoverDocument().owner,
-        organization: "exampleorg",
-        organization_key: organizationKey,
-      },
-    });
-    const live = (document: unknown) => async () => ({
-      context: document as never,
-      digest: digestOf(document),
-    });
-    const results = [];
-    for (const key of ["ExampleOrg", "AnotherOrg"]) {
-      const result = await doctor(world, [], {
-        machineContext: live(relabelled(key)),
-      });
-      expect(find(result.json, "machine-binding")?.reason).toBe(
-        "machine-identity-changed",
-      );
-      results.push(result);
-    }
-    const document = relabelled("ExampleOrg");
-    await expect(
-      refreshMachineFolder(
-        world.folder,
-        machineBinding(
-          parseMachineContext(Buffer.from(JSON.stringify(document))),
-          digestOf(document),
-        ),
-        undefined,
-        "ExampleOrg",
+    results.push(result);
+  }
+  const document = relabelled("ExampleOrg");
+  await expect(
+    refreshMachineFolder(
+      world.folder,
+      machineBinding(
+        parseMachineContext(Buffer.from(JSON.stringify(document))),
+        digestOf(document),
       ),
-    ).rejects.toThrow();
-    for (const result of results) {
-      expect(result.stdout).not.toContain("exampleorg");
-      expectTierOne(result.stdout, world);
-      expectSameAnswer(result.human, result.json);
-    }
-  },
-);
+      undefined,
+      "ExampleOrg",
+    ),
+  ).rejects.toThrow();
+  for (const result of results) {
+    expect(result.stdout).not.toContain("exampleorg");
+    expectTierOne(result.stdout, world);
+    expectSameAnswer(result.human, result.json);
+  }
+});
 
-test.skipIf(process.platform === "win32")(
-  "hosted: a handover rewritten only where nothing renders is the refresh's to record by its digest, then the binding is ok (#111)",
-  async () => {
-    const world = await createWorld({ hosted: true });
-    // A later Machines apply rewrote only `installed`: the Folder renders
-    // the same bytes, but the binding names an earlier handover.
-    const document = {
-      ...handoverDocument(),
-      installed: {
-        ...handoverDocument().installed,
-        recorded_at: "2026-11-12T06:17:00Z",
-      },
-    };
-    const live = async () => ({
-      context: document as never,
-      digest: digestOf(document),
-    });
-    const pending = await doctor(world, [], { machineContext: live });
-    expect(find(pending.json, "machine-binding")).toEqual({
-      id: "machine-binding",
-      outcome: "warn",
-      reason: "handover-changed",
-    });
-    const machine = machineBinding(
-      parseMachineContext(Buffer.from(JSON.stringify(document))),
-      digestOf(document),
-    );
-    expect(await refreshMachineFolder(world.folder, machine)).toMatchObject({
-      code: 0,
-      result: { kind: "refreshed", bindingRebound: "handover-digest" },
-    });
-    const rebound = await doctor(world, [], { machineContext: live });
-    expect(find(rebound.json, "machine-binding")).toEqual({
-      id: "machine-binding",
-      outcome: "ok",
-      context: { machineKind: "workspace-vm" },
-    });
-    // The same handover again: nothing to record, and the binding stays ok.
-    expect(await refreshMachineFolder(world.folder, machine)).toEqual({
-      code: 0,
-      result: { kind: "unchanged" },
-    });
-    const settled = await doctor(world, [], { machineContext: live });
-    expect(find(settled.json, "machine-binding")?.outcome).toBe("ok");
-    for (const result of [pending, rebound, settled]) {
-      expect(result.stdout).not.toContain(digestOf(document));
-      expect(result.human).not.toContain(digestOf(document));
-      expectTierOne(result.stdout, world);
-      expectSameAnswer(result.human, result.json);
-    }
-  },
-);
+test("hosted: a handover rewritten only where nothing renders is the refresh's to record by its digest, then the binding is ok (#111)", async () => {
+  const world = await createWorld({ hosted: true });
+  // A later Machines apply rewrote only `installed`: the Folder renders
+  // the same bytes, but the binding names an earlier handover.
+  const document = {
+    ...handoverDocument(),
+    installed: {
+      ...handoverDocument().installed,
+      recorded_at: "2026-11-12T06:17:00Z",
+    },
+  };
+  const live = async () => ({
+    context: document as never,
+    digest: digestOf(document),
+  });
+  const pending = await doctor(world, [], { machineContext: live });
+  expect(find(pending.json, "machine-binding")).toEqual({
+    id: "machine-binding",
+    outcome: "warn",
+    reason: "handover-changed",
+  });
+  const machine = machineBinding(
+    parseMachineContext(Buffer.from(JSON.stringify(document))),
+    digestOf(document),
+  );
+  expect(await refreshMachineFolder(world.folder, machine)).toMatchObject({
+    code: 0,
+    result: { kind: "refreshed", bindingRebound: "handover-digest" },
+  });
+  const rebound = await doctor(world, [], { machineContext: live });
+  expect(find(rebound.json, "machine-binding")).toEqual({
+    id: "machine-binding",
+    outcome: "ok",
+    context: { machineKind: "workspace-vm" },
+  });
+  // The same handover again: nothing to record, and the binding stays ok.
+  expect(await refreshMachineFolder(world.folder, machine)).toEqual({
+    code: 0,
+    result: { kind: "unchanged" },
+  });
+  const settled = await doctor(world, [], { machineContext: live });
+  expect(find(settled.json, "machine-binding")?.outcome).toBe("ok");
+  for (const result of [pending, rebound, settled]) {
+    expect(result.stdout).not.toContain(digestOf(document));
+    expect(result.human).not.toContain(digestOf(document));
+    expectTierOne(result.stdout, world);
+    expectSameAnswer(result.human, result.json);
+  }
+});
 
 test("without a Folder, an unreadable hosted context is named, not skipped as a workstation (#83)", async () => {
   const world = await createWorld();
@@ -1231,240 +1214,237 @@ test("lazurio doctor runs from the command line with a temporary home", async ()
 // The operator's Codex app-server daemon of a hosted Machine (decision F29):
 // a supervised Linux installation whose handover declares this account the
 // operator, with Codex at its standard entry. `warn`, never `fail`.
-test.skipIf(process.platform === "win32")(
-  "the Codex app-server daemon: skipped where the unit cannot be, ok when its unit is active and Codex says running, warn otherwise",
-  async () => {
-    const world = await createWorld();
-    const units = join(world.home, ".config", "systemd", "user");
-    await mkdir(units, { recursive: true });
-    await writeFile(
-      join(units, launchpadUnit),
-      renderLaunchpadUnit(world.base, world.folder),
+test("the Codex app-server daemon: skipped where the unit cannot be, ok when its unit is active and Codex says running, warn otherwise", async () => {
+  const world = await createWorld();
+  const units = join(world.home, ".config", "systemd", "user");
+  await mkdir(units, { recursive: true });
+  await writeFile(
+    join(units, launchpadUnit),
+    renderLaunchpadUnit(world.base, world.folder),
+  );
+  const codex = join(world.home, ".local", "bin", "codex");
+  await mkdir(join(world.home, ".local", "bin"), { recursive: true });
+  await writeFile(codex, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const unit = (state: string, sub: string, result = "success") =>
+    `LoadState=loaded\nActiveState=${state}\nSubState=${sub}\nResult=${result}\n`;
+  const running = '{"status":"running","pid":4242}\n';
+  const calls: string[][] = [];
+  const run = (show: string | null, daemon: string | "timeout") =>
+    Object.freeze({
+      systemd: (async (command, timeoutMs, env) => {
+        if (command[0] === "systemctl") {
+          if (command.at(-1) === launchpadUnit)
+            return {
+              exitCode: 0,
+              stdout:
+                "LoadState=loaded\nActiveState=active\nSubState=running\nResult=success\nNRestarts=0\nExecMainStatus=0\n",
+            };
+          if (command.at(-1) === codexAppServerUnit)
+            return show === null
+              ? { exitCode: 1, stdout: "" }
+              : { exitCode: 0, stdout: show };
+        }
+        if (command[0]?.startsWith(world.root))
+          return runProcess(command, timeoutMs, env);
+        throw new Error(`Unexpected command ${command[0]}`);
+      }) satisfies ProcessRunner,
+      tools: (async (command) => {
+        calls.push([...command]);
+        if (command[1] === "app-server")
+          return daemon === "timeout"
+            ? "timeout"
+            : { exitCode: 0, stdout: daemon, stderr: "" };
+        return toolRun(command, 1000, {});
+      }) satisfies ToolRunner,
+    });
+  const doctorOf = async (
+    options: Readonly<{
+      show?: string | null;
+      daemon?: string | "timeout";
+      platform?: string;
+      runtime?: boolean;
+      hosted?: (() => Promise<string | undefined>) | null;
+    }> = {},
+  ) => {
+    const runners = run(
+      options.show === undefined ? unit("active", "exited") : options.show,
+      options.daemon ?? running,
     );
-    const codex = join(world.home, ".local", "bin", "codex");
-    await mkdir(join(world.home, ".local", "bin"), { recursive: true });
-    await writeFile(codex, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-    const unit = (state: string, sub: string, result = "success") =>
-      `LoadState=loaded\nActiveState=${state}\nSubState=${sub}\nResult=${result}\n`;
-    const running = '{"status":"running","pid":4242}\n';
-    const calls: string[][] = [];
-    const run = (show: string | null, daemon: string | "timeout") =>
-      Object.freeze({
-        systemd: (async (command, timeoutMs, env) => {
-          if (command[0] === "systemctl") {
-            if (command.at(-1) === launchpadUnit)
-              return {
-                exitCode: 0,
-                stdout:
-                  "LoadState=loaded\nActiveState=active\nSubState=running\nResult=success\nNRestarts=0\nExecMainStatus=0\n",
-              };
-            if (command.at(-1) === codexAppServerUnit)
-              return show === null
-                ? { exitCode: 1, stdout: "" }
-                : { exitCode: 0, stdout: show };
-          }
-          if (command[0]?.startsWith(world.root))
-            return runProcess(command, timeoutMs, env);
-          throw new Error(`Unexpected command ${command[0]}`);
-        }) satisfies ProcessRunner,
-        tools: (async (command) => {
-          calls.push([...command]);
-          if (command[1] === "app-server")
-            return daemon === "timeout"
-              ? "timeout"
-              : { exitCode: 0, stdout: daemon, stderr: "" };
-          return toolRun(command, 1000, {});
-        }) satisfies ToolRunner,
-      });
-    const doctorOf = async (
-      options: Readonly<{
-        show?: string | null;
-        daemon?: string | "timeout";
-        platform?: string;
-        runtime?: boolean;
-        hosted?: (() => Promise<string | undefined>) | null;
-      }> = {},
-    ) => {
-      const runners = run(
-        options.show === undefined ? unit("active", "exited") : options.show,
-        options.daemon ?? running,
-      );
-      const output = await runDoctorCommand(
-        ["--base", world.base, "--folder", world.folder, "--json"],
-        {
-          ...context(world, {
-            health: async () => ({ kind: "version", version: "1.0.0" }),
-          }),
-          platform: options.platform ?? "linux",
-          env: {
-            HOME: world.home,
-            PATH: world.bin,
-            ...(options.runtime === false
-              ? {}
-              : { XDG_RUNTIME_DIR: "/run/user/1000" }),
-          },
-          run: runners.systemd,
-          toolRun: runners.tools,
-          ...(options.hosted === null
-            ? {}
-            : { hostedFolder: options.hosted ?? (async () => world.folder) }),
-          // Executor has its own test below; here it is not offered.
-          executorHost: processExecutorHost({
-            hostedFolder: async () => undefined,
-            env: {},
-            platform: "linux",
-            run: runners.tools,
-          }),
-        },
-      );
-      expectTierOne(output.stdout ?? "", world);
-      const json = JSON.parse(output.stdout ?? "");
-      return { code: output.code, json, check: find(json, "codex-app-server") };
-    };
-
-    const healthy = await doctorOf();
-    expect(healthy.check).toEqual({ id: "codex-app-server", outcome: "ok" });
-    expect(healthy.code).toBe(0);
-    // Asked with the standard entry, PATH and HOME only.
-    expect(calls.filter((command) => command[1] === "app-server")).toEqual([
-      [codex, "app-server", "daemon", "version"],
-    ]);
-
-    // `codex app-server daemon version` on a hosted Environment: the managed
-    // daemon answers with its package's version; an app-server a client
-    // started over SSH outside the unit answers with its own and none for
-    // the managed package (issue #173).
-    const daemonAnswer = (appServerVersion: unknown, managed: unknown) =>
-      `${JSON.stringify({
-        status: "running",
-        ...(managed === undefined ? {} : { backend: "pid" }),
-        managedCodexPath:
-          "/home/operator/.codex/packages/app-server-daemon/current/bin/codex",
-        managedCodexVersion: managed ?? null,
-        socketPath:
-          "/home/operator/.codex/app-server-control/app-server-control.sock",
-        cliVersion: "0.160.0",
-        appServerVersion,
-      })}\n`;
-    const current = await doctorOf({
-      daemon: daemonAnswer("0.160.0", "0.160.0"),
-    });
-    expect([current.check, current.code]).toEqual([
-      { id: "codex-app-server", outcome: "ok" },
-      0,
-    ]);
-    // A version Codex does not report as one is no fact: ok, and nothing of
-    // it reaches the context.
-    for (const malformed of [
-      "0.154.0 (deleted)",
-      "/home/operator/.local/bin/codex",
-      "0.154",
-      154,
-      null,
-    ])
-      expect([
-        malformed,
-        (await doctorOf({ daemon: daemonAnswer(malformed, undefined) })).check,
-      ]).toEqual([malformed, { id: "codex-app-server", outcome: "ok" }]);
-
-    // The stale app-server: both versions, nothing else (no path, no pid);
-    // attention, never broken.
-    const stale = await doctorOf({
-      daemon: daemonAnswer("0.154.0", undefined),
-    });
-    expect([stale.check, stale.code, stale.json.verdict]).toEqual([
+    const output = await runDoctorCommand(
+      ["--base", world.base, "--folder", world.folder, "--json"],
       {
-        id: "codex-app-server",
-        outcome: "warn",
-        reason: "app-server-outdated",
-        context: { appServerVersion: "0.154.0", cliVersion: "0.160.0" },
+        ...context(world, {
+          health: async () => ({ kind: "version", version: "1.0.0" }),
+        }),
+        platform: options.platform ?? "linux",
+        env: {
+          HOME: world.home,
+          PATH: world.bin,
+          ...(options.runtime === false
+            ? {}
+            : { XDG_RUNTIME_DIR: "/run/user/1000" }),
+        },
+        run: runners.systemd,
+        toolRun: runners.tools,
+        ...(options.hosted === null
+          ? {}
+          : { hostedFolder: options.hosted ?? (async () => world.folder) }),
+        // Executor has its own test below; here it is not offered.
+        executorHost: processExecutorHost({
+          hostedFolder: async () => undefined,
+          env: {},
+          platform: "linux",
+          run: runners.tools,
+        }),
       },
-      exitAttention,
-      "attention",
+    );
+    expectTierOne(output.stdout ?? "", world);
+    const json = JSON.parse(output.stdout ?? "");
+    return { code: output.code, json, check: find(json, "codex-app-server") };
+  };
+
+  const healthy = await doctorOf();
+  expect(healthy.check).toEqual({ id: "codex-app-server", outcome: "ok" });
+  expect(healthy.code).toBe(0);
+  // Asked with the standard entry, PATH and HOME only.
+  expect(calls.filter((command) => command[1] === "app-server")).toEqual([
+    [codex, "app-server", "daemon", "version"],
+  ]);
+
+  // `codex app-server daemon version` on a hosted Environment: the managed
+  // daemon answers with its package's version; an app-server a client
+  // started over SSH outside the unit answers with its own and none for
+  // the managed package (issue #173).
+  const daemonAnswer = (appServerVersion: unknown, managed: unknown) =>
+    `${JSON.stringify({
+      status: "running",
+      ...(managed === undefined ? {} : { backend: "pid" }),
+      managedCodexPath:
+        "/home/operator/.codex/packages/app-server-daemon/current/bin/codex",
+      managedCodexVersion: managed ?? null,
+      socketPath:
+        "/home/operator/.codex/app-server-control/app-server-control.sock",
+      cliVersion: "0.160.0",
+      appServerVersion,
+    })}\n`;
+  const current = await doctorOf({
+    daemon: daemonAnswer("0.160.0", "0.160.0"),
+  });
+  expect([current.check, current.code]).toEqual([
+    { id: "codex-app-server", outcome: "ok" },
+    0,
+  ]);
+  // A version Codex does not report as one is no fact: ok, and nothing of
+  // it reaches the context.
+  for (const malformed of [
+    "0.154.0 (deleted)",
+    "/home/operator/.local/bin/codex",
+    "0.154",
+    154,
+    null,
+  ])
+    expect([
+      malformed,
+      (await doctorOf({ daemon: daemonAnswer(malformed, undefined) })).check,
+    ]).toEqual([malformed, { id: "codex-app-server", outcome: "ok" }]);
+
+  // The stale app-server: both versions, nothing else (no path, no pid);
+  // attention, never broken.
+  const stale = await doctorOf({
+    daemon: daemonAnswer("0.154.0", undefined),
+  });
+  expect([stale.check, stale.code, stale.json.verdict]).toEqual([
+    {
+      id: "codex-app-server",
+      outcome: "warn",
+      reason: "app-server-outdated",
+      context: { appServerVersion: "0.154.0", cliVersion: "0.160.0" },
+    },
+    exitAttention,
+    "attention",
+  ]);
+
+  const warned: readonly [Parameters<typeof doctorOf>[0], unknown][] = [
+    [
+      { daemon: '{"status":"notRunning"}\n' },
+      { outcome: "warn", reason: "daemon-not-running" },
+    ],
+    [
+      { daemon: "timeout" },
+      { outcome: "warn", reason: "daemon-state-unknown" },
+    ],
+    [
+      { daemon: "codex 0.99.0\n" },
+      { outcome: "warn", reason: "daemon-state-unknown" },
+    ],
+    [
+      { show: unit("failed", "failed", "exit-code") },
+      {
+        outcome: "warn",
+        reason: "unit-failed",
+        context: {
+          activeState: "failed",
+          subState: "failed",
+          result: "exit-code",
+        },
+      },
+    ],
+    [
+      { show: unit("inactive", "dead") },
+      { outcome: "warn", reason: "unit-inactive" },
+    ],
+    [
+      { show: "LoadState=not-found\nActiveState=inactive\n" },
+      { outcome: "warn", reason: "unit-not-loaded" },
+    ],
+  ];
+  for (const [options, expected] of warned) {
+    const result = await doctorOf(options);
+    expect([options, result.check]).toEqual([
+      options,
+      expect.objectContaining(expected as object),
     ]);
+    // Attention, never broken: the daemon is the operator's.
+    expect(result.code).toBe(exitAttention);
+    expect(result.json.verdict).toBe("attention");
+  }
 
-    const warned: readonly [Parameters<typeof doctorOf>[0], unknown][] = [
-      [
-        { daemon: '{"status":"notRunning"}\n' },
-        { outcome: "warn", reason: "daemon-not-running" },
-      ],
-      [
-        { daemon: "timeout" },
-        { outcome: "warn", reason: "daemon-state-unknown" },
-      ],
-      [
-        { daemon: "codex 0.99.0\n" },
-        { outcome: "warn", reason: "daemon-state-unknown" },
-      ],
-      [
-        { show: unit("failed", "failed", "exit-code") },
-        {
-          outcome: "warn",
-          reason: "unit-failed",
-          context: {
-            activeState: "failed",
-            subState: "failed",
-            result: "exit-code",
-          },
+  const skippedCases: readonly [Parameters<typeof doctorOf>[0], string][] = [
+    [{ show: null }, "user-manager-unreachable"],
+    [{ show: unit("activating", "start") }, "unit-state-unknown"],
+    [{ platform: "darwin" }, "no-user-manager"],
+    [{ runtime: false }, "no-user-manager"],
+    [{ hosted: null }, "not-hosted"],
+    [{ hosted: async () => undefined }, "not-hosted"],
+    [
+      {
+        hosted: async () => {
+          throw new Error("handover unreadable");
         },
-      ],
-      [
-        { show: unit("inactive", "dead") },
-        { outcome: "warn", reason: "unit-inactive" },
-      ],
-      [
-        { show: "LoadState=not-found\nActiveState=inactive\n" },
-        { outcome: "warn", reason: "unit-not-loaded" },
-      ],
-    ];
-    for (const [options, expected] of warned) {
-      const result = await doctorOf(options);
-      expect([options, result.check]).toEqual([
-        options,
-        expect.objectContaining(expected as object),
-      ]);
-      // Attention, never broken: the daemon is the operator's.
-      expect(result.code).toBe(exitAttention);
-      expect(result.json.verdict).toBe("attention");
-    }
-
-    const skippedCases: readonly [Parameters<typeof doctorOf>[0], string][] = [
-      [{ show: null }, "user-manager-unreachable"],
-      [{ show: unit("activating", "start") }, "unit-state-unknown"],
-      [{ platform: "darwin" }, "no-user-manager"],
-      [{ runtime: false }, "no-user-manager"],
-      [{ hosted: null }, "not-hosted"],
-      [{ hosted: async () => undefined }, "not-hosted"],
-      [
-        {
-          hosted: async () => {
-            throw new Error("handover unreadable");
-          },
-        },
-        "not-hosted",
-      ],
-    ];
-    for (const [options, reason] of skippedCases)
-      expect([options, (await doctorOf(options)).check]).toEqual([
-        options,
-        { id: "codex-app-server", outcome: "skipped", reason },
-      ]);
-    // Without Codex at its standard entry the unit's condition skips it too.
-    await rm(codex);
-    expect((await doctorOf()).check).toEqual({
-      id: "codex-app-server",
-      outcome: "skipped",
-      reason: "codex-missing",
-    });
-    // Not supervised: not this installation's unit to ask about.
-    await rm(join(units, launchpadUnit));
-    expect((await doctorOf()).check).toEqual({
-      id: "codex-app-server",
-      outcome: "skipped",
-      reason: "not-supervised",
-    });
-  },
-);
+      },
+      "not-hosted",
+    ],
+  ];
+  for (const [options, reason] of skippedCases)
+    expect([options, (await doctorOf(options)).check]).toEqual([
+      options,
+      { id: "codex-app-server", outcome: "skipped", reason },
+    ]);
+  // Without Codex at its standard entry the unit's condition skips it too.
+  await rm(codex);
+  expect((await doctorOf()).check).toEqual({
+    id: "codex-app-server",
+    outcome: "skipped",
+    reason: "codex-missing",
+  });
+  // Not supervised: not this installation's unit to ask about.
+  await rm(join(units, launchpadUnit));
+  expect((await doctorOf()).check).toEqual({
+    id: "codex-app-server",
+    outcome: "skipped",
+    reason: "not-supervised",
+  });
+});
 
 // Executor of a Remote Environment (decision F44): its own check in the
 // tools group, `ok` when it runs with the agents connected, `warn` with its

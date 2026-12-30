@@ -92,7 +92,7 @@ T3 Code is not part of this candidate; its version is recorded only so that a ch
 | Machine | Kind | R1 | R2 | `recover` R1 / R2 | `active` R1 / R2 | `/health` R1 / R2 | Modules started and opened | T3 Code |
 |---|---|---|---|---|---|---|---|---|
 | `4cb47f16810a7edb` | work (Owner) | 23:58:25Z | 00:04:43Z | healthy / healthy | 0.1.29-rc.4 / 0.1.29-rc.4 | 0.1.29-rc.4 / 0.1.29-rc.4 | Knowledgebase and Design system, each started from its tile and opened on its own origin with HTTP 200; the chat answered | 0.1.10-preview.20261121.1 |
-| `7d3f2189170e39ea` | work (services) | 23:58:30Z | 00:04:48Z | healthy / healthy | 0.1.29-rc.4 / 0.1.29-rc.4 | 0.1.29-rc.4 / 0.1.29-rc.4 | none to start: its one tile is the Organization's AI pool service, a service page and not a module | 0.1.2-lazurio.6 |
+| `7d3f2189170e39ea` | work (services) | 23:58:30Z | 00:04:48Z | healthy / healthy | 0.1.29-rc.4 / 0.1.29-rc.4 | 0.1.29-rc.4 / 0.1.29-rc.4 | no module to start, a service page and not a module | 0.1.2-lazurio.6 |
 | `9289bc065828421b` | work (team) | 23:58:55Z | 00:05:13Z | healthy / healthy | 0.1.29-rc.4 / 0.1.29-rc.4 | 0.1.29-rc.4 / 0.1.29-rc.4 | none to start: Apps shows 0 module tiles | 0.1.2-lazurio.6 |
 | `c04fe553256c9e52` | work (member) | 23:58:59Z | 00:05:18Z | healthy / healthy | 0.1.29-rc.4 / 0.1.29-rc.4 | 0.1.29-rc.4 / 0.1.29-rc.4 | Knowledgebase, started from its tile and opened on its own origin with HTTP 200; the chat answered | 0.1.9-lazurio.2 |
 | `bce5a5489ecd7010` | personal (Owner) | 23:58:21Z | 00:04:39Z | healthy / healthy | 0.1.29-rc.4 / 0.1.29-rc.4 | 0.1.29-rc.4 / 0.1.29-rc.4 | none to start: Apps shows 0 module tiles | 0.1.10-preview.20261127.1 |

@@ -2,6 +2,7 @@ import {
   type AiProvider,
   type AiReading,
   type AiServices,
+  aiSignInMs,
   codexDeviceCode,
   codexDevicePage,
   isAiProvider,
@@ -376,6 +377,7 @@ export function createAiSignIn(
   let changes = 0;
   let turn = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
   // The view the panel was opened on, once per sign-in.
   let shown: string | undefined;
   // The sign-in of this turn is ChatGPT's by code.
@@ -383,15 +385,16 @@ export function createAiSignIn(
   const mode = () => (byCode ? { byCode: true as const } : {});
 
   const set = (next: AiSignIn) => {
+    if (sessionOf(next) === undefined) clearTimeout(deadline);
     current = next;
     changes += 1;
     options.changed();
   };
-  const ask = async (path: string, body: unknown) => {
+  const ask = async (request: ReturnType<Transport>) => {
     let late: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([
-        options.post(path, body).then(
+        request.then(
           (answer) => answer.value,
           () => undefined,
         ),
@@ -411,6 +414,11 @@ export function createAiSignIn(
       ? state.session
       : undefined;
 
+  const cancelSession = (tool: AiProvider, session: string) =>
+    options
+      .post("/api/tools/login/cancel", { tool, session })
+      .catch(() => undefined);
+
   function follow(tool: AiProvider, value: unknown, mine: number) {
     if (mine !== turn) return;
     const next = aiSignInAnswer(tool, value, byCode);
@@ -422,6 +430,46 @@ export function createAiSignIn(
     if (next === null) {
       set({ kind: "failed", tool, reason: "failed", ...mode() });
       return;
+    }
+    const session = sessionOf(next);
+    const previous = sessionOf(current);
+    const finishing = next.kind === "finishing";
+    if (
+      previous !== undefined &&
+      session !== undefined &&
+      (previous !== session || (current.kind === "finishing" && !finishing))
+    ) {
+      // A poll must never switch to a different attempt or reopen a page
+      // after the CLI has confirmed sign-in.
+      void cancelSession(tool, previous);
+      set({ kind: "failed", tool, reason: "failed", ...mode() });
+      return;
+    }
+    // The server normally expires the session. Allow one last answer, but
+    // never renew the wait on each pending poll. Services have their own
+    // budget once the CLI confirms sign-in. No client/server clock comparison.
+    if (
+      session !== undefined &&
+      (previous === undefined || (finishing && current.kind !== "finishing"))
+    ) {
+      clearTimeout(deadline);
+      const limit = finishing
+        ? aiSignInMs.services
+        : byCode
+          ? aiSignInMs.device
+          : aiSignInMs.browser;
+      deadline = setTimeout(() => {
+        if (mine !== turn) return;
+        turn++;
+        clearTimeout(timer);
+        void cancelSession(tool, session);
+        if (finishing) {
+          set(idleAiSignIn);
+          options.readAi();
+        } else {
+          set({ kind: "failed", tool, reason: "expired", ...mode() });
+        }
+      }, limit + answerMs);
     }
     // A code note stays while the page is the same.
     const kept =
@@ -441,20 +489,19 @@ export function createAiSignIn(
       options.showView(next.view);
     }
     if (next.kind === "signed-in") options.readAi();
-    const session = sessionOf(next);
     if (session !== undefined)
       timer = setTimeout(() => void poll(tool, session, mine), pollMs);
   }
 
   async function poll(tool: AiProvider, session: string, mine: number) {
     if (mine !== turn) return;
-    const value = await ask("/api/tools/login/poll", { tool, session });
+    const value = await ask(
+      options.post("/api/tools/login/poll", { tool, session }),
+    );
     if (mine !== turn) return;
     if (value === "late" || value === undefined) {
       // Not left running without anyone to watch it.
-      void options
-        .post("/api/tools/login/cancel", { tool, session })
-        .catch(() => undefined);
+      void cancelSession(tool, session);
       set({ kind: "failed", tool, reason: "no-answer", ...mode() });
       return;
     }
@@ -475,10 +522,25 @@ export function createAiSignIn(
       shown = undefined;
       byCode = how.byCode === true;
       set({ kind: "starting", tool, ...mode() });
-      const value = await ask("/api/tools/login/start", {
+      const request = options.post("/api/tools/login/start", {
         tool,
         ...(byCode ? { deviceCode: true } : {}),
       });
+      const value = await ask(request);
+      // A late start is the first time we learn its handle. Stop only that
+      // session, without showing its page or disturbing a newer attempt.
+      if (mine !== turn || value === "late") {
+        void request.then(
+          ({ value }) => {
+            const stale = aiSignInAnswer(tool, value);
+            if (!stale || stale === "organization-provided") return;
+            const session = sessionOf(stale);
+            if (session !== undefined && session !== sessionOf(current))
+              void cancelSession(tool, session);
+          },
+          () => undefined,
+        );
+      }
       if (mine !== turn) return;
       if (value === "late" || value === undefined) {
         set({ kind: "failed", tool, reason: "no-answer", ...mode() });
@@ -495,9 +557,7 @@ export function createAiSignIn(
       set(idleAiSignIn);
       const session = sessionOf(state);
       if (session !== undefined && "tool" in state)
-        await options
-          .post("/api/tools/login/cancel", { tool: state.tool, session })
-          .catch(() => undefined);
+        await cancelSession(state.tool, session);
     },
 
     /** "Otevřít přihlášení": the panel on the sign-in's tab again. */
@@ -540,6 +600,7 @@ export function createAiSignIn(
     /** The page goes: nothing more is asked. */
     stop() {
       clearTimeout(timer);
+      clearTimeout(deadline);
       turn++;
     },
   };

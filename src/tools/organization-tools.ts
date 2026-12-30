@@ -8,10 +8,9 @@ import {
   symlink,
 } from "node:fs/promises";
 import { delimiter, join, resolve, sep } from "node:path";
-import {
-  type OrganizationTool,
-  type OrganizationToolId,
-  organizationToolIds,
+import type {
+  OrganizationTool,
+  OrganizationToolId,
 } from "../organizations/organization-settings";
 import { safeTail } from "./redact";
 import { resolveOnPath, type ToolRunner, versionOf } from "./status";
@@ -201,10 +200,6 @@ export const organizationToolRecipes: Readonly<
   }),
 });
 
-/** Which catalog recipes exist is the reader's list: one tool, one recipe. */
-export const organizationToolRecipeIds: readonly OrganizationToolId[] =
-  organizationToolIds;
-
 /** `a` compared with `b`, both `major.minor.patch` (a prerelease or build
  * suffix of `a` is dropped): negative, zero or positive. */
 export function compareVersions(a: string, b: string): number {
@@ -229,7 +224,7 @@ const fullVersion = (value: string | undefined) =>
  * installer installed it. `updated`: it was below and its own update raised
  * it. `below-minimum`: below, but the one on PATH is not its official
  * installer's, so it is left as it is. `failed`: a stage did not end well.
- * `unsupported-platform`: no recipe runs here (Windows, for now). */
+ * `unsupported-platform`: no recipe runs here. */
 export type OrganizationToolItem = Readonly<{
   tool: OrganizationToolId;
   minimum: string;
@@ -271,6 +266,10 @@ export type OrganizationToolsInput = Readonly<{
   path: string | undefined;
   home: string | undefined;
   xdg?: Readonly<Record<string, string>> | undefined;
+  /** The proxy and certificate variables of this process
+   * (`networkEnvironmentOf`, #479): an official installer downloads the way
+   * this process reaches the network. */
+  network?: Readonly<Record<string, string>> | undefined;
   platform: string;
   run: ToolRunner;
   /** Called before a tool's installer or update starts (a line's step). */
@@ -341,14 +340,15 @@ async function inside(path: string, directory: string): Promise<boolean> {
 }
 
 /** The run environment of an installer and its tool: the user's own PATH
- * as it is, the home, the XDG base directories, and nothing else of this
- * process. Never a PATH arranged for this run: what it finds is what the
- * user runs (review of #992). */
+ * as it is, the home, the XDG base directories, the proxy and certificate
+ * variables, and nothing else of this process. Never a PATH arranged for
+ * this run: what it finds is what the user runs (review of #992). */
 function runEnvironment(
   input: OrganizationToolsInput,
   home: string,
 ): Record<string, string> {
   return {
+    ...input.network,
     PATH: input.path ?? "",
     HOME: home,
     ...(input.xdg ?? {}),
@@ -424,7 +424,7 @@ async function oneTool(
   // ~/.local/bin/<command> left in place: its path is one Lazurio composed,
   // not a tool's output, so it is named exactly. Only what a tool printed can
   // carry a secret (F19); through safeTail a long home or temporary path
-  // (macOS's /private/var/folders/…) would be withheld as key material.
+  // would be withheld as key material.
   const occupiedFailure = (path: string): OrganizationToolItem =>
     Object.freeze({
       ...base,
@@ -438,11 +438,7 @@ async function oneTool(
   // official installer's own installation that PATH does not reach yet (a
   // run before linked it into a ~/.local/bin the PATH lacks) is the one to
   // keep, never a second installation over it.
-  const onUserPath = await resolveOnPath(
-    recipe.command,
-    input.path,
-    input.platform,
-  );
+  const onUserPath = await resolveOnPath(recipe.command, input.path);
   const found = onUserPath ?? ((await executable(own)) ? own : undefined);
   const before =
     found === undefined
@@ -465,11 +461,7 @@ async function oneTool(
     } catch {
       return failed("link", "link-failed");
     }
-    const reached = await resolveOnPath(
-      recipe.command,
-      input.path,
-      input.platform,
-    );
+    const reached = await resolveOnPath(recipe.command, input.path);
     if (reached !== undefined)
       return Object.freeze({ ...base, result: "current", version: before });
     const occupied = await occupiedEntry(recipe.command, input.path, home);
@@ -567,11 +559,7 @@ async function oneTool(
   }
   // Verified as the user runs it: the first on their own PATH, or, where
   // that PATH reaches none, the installation itself (and it says so).
-  const located = await resolveOnPath(
-    recipe.command,
-    input.path,
-    input.platform,
-  );
+  const located = await resolveOnPath(recipe.command, input.path);
   const checked = located ?? ((await executable(own)) ? own : undefined);
   const after =
     checked === undefined
@@ -604,7 +592,7 @@ export async function provisionOrganizationTools(
   const items: OrganizationToolItem[] = [];
   for (const declared of input.tools) {
     const base = { tool: declared.tool, minimum: declared.minimum } as const;
-    if (input.platform !== "linux" && input.platform !== "darwin") {
+    if (input.platform !== "linux") {
       items.push(
         Object.freeze({
           ...base,
@@ -658,11 +646,7 @@ export async function organizationToolsState(
   const states = [];
   for (const declared of input.tools) {
     const recipe = organizationToolRecipes[declared.tool];
-    const found = await resolveOnPath(
-      recipe.command,
-      input.path,
-      input.platform,
-    );
+    const found = await resolveOnPath(recipe.command, input.path);
     const env = {
       PATH: input.path ?? "",
       ...(input.home === undefined ? {} : { HOME: input.home }),

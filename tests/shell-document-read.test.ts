@@ -3,6 +3,7 @@ import {
   createDocumentReads,
   readShellDocumentJson,
   shellDocumentPath,
+  watchPageReturn,
 } from "../src/shell/document-read";
 
 const quiet = () => {};
@@ -166,4 +167,37 @@ test("a read that rejects still lets the queued read run", async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(reads).toBe(2);
+});
+
+test("a restored page gets one visible refresh even inside the previous focus burst", () => {
+  const page = Object.assign(new EventTarget(), { hidden: false });
+  const window = new EventTarget();
+  let reads = 0;
+  watchPageReturn(page, window, () => reads++);
+  const focus = () => window.dispatchEvent(new Event("focus"));
+  const show = () =>
+    window.dispatchEvent(
+      Object.assign(new Event("pageshow"), { persisted: true }),
+    );
+  focus();
+  focus();
+  expect(reads).toBe(1);
+  window.dispatchEvent(new Event("pagehide"));
+  focus();
+  page.dispatchEvent(new Event("visibilitychange"));
+  expect(reads).toBe(1);
+  show();
+  focus();
+  page.dispatchEvent(new Event("visibilitychange"));
+  expect(reads).toBe(2);
+
+  window.dispatchEvent(new Event("pagehide"));
+  page.hidden = true;
+  show();
+  focus();
+  expect(reads).toBe(2);
+  page.hidden = false;
+  page.dispatchEvent(new Event("visibilitychange"));
+  focus();
+  expect(reads).toBe(3);
 });

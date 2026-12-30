@@ -75,14 +75,15 @@ export function parseNewTabPageMessage(
 }
 
 /** The properties of the shell's interface v1 that are no colours: the
- * rail's width, the host's tone, where Buddy's launcher stands and how wide
- * its corner is. */
+ * rail's width, the host's tone, where Buddy's launcher stands, how wide its
+ * corner is and the room beside the profile. */
 const notColours: ReadonlySet<string> = new Set([
   "--lazurio-rail-width",
   "--lazurio-host-tone",
   "--lazurio-buddy-right",
   "--lazurio-buddy-bottom",
   "--lazurio-buddy-clearance",
+  "--lazurio-profile-aside",
 ]);
 
 /** The colour roles of the shell's interface v1 (F36's addendum of
@@ -242,13 +243,23 @@ export function newTabFrameSource(
   shell: Shell | null,
   base: string,
 ): URL | null {
+  return launchpadPageUrl(shell, base, newTabPagePath);
+}
+
+/** A page of the current Environment's Launchpad, as an element frames it;
+ * null without a current Environment or a usable address. */
+export function launchpadPageUrl(
+  shell: Shell | null,
+  base: string,
+  path: string,
+): URL | null {
   if (shell === null) return null;
   const environment = currentEnvironment(shell);
   if (environment === null) return null;
   try {
     const apps = new URL(environment.apps.apps, base);
     if (apps.protocol !== "https:" && apps.protocol !== "http:") return null;
-    return new URL(newTabPagePath, apps);
+    return new URL(path, apps);
   } catch {
     return null;
   }

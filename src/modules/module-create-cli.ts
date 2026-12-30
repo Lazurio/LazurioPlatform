@@ -65,8 +65,9 @@ module create <Organization>/<module> --stack <stack> --teams <team,team> [--nam
   repository <GitHub login>/<module> of the Organization, Write for each Team
   of --teams (required; Teams of lazurio.organization.json that exist on
   GitHub: unknown_team, team-not-on-github, team-binding-mismatch), checked out
-  in the Organization root's workspace/<module>. Only an active Owner of the
-  Organization creates one (organization-owner-required), never a Team
+  in the Organization root's workspace/<module>. Verify the Organization Admin
+  appointment separately before proceeding. The command also requires a GitHub
+  Organization Owner (organization-owner-required) and rejects a Team
   Environment (team-environment; a Folder whose preset cannot be read is
   folder-unavailable); the Organization root resolves cleanly
   (organization_not_found, organization_manifest_not_mutation_safe) and its
@@ -85,6 +86,19 @@ module create <Organization>/<module> --stack <stack> --teams <team,team> [--nam
   plan), grants it to the Teams, mounts it as the module's db/ on v3 with
   repository-db init (data-init-failed names the exact command), and declares
   its slot workspace/<module>/db (repository_db_mount) with the module's.
+  An Organization's root-level application, mission-control or design-system
+  (#1436), is founded only where the Organization root declares its slot
+  (planned or active; otherwise reserved_slug): the repository <GitHub
+  login>/<module> is placed at the root's <module>/, not in workspace/
+  (organization-root-slot-tracked where the root's Git does not ignore it),
+  with --data its data <GitHub login>/mission-control-data at the declared
+  mission-control/db (root-slot-data-undeclared where the root declares none),
+  and the run writes over the declared slots (status active, the remote, the
+  Teams and the data mount where the slot does not say them yet), never adding
+  a second one. A declared slot that names another repository, slug, branch
+  or mount is refused (root-slot-mismatch), and one that names Teams takes
+  exactly those in --teams (root-slot-teams-differ). A personal module never
+  takes these names.
   --json prints one JSON line per
   step, then the report (lazurio.module_create.report.v1). Exit status: 0
   planned or created, 1 created with a step left to you (its next step says
@@ -268,8 +282,9 @@ const installTimeoutMs = 10 * 60_000;
 
 /** The app's lockfile by the operator's own toolchain: the standard Bun at
  * `~/.local/bin/bun` (as the module lifecycle runs it), or `uv` from the same
- * PATH, with the account's HOME, PATH and TMPDIR only. Never this process's
- * executable: compiled, that is Lazurio itself. */
+ * PATH, with the account's HOME, PATH and TMPDIR and this process's proxy
+ * and certificate variables only (#479). Never this process's executable:
+ * compiled, that is Lazurio itself. */
 export function processModuleInstall(
   context: Pick<CliContext, "env" | "platform">,
 ): ModuleCreateRunHost["install"] {
@@ -278,7 +293,11 @@ export function processModuleInstall(
     const home = host.home;
     if (home === undefined)
       return { ok: false, detail: "the account's home (HOME) is not known" };
-    const environment: Record<string, string> = { HOME: home, PATH: host.path };
+    const environment: Record<string, string> = {
+      ...host.network,
+      HOME: home,
+      PATH: host.path,
+    };
     if (host.tmpdir) environment.TMPDIR = host.tmpdir;
     let argv: string[];
     if (toolchain === "bun") {
@@ -295,7 +314,7 @@ export function processModuleInstall(
         };
       argv = [bun, "install", "--cwd", app];
     } else {
-      const uv = await resolveOnPath("uv", host.path, context.platform);
+      const uv = await resolveOnPath("uv", host.path);
       if (uv === undefined) return { ok: false, detail: "uv is not on PATH" };
       argv = [uv, "lock", "--directory", app];
     }
@@ -328,7 +347,8 @@ const dataInitTimeoutMs = 5 * 60_000;
  * with what the module's own push runs with: the operator's HOME, PATH and
  * XDG directories (gh's sign-in) and the part of the environment git takes
  * for SSH and its configuration (`gitEnvironmentOf`: the agent socket, an
- * SSH command, `GIT_CONFIG_*`), plus TMPDIR. Nothing else, never a token,
+ * SSH command, `GIT_CONFIG_*`, the proxy and certificate variables), plus
+ * TMPDIR. Nothing else, never a token,
  * never this process's executable. */
 export function processDataInit(
   context: Pick<CliContext, "env" | "platform">,

@@ -260,32 +260,25 @@ export const startGuide = (copy: Copy, buddy = false): PageGuideInput =>
         ],
       };
 
-/** Nastavení → Buddy (decisions F65 and F66): whether he works with his
- * own sign-in, his name and how he addresses the person, and where else to
- * write to him. */
+/** Nastavení → Buddy (decision F65): whether he works, and his name and how
+ * he addresses the person. */
 export const buddyGuide = (copy: Copy): PageGuideInput => ({
   id: "settings-buddy",
   title: copy.buddyTitle,
   steps: [
     { text: copy.guideBuddyState, at: "buddy-state" },
     { text: copy.guideBuddyPersona, at: "buddy-persona" },
-    { text: copy.guideBuddyChannels, at: "buddy-channels" },
   ],
 });
 
-/** Settings → Obecné: the language, how agents explain and coordinate,
- * and the preview before a change. */
+/** Settings → Obecné: the language, how agents explain, and the
+ * preview before a change. */
 export const generalGuide = (copy: Copy): PageGuideInput => ({
   id: "settings-general",
   title: copy.settingsGeneral,
   steps: [
     { text: copy.guideGeneralLanguage, at: "general-language" },
     { text: copy.guideGeneralDetail, at: "general-detail" },
-    {
-      text: copy.guideGeneralCoordination,
-      sub: copy.guideGeneralCoordinationSub,
-      at: "general-coordination",
-    },
     { text: copy.guideGeneralApply, at: "general-apply" },
   ],
 });
@@ -517,7 +510,7 @@ export const drawnMarks = Object.freeze([
 /** What the page knows that a variant may be chosen by. */
 export type PageGuideFacts = Readonly<{
   /** The current Environment's kind in the shell's document; null while it
-   * is not known. An automated Environment is a work one. */
+   * is not known. The shell still groups Autonomous under Work. */
   kind: ShellEnvironmentKind | null;
   locale: "cs" | "en";
   /** Whether Composio is allowed here, as Integrace last read it; null

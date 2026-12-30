@@ -253,6 +253,55 @@ test("an Executor answer of another shape makes the source unreadable", async ()
   }
 });
 
+// Executor 1.6.10 makes a slug in `[a-z0-9_]` from a server's name, but keeps
+// the one its `addServer` is given.
+test("an integration with a slug Lazurio cannot use is left out with its connections, and the others stay", async () => {
+  const { dataDir } = await world();
+  const unusable = ["účetnictví", "_1_", "a b", "a/b", "", "x".repeat(129)];
+  const api = (slug: string) => ({
+    slug,
+    name: `Name ${slug}`,
+    kind: "openapi",
+  });
+  const connection = (integration: string) => ({
+    owner: "org",
+    name: "default",
+    integration,
+    identityLabel: null,
+    lastHealth: null,
+  });
+  const slugs = ["first", ...unusable, "etnictv"];
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (request) =>
+      Response.json(
+        new URL(request.url).pathname === "/api/integrations"
+          ? slugs.map(api)
+          : slugs.map(connection),
+      ),
+  });
+  cleanups.push(() => server.stop(true));
+  const reading = await readExecutor(
+    {
+      dataDir,
+      port: server.port as number,
+      uid: process.getuid?.() ?? 0,
+      ownsListener: async () => true,
+    },
+    integrationsCatalog,
+  );
+  if (reading.state !== "ok") throw new Error(reading.state);
+  expect(reading.integrations.map(({ slug }) => slug)).toEqual([
+    "first",
+    "etnictv",
+  ]);
+  expect(reading.connections.map(({ id }) => id)).toEqual([
+    "org/first/default",
+    "org/etnictv/default",
+  ]);
+});
+
 // Executor's verdicts (1.6.10 `HealthStatus`, with its `HealthCheckReason`s)
 // as an account's state: whatever the reason, a degraded verdict means its
 // last check reached no working server, so it is failing (#322).

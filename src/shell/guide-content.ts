@@ -15,13 +15,13 @@ import { inKind, type KindLocale } from "./kind-name";
 // five titles of its video, so that the product and the video say the same
 // thing), each at most nine words and without a full stop, the brand's video
 // titles; never
-// Launchpad, Dashboard, Mašina or VM; three kinds of Environment; never
+// Launchpad, Dashboard, Mašina or VM; three current shell labels; never
 // "jen vám", "jen váš", "jen vaše" or "jen pro vás"; no "=" and no words of
 // sameness: a laptop is not the agents' computer, and Lazurio is a window
 // into that computer. A text about the Environment it plays in names its
 // kind through the tokens of `inKind` ({Toto}, {tohoto}, {this}); the kind
-// comes from the shell's document only, an automated Environment counting
-// as work, never from an Organization's name (Lazurio/LazurioPlatform#499).
+// comes from the shell's document only, still counting Autonomous
+// as Work, never from an Organization's name (Lazurio/LazurioPlatform#499).
 
 /** One step as it is drawn: its words, quieter words under them, and the
  * mark of the element it points at (`data-guide` of the host's page, or one

@@ -1,5 +1,5 @@
 // A small stand-in for the page's DOM, enough for what the Launchpad's
-// dialogs draw ("Připojit Telegram", "Seznamte se s Buddym"): what a dialog
+// dialogs draw ("Seznamte se s Buddym"): what a dialog
 // sets, appends and listens to, and a dialog's `open`, `showModal` and
 // `close`. Lines found by class are not looked for here; a test walks the
 // nodes instead.

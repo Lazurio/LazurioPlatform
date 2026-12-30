@@ -41,7 +41,12 @@ import {
   takeOverInterim,
 } from "./takeover";
 import { staleBrainUnits, writeBrainUnits } from "./units";
-import { convergeVault, recoverVaultJournal, type VaultResult } from "./vault";
+import {
+  convergeVault,
+  recoverVaultJournal,
+  type VaultDeclaration,
+  type VaultResult,
+} from "./vault";
 import { endStrayWriters } from "./writers";
 
 // `lazurio brain setup`: brings the person's brain to Lazurio's care. What
@@ -78,6 +83,8 @@ export type SetupHost = BrainHost &
     vault?: Readonly<{
       folder: string;
       gh: string | undefined;
+      /** A coordinator's vault (`./coordinator.ts`), read with the context. */
+      declaration?: VaultDeclaration | undefined;
     }>;
     /** Whether Buddy is idle, so the server may stop for a moment (a
      * vault's rebuild, a move). Without it, it never stops. */
@@ -275,6 +282,7 @@ export async function brainSetup(
 const vaultHostOf = async (host: SetupHost) => ({
   paths: host.paths,
   folder: host.vault?.folder ?? "",
+  declaration: host.vault?.declaration,
   command:
     (await readBrainState(host.paths)).release?.command ??
     releaseCommand(host.paths, brainPin.commit),

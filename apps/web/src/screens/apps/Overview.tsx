@@ -1,0 +1,351 @@
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { personalspaceRereadMs } from "@lazurio/platform/launchpad/catalog-view";
+import { AsyncResult } from "effect/reactivity";
+import { useGT, useLocale } from "gt-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Notice } from "~/components/Notice";
+import { Page } from "~/components/Page";
+import { SearchField } from "~/components/SearchField";
+import { Alert, AlertDescription } from "~/components/ui/alert";
+import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
+import {
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+} from "~/components/ui/collapsible";
+import { Skeleton } from "~/components/ui/skeleton";
+import { Icon } from "~/icons/Icon";
+import { cn } from "~/lib/utils";
+import { AppCardItem, NewAppCard, Stone } from "./AppCard";
+import { AppsLink } from "./AppsLink";
+import type { AppsPage } from "./AppsScreen";
+import { catalogAtom, sourcesAtom, starRefusedAtom } from "./appsAtoms";
+import {
+  type AppCard,
+  type AppRow,
+  type AppsGroup,
+  type AppsSources,
+  appCopy,
+  appsGroups,
+  type Copy,
+  groupFound,
+} from "./appsView";
+import { cardGrid, cardLook, focusRing } from "./look";
+
+/** Every application, in the Organization it belongs to. */
+export const Overview: AppsPage = ({ titleRef }) => {
+  const gt = useGT();
+  const locale = useLocale();
+  const sources = useAtomValue(sourcesAtom);
+  const failed = AsyncResult.isFailure(useAtomValue(catalogAtom));
+  const retry = useAtomRefresh(catalogAtom);
+  const refused = useAtomValue(starRefusedAtom);
+  const [search, setSearch] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  usePersonalspaceReread(sources, retry);
+
+  const copy = appCopy(locale, sources?.shell ?? null);
+  const groups =
+    sources === null
+      ? []
+      : appsGroups(sources, copy).flatMap(
+          (group) => groupFound(group, search) ?? [],
+        );
+  const searching = search.trim() !== "";
+  // Before the first checkout only the account knows of any app.
+  const waiting =
+    sources === null ||
+    (groups.length === 0 && !searching && sources.account === undefined);
+
+  const again = (
+    <Button variant="outline" onClick={retry}>
+      {gt`Try again`}
+    </Button>
+  );
+
+  return (
+    <Page
+      title={gt`Apps`}
+      titleRef={titleRef}
+      aside={
+        <SearchField
+          label={gt`Search for an app`}
+          value={search}
+          onChange={setSearch}
+          onEnter={() =>
+            list.current?.querySelector<HTMLElement>("a[data-app]")?.focus()
+          }
+        />
+      }
+    >
+      {refused ? (
+        <Alert variant="error" size="compact" className="mt-5" role="alert">
+          <AlertDescription>{copy.appsFavoriteFailed}</AlertDescription>
+        </Alert>
+      ) : null}
+      <div ref={list} className="@container mt-6 flex flex-1 flex-col gap-10">
+        {sources === null && failed ? (
+          <Notice action={again}>{gt`Your apps could not be read.`}</Notice>
+        ) : waiting ? (
+          <Waiting />
+        ) : (
+          <>
+            {failed ? (
+              <div
+                role="status"
+                className="flex flex-wrap items-center gap-3 text-muted-foreground text-sm"
+              >
+                {gt`Your apps could not be read again, so what you see may be out of date.`}
+                {again}
+              </div>
+            ) : null}
+            {groups.map((group) => (
+              <Group
+                key={group.key}
+                group={group}
+                sources={sources}
+                copy={copy}
+                searching={searching}
+              />
+            ))}
+            {groups.length > 0 ? null : searching ? (
+              <Notice
+                action={
+                  <Button variant="outline" onClick={() => setSearch("")}>
+                    {gt`Clear the search`}
+                  </Button>
+                }
+              >
+                {gt`No app matches the search.`}
+              </Notice>
+            ) : (
+              <Notice>
+                {gt`There is no Organization here yet, so there are no apps.`}
+              </Notice>
+            )}
+          </>
+        )}
+      </div>
+    </Page>
+  );
+};
+
+/** The personal space is checked with GitHub; while that takes, or where it
+ * did not answer, the catalog is read again. */
+export function usePersonalspaceReread(
+  sources: AppsSources | null,
+  refresh: () => void,
+) {
+  const attempt = useRef(0);
+  const catalog = sources?.catalog ?? null;
+  useEffect(() => {
+    const wait =
+      catalog === null ? null : personalspaceRereadMs(catalog, attempt.current);
+    if (wait === null) return;
+    const timer = setTimeout(() => {
+      attempt.current += 1;
+      refresh();
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [catalog, refresh]);
+}
+
+function Waiting() {
+  const gt = useGT();
+  return (
+    <div role="status" className={cn(cardGrid, "animate-late")}>
+      <span className="sr-only">{gt`Reading your apps…`}</span>
+      {["a", "b", "c", "d", "e", "f"].map((key) => (
+        <Skeleton
+          key={key}
+          className="h-41 rounded-2xl panel:h-[60px] panel:rounded-[12px]"
+        />
+      ))}
+    </div>
+  );
+}
+
+function Group({
+  group,
+  sources,
+  copy,
+  searching,
+}: Readonly<{
+  group: AppsGroup;
+  sources: AppsSources;
+  copy: Copy;
+  searching: boolean;
+}>) {
+  const gt = useGT();
+  const id = useId();
+  const card = (each: AppCard) => (
+    <AppCardItem
+      key={each.key}
+      card={each}
+      group={group}
+      sources={sources}
+      copy={copy}
+    />
+  );
+  // A list that stands alone needs no name.
+  const alone =
+    group.favorites.length === 0 &&
+    group.sections.every((section) => section.title === null);
+  const create =
+    group.offer === null ? null : <NewAppCard offer={group.offer} />;
+  // The new one ends the list of all, or stands alone.
+  const last = group.sections.findLastIndex(
+    (section) => section.key === "all" || section.key.startsWith("tab:"),
+  );
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-6">
+      <div>
+        <h2 className="wrap-anywhere font-semibold text-lg leading-7">
+          {group.dashboard === null ? (
+            <span id={id}>{group.name}</span>
+          ) : (
+            <a
+              href={group.dashboard}
+              target="_blank"
+              rel="noopener"
+              title={copy.appsOrganizationDashboard}
+              className={cn("rounded-sm hover:underline", focusRing)}
+            >
+              <span id={id}>{group.name}</span>
+              <Icon
+                name="external"
+                size={14}
+                className="ms-1.5 inline align-baseline text-muted-foreground"
+              />
+              <span className="sr-only">{gt`(opens in a new tab)`}</span>
+            </a>
+          )}
+        </h2>
+        {group.note === null ? null : (
+          <p className="mt-1 text-muted-foreground text-sm">{group.note}</p>
+        )}
+      </div>
+      {group.favorites.length === 0 ? null : (
+        <Cards
+          title={gt`Favourites`}
+          mark={
+            <Icon
+              name="star"
+              size={14}
+              fill="currentColor"
+              className="text-amber-600 dark:text-amber-400"
+            />
+          }
+        >
+          {group.favorites.map(card)}
+        </Cards>
+      )}
+      {group.sections.map((section, index) => (
+        <Cards
+          key={section.key}
+          title={section.title ?? (alone ? null : gt`Other apps`)}
+        >
+          {section.cards.map(card)}
+          {index === last ? create : null}
+        </Cards>
+      ))}
+      {last === -1 && create !== null ? (
+        <Cards title={null}>{create}</Cards>
+      ) : null}
+      {group.unavailable.length === 0 ? null : (
+        <Unavailable
+          key={String(searching)}
+          rows={group.unavailable}
+          open={searching}
+        />
+      )}
+    </section>
+  );
+}
+
+function Cards({
+  title,
+  mark,
+  children,
+}: Readonly<{ title: string | null; mark?: ReactNode; children: ReactNode }>) {
+  const id = useId();
+  return (
+    <div>
+      {title === null ? null : (
+        <h3
+          id={id}
+          className="wrap-anywhere mb-3 flex items-center gap-1.5 font-semibold text-[0.8125rem] text-muted-foreground"
+        >
+          {mark}
+          {title}
+        </h3>
+      )}
+      <ul
+        className={cardGrid}
+        {...(title === null ? {} : { "aria-labelledby": id })}
+      >
+        {children}
+      </ul>
+    </div>
+  );
+}
+
+/** What cannot be opened here, each with its reason. */
+function Unavailable({
+  rows,
+  open,
+}: Readonly<{ rows: readonly AppRow[]; open: boolean }>) {
+  const gt = useGT();
+  return (
+    <Collapsible defaultOpen={open} className="border-t pt-2">
+      <CollapsibleTrigger
+        className={cn(
+          "group flex min-h-10 items-center gap-2 rounded-md px-1 text-muted-foreground text-sm hover:text-foreground",
+          focusRing,
+        )}
+      >
+        <Icon name="lock" size={16} />
+        {gt`Unavailable`}
+        <Badge variant="secondary">{rows.length}</Badge>
+        <Icon
+          name="down"
+          size={16}
+          className="transition-transform duration-200 group-data-panel-open:rotate-180 motion-reduce:transition-none"
+        />
+      </CollapsibleTrigger>
+      <CollapsiblePanel>
+        <ul className="grid gap-3 pt-2 pb-1 @min-[46rem]:grid-cols-2">
+          {rows.map((row) => (
+            <li
+              key={row.key}
+              className={cn(
+                cardLook,
+                "min-h-0! flex-row gap-3 bg-transparent p-3.5!",
+              )}
+            >
+              <Stone src={row.stone} className="size-9 opacity-60 grayscale" />
+              <div className="min-w-0">
+                <h4 className="wrap-anywhere font-medium text-sm">
+                  {row.at === null ? (
+                    row.name
+                  ) : (
+                    <AppsLink
+                      at={row.at}
+                      className={cn("rounded-sm hover:underline", focusRing)}
+                    >
+                      {row.name}
+                    </AppsLink>
+                  )}
+                </h4>
+                <p className="wrap-anywhere mt-0.5 text-muted-foreground text-xs leading-4.5">
+                  {row.reason}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </CollapsiblePanel>
+    </Collapsible>
+  );
+}

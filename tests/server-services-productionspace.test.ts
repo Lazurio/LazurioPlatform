@@ -70,8 +70,6 @@ import {
   isServicePage,
   serviceIdPattern,
   serviceKinds,
-  servicePage,
-  servicePagePaths,
 } from "../src/organizations/server-services";
 import { writeOrganization } from "./fixtures/catalog-folder";
 import organizationContext from "./fixtures/machine-context.json";
@@ -87,11 +85,7 @@ import { writeOwnedFixture as writeFile } from "./fixtures/owned-files";
 // repositories and one entry per repository. A service that has a page opens
 // it on this Environment's loopback in its Environment browser, through Nová
 // karta's open for the Launchpad's strip, so a second click is the same tab;
-// `/service/<id>` opens it too and leaves the address. The handover below is
-// shaped like the public reference Organization's services-01 (its AI pool
-// `members` with CLIProxyAPI's Management Center, the AI gateway `try` from
-// the same repository without a page, the public entry and DNS-01 without a
-// repository), with the fixture's example names.
+// Test page handling separately from handover discovery.
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -105,16 +99,16 @@ async function temporary(prefix: string) {
 
 const cs = messages("cs", "work");
 const en = messages("en", "work");
-const members = "http://127.0.0.1:18402/management.html";
-const cliProxy = "https://github.com/Lazurio/CLIProxyAPI";
+const reportPage = "http://127.0.0.1:18402/reports";
+const repositoryUrl = "https://github.com/Example/Reports";
 const exampleServices = [
   { id: "entry", kind: "public-entry" },
   { id: "dns01", kind: "dns01" },
-  { id: "try", kind: "ai-gateway", repository: "Lazurio/CLIProxyAPI" },
+  { id: "health", kind: "diagnostics", repository: "Example/Reports" },
   {
-    id: "members",
-    kind: "ai-pool",
-    repository: "Lazurio/CLIProxyAPI",
+    id: "reports",
+    kind: "http",
+    repository: "Example/Reports",
     page_port: 18402,
   },
 ];
@@ -150,39 +144,21 @@ test("a service's kinds, id and page port are exactly the vendored handover sche
   expect(item.id.maxLength).toBe(32);
   // The page's port is the schema's range, on loopback only.
   const { minimum, maximum } = item.page_port;
-  expect(isServicePage(`http://127.0.0.1:${minimum}/management.html`)).toBe(
-    true,
-  );
+  expect(isServicePage(`http://127.0.0.1:${minimum}/reports`)).toBe(true);
   expect(isServicePage(`http://127.0.0.1:${maximum}/`)).toBe(true);
   for (const page of [
-    `http://127.0.0.1:${minimum - 1}/management.html`,
-    `http://127.0.0.1:${maximum + 1}/management.html`,
-    "https://127.0.0.1:18402/management.html",
-    "http://localhost:18402/management.html",
-    "http://127.0.0.2:18402/management.html",
+    `http://127.0.0.1:${minimum - 1}/reports`,
+    `http://127.0.0.1:${maximum + 1}/reports`,
+    "https://127.0.0.1:18402/reports",
+    "http://localhost:18402/reports",
+    "http://127.0.0.2:18402/reports",
     "http://127.0.0.1:18402",
-    "http://127.0.0.1:18402/management.html?key=x",
-    "http://127.0.0.1:18402/management.html#/login",
+    "http://127.0.0.1:18402/reports?key=x",
+    "http://127.0.0.1:18402/reports#/login",
     "javascript:alert(1)",
     1,
   ])
     expect([page, isServicePage(page)]).toEqual([page, false]);
-});
-
-test("the AI pool's page is CLIProxyAPI's Management Center at /management.html, as Machines renders it; no other kind has a page here, whatever port it names", () => {
-  // Machines `workloads/workspace-vm/service-unit.ts`: the renderer of
-  // `ai-pool` returns `page: {port: <bridge port + 10000>, path:
-  // "/management.html"}`; `ai-gateway`, `diagnostics`, `public-entry` and
-  // `dns01` return none and `http` has no renderer yet. Its
-  // `serverServicesHandover` hands over only `page_port`, so the path is
-  // this table until Machines hands it over itself.
-  expect(servicePagePaths).toEqual({ "ai-pool": "/management.html" });
-  for (const kind of serviceKinds)
-    expect([kind, servicePage({ kind, page_port: 18402 })]).toEqual([
-      kind,
-      kind === "ai-pool" ? members : null,
-    ]);
-  expect(servicePage({ kind: "ai-pool" })).toBeNull();
 });
 
 // ---- The handover's services ------------------------------------------------
@@ -191,14 +167,12 @@ test("only Služby serveru's handover gives services, those that name a reposito
   expect(served).toEqual({
     owner: { login: "example", key: "Example" },
     services: [
-      { id: "try", kind: "ai-gateway", page: null, url: cliProxy },
-      { id: "members", kind: "ai-pool", page: members, url: cliProxy },
+      { id: "health", kind: "diagnostics", page: null, url: repositoryUrl },
+      { id: "reports", kind: "http", page: null, url: repositoryUrl },
     ],
   });
   // Any other Environment gives none, even a handover that lists services
   // under another assignment: a page's port is Služby serveru's loopback.
-  // A Personal Environment gives only its own AI pool, with no owner (root
-  // decision 0181, addendum of 2026-11-05, tests/personal-ai-pool.test.ts).
   const parsed = (value: unknown) =>
     parseMachineContext(Buffer.from(JSON.stringify(value)));
   for (const other of [
@@ -211,19 +185,6 @@ test("only Služby serveru's handover gives services, those that name a reposito
     },
   ])
     expect(serverServicesOf(parsed(other))).toBeNull();
-  expect(
-    serverServicesOf(
-      parsed({
-        ...personalContext,
-        services: [{ ...exampleServices[3], id: "ai-pool" }],
-      }),
-    ),
-  ).toEqual({
-    owner: null,
-    services: [
-      { id: "ai-pool", kind: "ai-pool", page: members, url: cliProxy },
-    ],
-  });
   // Služby serveru without a service with a repository list none.
   expect(
     serverServicesOf(
@@ -263,32 +224,28 @@ const declared = (
 test("Productionspace lists the declared repositories, then the repositories only services name; a declared one that is a service's carries it, whatever the letter case, and no repository is listed twice", () => {
   if (served === null) throw new Error("Služby serveru");
   const firmware = declared("firmware", "https://github.com/example/firmware");
-  // Not declared: CLIProxyAPI follows the declared ones, without a path.
+  // Not declared: Reports follows the declared ones, without a path.
   expect(withServiceRepositories([firmware], served.services)).toEqual([
     firmware,
     {
-      slug: "CLIProxyAPI",
+      slug: "Reports",
       path: null,
       checkedOut: false,
-      url: cliProxy,
+      url: repositoryUrl,
       services: [
-        { id: "try", kind: "ai-gateway", page: null },
-        { id: "members", kind: "ai-pool", page: members },
+        { id: "health", kind: "diagnostics", page: null },
+        { id: "reports", kind: "http", page: null },
       ],
     },
   ]);
   // Declared, with another letter case: that entry carries the services.
-  const own = declared(
-    "cliproxyapi",
-    "https://github.com/lazurio/cliproxyapi",
-    true,
-  );
+  const own = declared("reports", "https://github.com/example/reports", true);
   expect(withServiceRepositories([own, firmware], served.services)).toEqual([
     {
       ...own,
       services: [
-        { id: "try", kind: "ai-gateway", page: null },
-        { id: "members", kind: "ai-pool", page: members },
+        { id: "health", kind: "diagnostics", page: null },
+        { id: "reports", kind: "http", page: null },
       ],
     },
     firmware,
@@ -306,7 +263,6 @@ async function servicesFolder() {
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   });
   // The services Environment's Organization, bound to the handover's owner
   // by its own slug, with one productionspace repository of its own, and a
@@ -329,9 +285,9 @@ async function servicesFolder() {
     modules: [],
     slots: [
       {
-        path: "productionspace/CLIProxyAPI",
-        slug: "CLIProxyAPI",
-        git: { url: "https://github.com/Lazurio/CLIProxyAPI.git" },
+        path: "productionspace/Reports",
+        slug: "Reports",
+        git: { url: "https://github.com/Example/Reports.git" },
       },
     ],
   });
@@ -354,13 +310,13 @@ test("the catalog lists Služby serveru's services in its owning Organization on
       url: "https://github.com/Example/firmware",
     },
     {
-      slug: "CLIProxyAPI",
+      slug: "Reports",
       path: null,
       checkedOut: false,
-      url: cliProxy,
+      url: repositoryUrl,
       services: [
-        { id: "try", kind: "ai-gateway", page: null },
-        { id: "members", kind: "ai-pool", page: members },
+        { id: "health", kind: "diagnostics", page: null },
+        { id: "reports", kind: "http", page: null },
       ],
     },
   ]);
@@ -408,7 +364,6 @@ test("the owner is the one Organization settings and Composio name (`selectOwner
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   });
   for (const slug of ["first", "second"])
     await writeOrganization(folder, slug, {
@@ -426,10 +381,7 @@ test("the owner is the one Organization settings and Composio name (`selectOwner
 
 // ---- Služby serveru whose Organization is not installed ----------------------
 
-// The reference Organization's services-01 as Matěj found it on 2026-10-24:
-// its Folder holds no Organization (the Organization install has not run
-// there), and its Apps said only "There are no apps in this Work
-// Environment yet". The handover still says what runs there.
+// A freshly installed services Environment without an Organization checkout.
 async function emptyServicesFolder(withOrganizations = true) {
   const parent = await temporary("server-services-empty-");
   const folder = join(parent, "Lazurio");
@@ -439,7 +391,6 @@ async function emptyServicesFolder(withOrganizations = true) {
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   });
   if (!withOrganizations)
     await rm(join(folder, "organizations"), { recursive: true, force: true });
@@ -468,13 +419,13 @@ test("where the Folder holds no Organization of theirs, Služby serveru's servic
         modules: [],
         repositories: [
           {
-            slug: "CLIProxyAPI",
+            slug: "Reports",
             path: null,
             checkedOut: false,
-            url: cliProxy,
+            url: repositoryUrl,
             services: [
-              { id: "try", kind: "ai-gateway", page: null },
-              { id: "members", kind: "ai-pool", page: members },
+              { id: "health", kind: "diagnostics", page: null },
+              { id: "reports", kind: "http", page: null },
             ],
           },
         ],
@@ -556,10 +507,8 @@ test("no reader of Organizations takes the group for an installed one: not the r
 
 test("Apps of Služby serveru whose Organization is not installed: the Organization's name over a Productionspace with the service's link, its Dashboard page, and no Workspace or \"+ Nový modul\" even for an Owner", async () => {
   const folder = await emptyServicesFolder();
-  const catalog = await readFolderCatalog(
-    folder,
-    undefined,
-    async () => served,
+  const catalog = await readFolderCatalog(folder, undefined, async () =>
+    withExamplePage(),
   );
   const dashboard = (slug: string) =>
     slug.toLowerCase() === "example"
@@ -569,13 +518,13 @@ test("Apps of Služby serveru whose Organization is not installed: the Organizat
     [
       cs,
       "Productionspace",
-      "Brána AI · AI pool Organizace",
+      "Diagnostika serveru · Služba Organizace",
       "Otevřít stránku služby",
     ],
     [
       en,
       "Productionspace",
-      "AI gateway · The Organization's AI pool",
+      "Server diagnostics · The Organization's service",
       "Open the service's page",
     ],
   ] as const) {
@@ -608,10 +557,10 @@ test("Apps of Služby serveru whose Organization is not installed: the Organizat
     const [tile] = part.section.tiles;
     expect(tile).toMatchObject({
       kind: "repository",
-      name: "CLIProxyAPI",
+      name: "Reports",
       description: kinds,
-      action: { kind: "service", service: "members", href: "/service/members" },
-      info: "/o/Example/productionspace/CLIProxyAPI",
+      action: { kind: "service", service: "reports", href: "/service/reports" },
+      info: "/o/Example/productionspace/Reports",
     });
     expect(copy.appsServiceOpen).toBe(link);
     expect(newModuleOffer(group, { owner: true, holder: null })).toBe(null);
@@ -619,152 +568,152 @@ test("Apps of Služby serveru whose Organization is not installed: the Organizat
   // The service repository's page and the service's page resolve in it.
   const selection = catalogSelection(
     catalog,
-    pageRoute("/o/Example/productionspace/CLIProxyAPI"),
+    pageRoute("/o/Example/productionspace/Reports"),
   );
   expect(selection.kind).toBe("repository");
-  expect(servicePageOf(catalog, "members")).toBe(members);
+  expect(servicePageOf(catalog, "reports")).toBe(reportPage);
   // A module route in it has nothing to show.
   expect(
     catalogSelection(catalog, pageRoute("/o/Example/mission-control")),
   ).toEqual({ kind: "missing" });
 });
 
-const posixTest = test.skipIf(!["darwin", "linux"].includes(process.platform));
-
-posixTest(
-  "the Launchpad's catalog and `lazurio organization list --json` answer the same services; the page is served under a service's link",
-  async () => {
-    const folder = await servicesFolder();
-    const home = join(dirname(folder), "home");
-    await mkdir(home);
-    const app = await startLaunchpad(folder, undefined, undefined, undefined, {
-      serverServices: async () => served,
+test("the Launchpad's catalog and `lazurio organization list --json` answer the same services; the page is served under a service's link", async () => {
+  const folder = await servicesFolder();
+  const home = join(dirname(folder), "home");
+  await mkdir(home);
+  const app = await startLaunchpad(folder, undefined, undefined, undefined, {
+    serverServices: async () => served,
+  });
+  const session = new URL(app.url);
+  try {
+    const answer = await fetch(new URL("/api/catalog", session), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: session.origin,
+        Authorization: `Bearer ${session.hash.slice(1)}`,
+      },
+      body: "{}",
     });
-    const session = new URL(app.url);
-    try {
-      const answer = await fetch(new URL("/api/catalog", session), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Origin: session.origin,
-          Authorization: `Bearer ${session.hash.slice(1)}`,
-        },
-        body: "{}",
-      });
-      expect(answer.status).toBe(200);
-      const value = await answer.json();
-      const cli = await runCatalogCommand(
-        ["organization", "list", "--folder", folder, "--json"],
-        {
-          identity: { version: "1.0.0", commit: "0".repeat(40), target: "x" },
-          platform: process.platform,
-          env: { HOME: home },
-          executable: join(home, "lazurio"),
-          hostedFolder: async () => undefined,
-        },
-        (path) => readFolderCatalog(path, undefined, async () => served),
-      );
-      expect(value).toEqual(JSON.parse(cli.text));
-      expect(
-        repositoriesOf(value as Catalog, "Example")?.map((entry) => entry.slug),
-      ).toEqual(["firmware", "CLIProxyAPI"]);
-      // A service's link and a service repository's page are pages of the
-      // Launchpad: the same document as its home, without the credential.
-      const home_ = await (await fetch(new URL("/", session.origin))).text();
-      for (const path of [
-        servicePath("members"),
-        "/o/Example/productionspace/CLIProxyAPI",
-      ]) {
-        const page = await fetch(new URL(path, session.origin));
-        expect([path, page.status]).toEqual([path, 200]);
-        expect(await page.text()).toBe(home_);
-      }
-    } finally {
-      expect((await app.close()).kind).toBe("closed");
+    expect(answer.status).toBe(200);
+    const value = await answer.json();
+    const cli = await runCatalogCommand(
+      ["organization", "list", "--folder", folder, "--json"],
+      {
+        identity: { version: "1.0.0", commit: "0".repeat(40), target: "x" },
+        platform: process.platform,
+        env: { HOME: home },
+        executable: join(home, "lazurio"),
+        hostedFolder: async () => undefined,
+      },
+      (path) => readFolderCatalog(path, undefined, async () => served),
+    );
+    expect(value).toEqual(JSON.parse(cli.text));
+    expect(
+      repositoriesOf(value as Catalog, "Example")?.map((entry) => entry.slug),
+    ).toEqual(["firmware", "Reports"]);
+    // A service's link and a service repository's page are pages of the
+    // Launchpad: the same document as its home, without the credential.
+    const home_ = await (await fetch(new URL("/", session.origin))).text();
+    for (const path of [
+      servicePath("reports"),
+      "/o/Example/productionspace/Reports",
+    ]) {
+      const page = await fetch(new URL(path, session.origin));
+      expect([path, page.status]).toEqual([path, 200]);
+      expect(await page.text()).toBe(home_);
     }
-  },
-  30_000,
-);
+  } finally {
+    expect((await app.close()).kind).toBe("closed");
+  }
+}, 30_000);
 
-posixTest(
-  "a Launchpad whose Folder holds no Organization answers Služby serveru's services group as `lazurio organization list --json` does, and nothing that acts on an installed Organization reaches it",
-  async () => {
-    const folder = await emptyServicesFolder();
-    const home = join(dirname(folder), "home");
-    await mkdir(home);
-    const app = await startLaunchpad(folder, undefined, undefined, undefined, {
-      serverServices: async () => served,
+test("a Launchpad whose Folder holds no Organization answers Služby serveru's services group as `lazurio organization list --json` does, and nothing that acts on an installed Organization reaches it", async () => {
+  const folder = await emptyServicesFolder();
+  const home = join(dirname(folder), "home");
+  await mkdir(home);
+  const app = await startLaunchpad(folder, undefined, undefined, undefined, {
+    serverServices: async () => served,
+  });
+  const session = new URL(app.url);
+  const headers = {
+    Origin: session.origin,
+    Authorization: `Bearer ${session.hash.slice(1)}`,
+  };
+  try {
+    const answer = await fetch(new URL("/api/catalog", session), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: "{}",
     });
-    const session = new URL(app.url);
-    const headers = {
-      Origin: session.origin,
-      Authorization: `Bearer ${session.hash.slice(1)}`,
-    };
-    try {
-      const answer = await fetch(new URL("/api/catalog", session), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...headers },
-        body: "{}",
-      });
-      expect(answer.status).toBe(200);
-      const value = (await answer.json()) as Catalog;
-      const cli = await runCatalogCommand(
-        ["organization", "list", "--folder", folder, "--json"],
-        {
-          identity: { version: "1.0.0", commit: "0".repeat(40), target: "x" },
-          platform: process.platform,
-          env: { HOME: home },
-          executable: join(home, "lazurio"),
-          hostedFolder: async () => undefined,
-        },
-        (path) => readFolderCatalog(path, undefined, async () => served),
-      );
-      expect(value).toEqual(JSON.parse(cli.text));
-      expect(value.organizations).toEqual([]);
-      expect(value.serverServices?.organization).toBe("Example");
-      // The human table lists the installed Organizations only.
-      const table = await runCatalogCommand(
-        ["organization", "list", "--folder", folder],
-        {
-          identity: { version: "1.0.0", commit: "0".repeat(40), target: "x" },
-          platform: process.platform,
-          env: { HOME: home },
-          executable: join(home, "lazurio"),
-          hostedFolder: async () => undefined,
-        },
-        (path) => readFolderCatalog(path, undefined, async () => served),
-      );
-      expect(table.text).toBe(
-        "No Organizations in this Folder's organizations/.",
-      );
-      // The Owner question reads the installed Organizations only: none.
-      expect(
-        await (
-          await fetch(new URL("/api/organizations/Example/owner", session), {
-            headers,
-          })
-        ).json(),
-      ).toEqual({ kind: "organization-owner", owner: false, member: false });
-      // Module start reads the Folder's own Organizations: none is Example.
-      expect(
-        await (
-          await fetch(
-            new URL("/api/modules/Example/mission-control/status", session),
-            { headers },
-          )
-        ).json(),
-      ).toMatchObject({ kind: "blocked", reason: "organization-unknown" });
-    } finally {
-      expect((await app.close()).kind).toBe("closed");
-    }
-  },
-  30_000,
-);
+    expect(answer.status).toBe(200);
+    const value = (await answer.json()) as Catalog;
+    const cli = await runCatalogCommand(
+      ["organization", "list", "--folder", folder, "--json"],
+      {
+        identity: { version: "1.0.0", commit: "0".repeat(40), target: "x" },
+        platform: process.platform,
+        env: { HOME: home },
+        executable: join(home, "lazurio"),
+        hostedFolder: async () => undefined,
+      },
+      (path) => readFolderCatalog(path, undefined, async () => served),
+    );
+    expect(value).toEqual(JSON.parse(cli.text));
+    expect(value.organizations).toEqual([]);
+    expect(value.serverServices?.organization).toBe("Example");
+    // The human table lists the installed Organizations only.
+    const table = await runCatalogCommand(
+      ["organization", "list", "--folder", folder],
+      {
+        identity: { version: "1.0.0", commit: "0".repeat(40), target: "x" },
+        platform: process.platform,
+        env: { HOME: home },
+        executable: join(home, "lazurio"),
+        hostedFolder: async () => undefined,
+      },
+      (path) => readFolderCatalog(path, undefined, async () => served),
+    );
+    expect(table.text).toBe(
+      "No Organizations in this Folder's organizations/.",
+    );
+    // The Owner question reads the installed Organizations only: none.
+    expect(
+      await (
+        await fetch(new URL("/api/organizations/Example/owner", session), {
+          headers,
+        })
+      ).json(),
+    ).toEqual({ kind: "organization-owner", owner: false, member: false });
+    // Module start reads the Folder's own Organizations: none is Example.
+    expect(
+      await (
+        await fetch(
+          new URL("/api/modules/Example/mission-control/status", session),
+          { headers },
+        )
+      ).json(),
+    ).toMatchObject({ kind: "blocked", reason: "organization-unknown" });
+  } finally {
+    expect((await app.close()).kind).toBe("closed");
+  }
+}, 30_000);
 
 // ---- What the page shows ------------------------------------------------------
 
+// Only an explicit page can be opened. A handover port alone is insufficient.
+function withExamplePage() {
+  if (served === null) throw new Error("Missing services");
+  return {
+    ...served,
+    services: served.services.map((service) =>
+      service.id === "reports" ? { ...service, page: reportPage } : service,
+    ),
+  };
+}
+
 function servicesCatalog(): Catalog {
-  if (served === null) throw new Error("Služby serveru");
   const organization: CatalogOrganization = {
     directory: "Example_GEN3",
     organization: "Example",
@@ -777,7 +726,7 @@ function servicesCatalog(): Catalog {
     modules: [],
     repositories: withServiceRepositories(
       [declared("firmware", "https://github.com/Example/firmware")],
-      served.services,
+      withExamplePage().services,
     ),
   };
   return { kind: "catalog", organizations: [organization] };
@@ -786,8 +735,8 @@ function servicesCatalog(): Catalog {
 test("a service repository's tile says what its services are and opens the one page among them; any other repository stays read-only without a link", () => {
   const catalog = servicesCatalog();
   for (const [copy, kinds] of [
-    [cs, "Brána AI · AI pool Organizace"],
-    [en, "AI gateway · The Organization's AI pool"],
+    [cs, "Diagnostika serveru · Služba Organizace"],
+    [en, "Server diagnostics · The Organization's service"],
   ] as const) {
     const group = appsScope(catalog, { view: "home" }, copy);
     if (group === null) throw new Error("The catalog has an Organization");
@@ -796,26 +745,24 @@ test("a service repository's tile says what its services are and opens the one p
     expect(sections.map((section) => section.kind)).toEqual([
       "productionspace",
     ]);
-    const [firmware, proxy] = sections[0]?.tiles ?? [];
+    const [firmware, reportsTile] = sections[0]?.tiles ?? [];
     expect(firmware).toMatchObject({
       name: "firmware",
       description: "productionspace/firmware",
       action: { kind: "say" },
       info: "https://github.com/Example/firmware",
     });
-    expect(proxy).toMatchObject({
-      key: "r:CLIProxyAPI",
-      name: "CLIProxyAPI",
+    expect(reportsTile).toMatchObject({
+      key: "r:Reports",
+      name: "Reports",
       description: kinds,
-      // The AI pool's page; the AI gateway from the same repository has
-      // none.
-      action: { kind: "service", service: "members", href: "/service/members" },
+      action: { kind: "service", service: "reports", href: "/service/reports" },
       // Its own page, a route of the Launchpad.
-      info: "/o/Example/productionspace/CLIProxyAPI",
+      info: "/o/Example/productionspace/Reports",
     });
   }
-  expect(servicePageOf(catalog, "members")).toBe(members);
-  for (const id of ["try", "entry", "dns01", "unknown"])
+  expect(servicePageOf(catalog, "reports")).toBe(reportPage);
+  for (const id of ["health", "entry", "dns01", "unknown"])
     expect([id, servicePageOf(catalog, id)]).toEqual([id, null]);
 });
 
@@ -824,56 +771,56 @@ test("the link only where a service has a page: a repository of page-less servic
   const group = appsScope(catalog, { view: "home" }, cs);
   if (group === null) throw new Error("The catalog has an Organization");
   const repository = (services: CatalogRepository["services"]) => ({
-    slug: "CLIProxyAPI",
+    slug: "Reports",
     path: null,
     checkedOut: false,
-    url: cliProxy,
+    url: repositoryUrl,
     ...(services === undefined ? {} : { services }),
   });
   for (const services of [
-    [{ id: "try", kind: "ai-gateway" as const, page: null }],
+    [{ id: "health", kind: "diagnostics" as const, page: null }],
     [{ id: "entry", kind: "public-entry" as const, page: null }],
     undefined,
   ])
     expect(repositoryAction(catalog, group, repository(services), cs)).toEqual({
       kind: "say",
-      text: "Repozitář CLIProxyAPI nemá aplikaci.",
+      text: "Repozitář Reports nemá aplikaci.",
     });
-  // Two AI pools of one repository: no guess which, its page.
+  // With two pages the user chooses the service.
   expect(
     repositoryAction(
       catalog,
       group,
       repository([
-        { id: "team-01", kind: "ai-pool", page: members },
+        { id: "reports-01", kind: "http", page: reportPage },
         {
-          id: "team-02",
-          kind: "ai-pool",
-          page: "http://127.0.0.1:18403/management.html",
+          id: "reports-02",
+          kind: "http",
+          page: "http://127.0.0.1:18403/reports",
         },
       ]),
       cs,
     ),
-  ).toEqual({ kind: "route", href: "/o/Example/productionspace/CLIProxyAPI" });
+  ).toEqual({ kind: "route", href: "/o/Example/productionspace/Reports" });
 });
 
 test("a service repository has a page of its own, read-only, with a card per service; a repository without a service has none", () => {
   const catalog = servicesCatalog();
-  const route = pageRoute("/o/Example/productionspace/CLIProxyAPI");
+  const route = pageRoute("/o/Example/productionspace/Reports");
   expect(route).toEqual({
     view: "repository",
     organization: "Example",
-    repository: "CLIProxyAPI",
+    repository: "Reports",
   });
-  expect(routePath(route)).toBe("/o/Example/productionspace/CLIProxyAPI");
-  expect(pageRoute("/o/Example/productionspace/CLIProxyAPI/")).toEqual(route);
+  expect(routePath(route)).toBe("/o/Example/productionspace/Reports");
+  expect(pageRoute("/o/Example/productionspace/Reports/")).toEqual(route);
   expect(routeTitle(route, cs, () => "Example")).toEqual({
-    heading: "CLIProxyAPI",
-    document: "CLIProxyAPI · Example — Lazurio",
+    heading: "Reports",
+    document: "Reports · Example — Lazurio",
   });
   const selection = catalogSelection(catalog, route);
   if (selection.kind !== "repository") throw new Error("Its page");
-  expect(selection.repository.slug).toBe("CLIProxyAPI");
+  expect(selection.repository.slug).toBe("Reports");
   // A production repository without a service has no page (F32).
   expect(
     catalogSelection(catalog, {
@@ -888,24 +835,24 @@ test("a service repository has a page of its own, read-only, with a card per ser
   ]);
   expect(
     repositoryFacts(
-      { ...selection.repository, path: "productionspace/CLIProxyAPI" },
+      { ...selection.repository, path: "productionspace/Reports" },
       en,
     ),
   ).toEqual([
     ["Access", "Read-only"],
-    ["Folder", "productionspace/CLIProxyAPI"],
+    ["Folder", "productionspace/Reports"],
   ]);
-  const [gateway, pool] = selection.repository.services ?? [];
-  if (gateway === undefined || pool === undefined) throw new Error("Two");
-  expect(serviceFacts(pool, "Služby serveru", cs)).toEqual([
-    ["Název", "members"],
-    ["Druh", "AI pool Organizace"],
+  const [diagnostic, web] = selection.repository.services ?? [];
+  if (diagnostic === undefined || web === undefined) throw new Error("Two");
+  expect(serviceFacts(web, "Služby serveru", cs)).toEqual([
+    ["Název", "reports"],
+    ["Druh", "Služba Organizace"],
     ["Běží v", "Služby serveru"],
-    ["Stránka služby", "127.0.0.1:18402/management.html"],
+    ["Stránka služby", "127.0.0.1:18402/reports"],
   ]);
-  expect(serviceFacts(gateway, "Server services", en)).toEqual([
-    ["Name", "try"],
-    ["Kind", "AI gateway"],
+  expect(serviceFacts(diagnostic, "Server services", en)).toEqual([
+    ["Name", "health"],
+    ["Kind", "Server diagnostics"],
     ["Runs in", "Server services"],
   ]);
 });
@@ -913,10 +860,10 @@ test("a service repository has a page of its own, read-only, with a card per ser
 // ---- The link `/service/<id>` -----------------------------------------------
 
 test("`/service/<id>` asks once for a service's page and is no route of its own: the page shows the Apps home under `/` in its place", () => {
-  expect(servicePath("members")).toBe("/service/members");
+  expect(servicePath("reports")).toBe("/service/reports");
   expect(pagePaths).toContain("/service/:id");
-  for (const path of ["/service/members", "/service/members/"]) {
-    expect(serviceRequest(path)).toBe("members");
+  for (const path of ["/service/reports", "/service/reports/"]) {
+    expect(serviceRequest(path)).toBe("reports");
     // The frame shows the canonical path of the route it shows, so the
     // link leaves the address (replaced, never pushed: Back never asks
     // again) and a reload opens nothing.
@@ -925,11 +872,11 @@ test("`/service/<id>` asks once for a service's page and is no route of its own:
   for (const path of [
     "/service",
     "/service/",
-    "/service/Members",
-    "/service/members/page",
-    "/service/members%2Fx",
+    "/service/Reports",
+    "/service/reports/page",
+    "/service/reports%2Fx",
     `/service/${"a".repeat(33)}`,
-    "/services/members",
+    "/services/reports",
     "/",
   ])
     expect([path, serviceRequest(path)]).toEqual([path, null]);
@@ -939,8 +886,7 @@ test("`/service/<id>` asks once for a service's page and is no route of its own:
 
 test("a second click on a service is its tab again: the same open for the Launchpad's strip, which the hub answers with the strip's tab of that page and the Launchpad holds once", async () => {
   // The hub's rule of F57 point 7: a tab of the strip that shows the same
-  // page (origin, path, query; never the fragment the Management Center
-  // routes by) is the tab. Here a loopback hub keeps it by that rule.
+  // page (origin, path and query) is the same tab, regardless of fragments.
   const pages = new Map<string, string>();
   const seen: unknown[] = [];
   const hub = Bun.serve({
@@ -988,11 +934,12 @@ test("a second click on a service is its tab again: the same open for the Launch
       bootClock: async () => null,
       log: () => undefined,
     },
+    catalog: async () => ({ kind: "catalog", organizations: [] }),
     modules: async () => [],
     headers: {},
   });
   // What the tile asks, twice: the catalog's page for the Launchpad's strip.
-  const page = servicePageOf(servicesCatalog(), "members");
+  const page = servicePageOf(servicesCatalog(), "reports");
   const open = async () => {
     const request = new Request("http://127.0.0.1/api/new-tab/open", {
       method: "POST",
@@ -1011,11 +958,10 @@ test("a second click on a service is its tab again: the same open for the Launch
   expect(first.status).toBe(201);
   expect(second).toEqual(first);
   expect(seen).toEqual([
-    { url: members, strip: "launchpad" },
-    { url: members, strip: "launchpad" },
+    { url: reportPage, strip: "launchpad" },
+    { url: reportPage, strip: "launchpad" },
   ]);
-  // The Management Center's own routes stay the same page.
-  expect(addressKey(`${members}#/login`)).toBe(addressKey(members));
+  expect(addressKey(`${reportPage}#/login`)).toBe(addressKey(reportPage));
   // The Launchpad holds the one tab once.
   const directory = holderDirectory({ XDG_RUNTIME_DIR: runtime }) as string;
   const held = parseHolderRecords(

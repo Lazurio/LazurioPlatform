@@ -7,7 +7,8 @@ import type { EnvironmentIdentity } from "../../shell/view";
 /** The page of the people's view (decision F39 point 1), one document for
  * `/` and for `/t/<id>`: a thin bar (the Environment's name, back, forward,
  * reload, the address, Kvalita obrazu and, inside an app's frame, Otevřít
- * samostatně: F39's addendum of 2026-10-13), a row for a page's new tab, and
+ * samostatně: F39's addendum of 2026-10-13), a row while the page is only
+ * shown here (F39's addendum of 2026-12-29), a row for a page's new tab, and
  * the page area. The script (`/assets/view.js`, `client.ts`) does the rest:
  * it names the Environment, opens a remote tab for `/`, fills in the words in
  * the person's language, runs the bar's menu and draws the remote tab. No
@@ -31,6 +32,9 @@ const hd =
 const external =
   '<path d="M13.5 4.5h6v6M19.5 4.5l-8 8"/><path d="M18 13.5V18a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18V7a1.5 1.5 0 0 1 1.5-1.5H10"/>';
 const check = '<path d="M5 12.5l4.5 4.5L19 7.5"/>';
+// An eye: the page is only watched here.
+const eye =
+  '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>';
 
 // The page's icon until the remote page has one of its own (a globe).
 const defaultIcon =
@@ -116,11 +120,17 @@ body {
 .address:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .address::placeholder { color: var(--muted); }
 .address:disabled { opacity: 0.6; }
+.address:read-only { background: transparent; }
 .notice {
   flex: none; display: flex; align-items: center; gap: 8px; min-height: 36px;
   padding: 3px 4px 3px 12px; background: var(--notice); border-bottom: 1px solid var(--line);
 }
 .notice-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The page is only shown here: said in full, over as many lines as it takes,
+   and never wider than the pop-up it stands in. */
+.watching { width: 0; min-width: 100%; padding: 7px 12px; }
+.watching svg { flex: none; }
+.watching-text { flex: 1; min-width: 0; overflow-wrap: anywhere; text-wrap: pretty; }
 .area {
   position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--page);
   touch-action: none; user-select: none; -webkit-user-select: none;
@@ -177,7 +187,10 @@ body {
   padding: 0 2px 0 12px; background: var(--chrome); border-bottom: 1px solid var(--line);
 }
 .popup-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-.popup-body { position: relative; flex: none; width: 480px; height: 600px; background: var(--page); }
+.popup-body { position: relative; flex: none; align-self: center; width: 480px; height: 600px; background: var(--page); }
+/* A low window leaves a pop-up's picture narrow: the words of its row keep
+   room to be read in a few lines. */
+.popup.watched { min-width: min(320px, calc(100% - 32px)); }
 .end {
   position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 14px; padding: 24px;
@@ -195,6 +208,14 @@ body {
   border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: var(--shadow);
 }
 .modal::backdrop { background: rgba(0, 0, 0, 0.32); }
+/* The same words while they are answered elsewhere: over the picture of the
+   page, which stays in sight. */
+.page > .modal {
+  position: absolute; inset: 0; z-index: 3; max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px); margin: auto; overflow: auto;
+  touch-action: auto; user-select: text; -webkit-user-select: text;
+}
+.modal .waiting { margin: 0; color: var(--muted); }
 .modal h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
 .modal .message { margin: 0 0 14px; max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .modal .field {
@@ -281,6 +302,7 @@ const page = `<!doctype html>
 </div>
 <button id="alone" class="tool" type="button" hidden disabled>${icon(external)}</button>
 </header>
+<div role="status"><div id="watching" class="notice watching" hidden>${icon(eye, "", 16)}<span class="watching-text"></span></div></div>
 <div id="notice" class="notice" role="status" hidden>
 <span id="notice-text" class="notice-text"></span>
 <button id="notice-open" class="button" type="button"></button>

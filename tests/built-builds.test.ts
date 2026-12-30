@@ -18,7 +18,6 @@ import {
   createBuilds,
 } from "../src/modules/built/builds";
 import { buildKeyOf, openBuildStore } from "../src/modules/built/store";
-import { PreparationRefused } from "../src/modules/preparation-refusal";
 import { acquireFileLock } from "../src/platform/flock";
 
 // The builds of an Environment's static apps (decision F58) over fakes of
@@ -36,8 +35,6 @@ afterEach(async () => {
 });
 
 const commit = (n: number) => n.toString(16).padStart(40, "0");
-// A directory link: a symlink, or on Windows a junction (no privilege needed).
-const directoryLink = process.platform === "win32" ? "junction" : "dir";
 
 type Checkout = { commit: string; dirty: boolean };
 
@@ -55,6 +52,7 @@ function app(name: string, checkout: Checkout) {
       },
       inputs: [],
       key: checkout.commit,
+      bun: process.execPath,
       cwd,
       script: "build",
       output: "dist",
@@ -63,12 +61,6 @@ function app(name: string, checkout: Checkout) {
       env: { PATH: "/usr/bin:/bin" },
     }),
     prepare: async () => null,
-    // The App's own Bun (decision F62): the user's here.
-    runtime: async () => ({
-      executable: process.execPath,
-      binDir: null,
-      source: "user" as const,
-    }),
     ...extra,
   });
   return { cwd, job, store: openBuildStore(join(root, "cache", name)) };
@@ -78,6 +70,19 @@ function app(name: string, checkout: Checkout) {
 // naming the commit it read, waits on a gate when one is set, and fails when
 // told; `quirks` makes one succeed without writing anything (`noop`) or
 // write only its page into the directory as it finds it (`partial`).
+/** Waits for `ready` to hold, a bounded number of short turns: a test waits
+ * for the state it needs, never for a fixed time (#552). */
+async function until(
+  ready: () => Promise<boolean>,
+  turns = 400,
+): Promise<void> {
+  for (let turn = 0; turn < turns; turn += 1) {
+    if (await ready()) return;
+    await Bun.sleep(5);
+  }
+  throw new Error("the awaited state never came");
+}
+
 function fakeBuild(checkouts: Map<string, Checkout>) {
   const runs: string[] = [];
   let active = 0;
@@ -171,26 +176,41 @@ const built = (outcome: BuildOutcome) => {
   return outcome;
 };
 
-test("the key is the module's commit, or the digest of every checkout the build reads", () => {
-  expect(buildKeyOf(commit(1), [])).toBe(commit(1));
-  const one = buildKeyOf(commit(1), [
+test("the key is the digest of the Environment's Bun and of every checkout the build reads", () => {
+  const inputs = [
     { path: "workspace/web/db", commit: commit(7) },
     { path: "workspace/api", commit: null },
-  ]);
+  ];
+  const one = buildKeyOf(commit(1), inputs, "1.5.0");
   expect(one).toMatch(/^[0-9a-f]{64}$/);
+  // The same checkouts with another Bun are another key (root decision
+  // 0267), with nothing else read too.
+  expect(buildKeyOf(commit(1), inputs, "1.5.1")).not.toBe(one);
+  expect(buildKeyOf(commit(1), [], "1.5.0")).toMatch(/^[0-9a-f]{64}$/);
+  expect(buildKeyOf(commit(1), [], "1.5.1")).not.toBe(
+    buildKeyOf(commit(1), [], "1.5.0"),
+  );
   // The same checkouts in any order are one key; a data repository's pull
   // is another.
   expect(
-    buildKeyOf(commit(1), [
-      { path: "workspace/api", commit: null },
-      { path: "workspace/web/db", commit: commit(7) },
-    ]),
+    buildKeyOf(
+      commit(1),
+      [
+        { path: "workspace/api", commit: null },
+        { path: "workspace/web/db", commit: commit(7) },
+      ],
+      "1.5.0",
+    ),
   ).toBe(one);
   expect(
-    buildKeyOf(commit(1), [
-      { path: "workspace/web/db", commit: commit(8) },
-      { path: "workspace/api", commit: null },
-    ]),
+    buildKeyOf(
+      commit(1),
+      [
+        { path: "workspace/web/db", commit: commit(8) },
+        { path: "workspace/api", commit: null },
+      ],
+      "1.5.0",
+    ),
   ).not.toBe(one);
 });
 
@@ -422,92 +442,22 @@ test("a failed build keeps what was built, is recorded with its log, and is buil
   expect(await web.store.output(commit(4))).toBeNull();
 });
 
-test("a build runs the App's own Bun with its directory first on PATH (decision F62); a pinned Bun that could not be had is the build's recorded reason, built again by the background only when it may pass by itself", async () => {
+test("a build runs the Environment's Bun, and a failed one is built again only when a person asks, whatever its reason", async () => {
   const checkout = { commit: commit(1), dirty: false };
   const fake = fakeBuild(new Map([["web", checkout]]));
   const builds = builder(fake);
   const web = app("web", checkout);
-  const bin = "/runtimes/bun/1.4.99/node_modules/@oven/bun-linux-aarch64/bin";
-  const pinned = {
-    executable: `${bin}/bun`,
-    binDir: bin,
-    source: "cache" as const,
-  };
-  built(
-    await builds.enqueue(
-      web.job({ runtime: async () => pinned }),
-      "foreground",
-    ),
-  );
-  expect(fake.inputs.at(-1)).toMatchObject({
-    executable: pinned.executable,
-    env: { PATH: `${bin}:/usr/bin:/bin` },
-  });
-  // The App's runtime refused when the build asks for it: the reason is
-  // recorded with the key, and no script runs.
-  checkout.commit = commit(2);
+  const failing = async () => "toolchain-missing";
   expect(
-    await builds.enqueue(
-      web.job({
-        runtime: async () => {
-          throw new PreparationRefused(
-            "runtime-disk-full",
-            join(web.cwd, "package.json"),
-            "Pinned Bun unavailable",
-          );
-        },
-      }),
-      "background",
-    ),
-  ).toEqual({ kind: "failed", reason: "runtime-disk-full", key: commit(2) });
-  expect((await web.store.state())?.failure).toMatchObject({
-    key: commit(2),
-    reason: "runtime-disk-full",
+    await builds.enqueue(web.job({ prepare: failing }), "background"),
+  ).toMatchObject({ kind: "failed", reason: "toolchain-missing" });
+  expect((await builds.enqueue(web.job(), "background")).kind).toBe("failed");
+  expect(fake.runs).toEqual([]);
+  built(await builds.enqueue(web.job({ explicit: true }), "foreground"));
+  expect(fake.inputs.at(-1)).toMatchObject({
+    executable: process.execPath,
+    env: { PATH: "/usr/bin:/bin" },
   });
-  expect(fake.runs).toEqual(["web@01"]);
-  // The start-time step resolves it first (the real composition): a
-  // registry that did not answer, or a full disk, may pass by itself, so
-  // the background, which asks nobody, builds the same key again…
-  let available = false;
-  const step = (reason: string) => async () => (available ? null : reason);
-  for (const [n, reason] of [
-    [3, "runtime-unavailable"],
-    [4, "runtime-disk-full"],
-  ] as const) {
-    checkout.commit = commit(n);
-    available = false;
-    expect(
-      await builds.enqueue(web.job({ prepare: step(reason) }), "background"),
-    ).toMatchObject({ kind: "failed", reason, key: commit(n) });
-    available = true;
-    built(
-      await builds.enqueue(web.job({ prepare: step(reason) }), "background"),
-    );
-  }
-  // …while a version that did not verify, one the registry does not know
-  // and a system Bun has no build for are built again only when a person
-  // asks, as every failed build (decision F58).
-  for (const [n, reason] of [
-    [5, "runtime-integrity-failed"],
-    [6, "runtime-version-unknown"],
-    [7, "runtime-unsupported-platform"],
-  ] as const) {
-    checkout.commit = commit(n);
-    available = false;
-    expect(
-      await builds.enqueue(web.job({ prepare: step(reason) }), "background"),
-    ).toMatchObject({ kind: "failed", reason });
-    available = true;
-    expect(
-      await builds.enqueue(web.job({ prepare: step(reason) }), "background"),
-    ).toMatchObject({ kind: "failed", reason });
-    built(
-      await builds.enqueue(
-        web.job({ prepare: step(reason), explicit: true }),
-        "foreground",
-      ),
-    );
-  }
 });
 
 test("a build never removes or installs an output whose way leaves the app's package through a link (#643)", async () => {
@@ -520,7 +470,7 @@ test("a build never removes or installs an output whose way leaves the app's pac
     runs.push(checkout.commit);
     await writeFile(input.log, `built ${checkout.commit}\n`);
     if (linkTo !== null)
-      await symlink(linkTo, join(input.cwd, "generated"), directoryLink);
+      await symlink(linkTo, join(input.cwd, "generated"), "dir");
     await mkdir(join(input.cwd, "generated/dist"), { recursive: true });
     await writeFile(
       join(input.cwd, "generated/dist/index.html"),
@@ -558,7 +508,7 @@ test("a build never removes or installs an output whose way leaves the app's pac
   const outside = join(root, "outside");
   await mkdir(join(outside, "dist"), { recursive: true });
   await writeFile(join(outside, "dist/sentinel.txt"), "not Lazurio's");
-  await symlink(outside, join(web.cwd, "generated"), directoryLink);
+  await symlink(outside, join(web.cwd, "generated"), "dir");
   checkout.commit = commit(2);
   expect(await builds.enqueue(job(), "background")).toEqual({
     kind: "failed",
@@ -684,7 +634,8 @@ test("a build someone waits for is recorded as pending while it waits for its tu
   const first = builds.enqueue(a.job(), "foreground");
   await started;
   const second = builds.enqueue(b.job(), "foreground");
-  await Bun.sleep(20);
+  // Wait for the record itself, never a fixed time (#552).
+  await until(async () => (await b.store.queued()) !== null);
   // a holds the lock and is under way; b waits, recorded with this process.
   expect((await a.store.state())?.building?.key).toBe(commit(1));
   expect(await a.store.queued()).toBeNull();
@@ -698,14 +649,16 @@ test("a build someone waits for is recorded as pending while it waits for its tu
   fake.gate("a");
   checkouts.set("a", { commit: commit(4), dirty: false });
   const again = app("a", checkouts.get("a") as Checkout);
+  const startedAgain = fake.started("a");
   const running = builds.enqueue(again.job(), "foreground");
-  await Bun.sleep(20);
+  await startedAgain;
   const dropped = builds.enqueue(c.job(), "background");
-  await Bun.sleep(20);
+  // Queued, and a background check writes no record.
+  expect(builds.pending(c.store.directory)).toBe(true);
   expect(await c.store.queued()).toBeNull();
   // Someone now waits for it.
   void builds.enqueue(c.job(), "foreground");
-  await Bun.sleep(20);
+  await until(async () => (await c.store.queued()) !== null);
   expect(await c.store.queued()).not.toBeNull();
   await builds.close();
   expect(await dropped).toEqual({ kind: "closing" });

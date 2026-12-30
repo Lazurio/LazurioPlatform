@@ -3,13 +3,14 @@ import { join } from "node:path";
 import { withFolderReadLock } from "../folder/lock";
 import {
   assignedPerson,
+  buddyWindowOrigin,
   isServerServices,
   type MachineBinding,
   unknownAssignment,
 } from "../folder/machine-binding";
 import { type PresetName, visitorPreset } from "../folder/presets";
 import { readFolderState } from "../folder/read-state";
-import { readMachineContext } from "../machine/context";
+import { type MachineContext, readMachineContext } from "../machine/context";
 import { type Catalog, readFolderCatalog } from "../organizations/catalog";
 import type { PersonalspaceHolderRead } from "../organizations/personalspace";
 import type { BuddySignal } from "../shell/buddy-signal";
@@ -18,6 +19,7 @@ import {
   environmentIdOf,
   isEnvironmentId,
   isShellSlug,
+  isShellVersion,
   parseShell,
   type Shell,
   type ShellEnvironmentKind,
@@ -79,15 +81,18 @@ export const presetKinds: Readonly<Record<PresetName, ShellEnvironmentKind>> = {
   "hosted-organization-personal": "work",
   "hosted-organization-team": "team",
   "hosted-organization-steward": "automated",
+  // Shown as a work Environment until the shell contract carries the
+  // Sensitive kind (its own wording is the next step of Machines plan
+  // LZD-0059, with the apps that read the shell contract).
+  "hosted-organization-sensitive": "work",
 };
 
 /** The kind people are shown for this Environment: its preset's, except two
  * that take it from the binding. A public Environment is the Try overlay's
  * `shownKind`, a Team one, whatever preset its Folder recorded (decision
- * F55's addendum of 2026-10-20). The services Environment of a server,
- * Služby serveru (root decision 0209 point 3), has the Team preset because it
- * acts on GitHub as a Team Environment does, but to people it is a work
- * Environment. Root decision 0207: no fourth kind. */
+ * F55's addendum of 2026-10-20). Server services use the Team preset
+ * for GitHub. The shell still shows Work for this binding, though Server
+ * services belong to the server and have no Environment kind (0207, 0209). */
 export function environmentKind(
   preset: PresetName,
   machine: MachineBinding | null,
@@ -232,8 +237,6 @@ export function teamLabel(
   if (machine === null || machine.owner.kind !== "organization") return null;
   const { organization, team } = machine.owner;
   if (team === null || (kind !== "team" && kind !== "automated")) return null;
-  const same = (left: string | null | undefined, right: string) =>
-    typeof left === "string" && left.toLowerCase() === right.toLowerCase();
   const owner = catalog.organizations.find(
     (entry) =>
       same(entry.forgeLogin, organization) ||
@@ -248,8 +251,8 @@ export function teamLabel(
 }
 
 /** The person a work Environment is assigned to, for its "who" line: only
- * an operator's. The services Environment of a server is a work one that
- * nobody is assigned to. */
+ * an operator's. The shell shows Server services as Work, but the
+ * binding names no assignee. */
 export function assigneeLogin(
   machine: MachineBinding | null,
   kind: ShellEnvironmentKind,
@@ -337,6 +340,26 @@ export function ownerOrganization(
     : null;
 }
 
+const same = (left: string | null | undefined, right: string) =>
+  typeof left === "string" && left.toLowerCase() === right.toLowerCase();
+export function ownedOrganizationSlug(
+  catalog: Catalog,
+  owner: string | null,
+  key: string | null,
+) {
+  return owner === null
+    ? null
+    : (catalog.organizations.find(
+        (entry) =>
+          entry.organization !== null &&
+          (same(entry.forgeLogin, owner) ||
+            same(entry.organization, owner) ||
+            (key !== null && same(entry.organization, key))),
+      )?.organization ??
+        key ??
+        owner);
+}
+
 /** This Environment's shell document. `computer` is the host name of the
  * computer a workstation runs on; `setup` what the Environment still lacks
  * (root decision 0188, setup-state.ts), when the server knows it;
@@ -346,7 +369,12 @@ export function ownerOrganization(
  * which `/.lazurio/shell.json` and the page's boot document always carry.
  * `buddyOpen` whether Buddy runs and the person has his persona (F60's
  * addendum of 2026-11-09, `buddyOpen` in buddy-gate.ts): his bubble only
- * then, and never where the caller does not say so. */
+ * then, and never where the caller does not say so. `chatPanel` whether the
+ * handover read just now permits Chat's own left panel (`permitsChatPanel`);
+ * never where the caller does not say so. `updateTo` the version Lazurio of
+ * this Environment can be updated to now (`UpdatePill.offered`); it joins
+ * only that panel, only as the document takes it, and never a public
+ * Environment, whose visitors do not own it. */
 export function shellDocument(
   input: Readonly<{
     preset: PresetName;
@@ -358,9 +386,10 @@ export function shellDocument(
     ownerKey?: string | null;
     theme?: ShellTheme;
     buddyOpen?: boolean;
-    /** Buddy GEN4's sign as the Launchpad follows it (signal.ts); absent
-     * for Buddy GEN3. */
+    /** Buddy GEN4's sign as the Launchpad follows it (signal.ts). */
     buddySignal?: BuddySignal;
+    chatPanel?: boolean;
+    updateTo?: string | null;
   }>,
 ): Shell {
   const { machine } = input;
@@ -368,6 +397,7 @@ export function shellDocument(
   // A public Environment (root decision 0204, decision F55): its column head
   // says so, and it has no first run to count.
   const visitors = isPublicEnvironment(entry);
+  const buddyOrigin = buddyWindowOrigin(entry);
   const kind = environmentKind(input.preset, machine);
   const held = shellOrganizations(input.catalog);
   // The owning Organization first.
@@ -379,18 +409,7 @@ export function shellDocument(
   // slug is the same Organization, never a second one.
   const key =
     owner !== null && isShellSlug(input.ownerKey) ? input.ownerKey : null;
-  const same = (left: string | null | undefined, right: string) =>
-    typeof left === "string" && left.toLowerCase() === right.toLowerCase();
-  const ownerSlug =
-    owner === null
-      ? null
-      : (input.catalog.organizations.find(
-          (entry) =>
-            entry.organization !== null &&
-            (same(entry.forgeLogin, owner) ||
-              same(entry.organization, owner) ||
-              (key !== null && same(entry.organization, key))),
-        )?.organization ?? owner);
+  const ownerSlug = ownedOrganizationSlug(input.catalog, owner, key);
   // Until the Folder holds it readable, the owner is known by the handover's
   // own slug where it names one, the slug the Dashboard reduces to as well,
   // so the rail's merge with the person's account finds it and never shows
@@ -471,6 +490,11 @@ export function shellDocument(
     // shell offers none.
     ...(entry?.signOutPath === undefined ? {} : { signOut: entry.signOutPath }),
     ...(visitors ? { audience: "public" as const } : {}),
+    // Chat's own left panel (F36's addendum of 2026-12-23), off unless said.
+    ...(input.chatPanel === true ? { chatPanel: true as const } : {}),
+    ...(input.chatPanel === true && !visitors && isShellVersion(input.updateTo)
+      ? { updateTo: input.updateTo }
+      : {}),
     ...(input.theme === undefined ? {} : { theme: input.theme }),
     // Buddy's bubble on the person's own Osobní Prostředí, where the gateway
     // routes his frame (decision F60), only once he runs and the person has
@@ -479,13 +503,13 @@ export function shellDocument(
     // Everywhere else the account says.
     // Buddy GEN4's sign rides with his origin where the Launchpad follows it.
     ...(kind === "personal" &&
-    entry?.buddyOrigin !== undefined &&
+    buddyOrigin !== undefined &&
     input.buddyOpen === true
       ? {
           buddy:
             input.buddySignal === undefined
-              ? { origin: entry.buddyOrigin }
-              : { origin: entry.buddyOrigin, signal: input.buddySignal },
+              ? { origin: buddyOrigin }
+              : { origin: buddyOrigin, signal: input.buddySignal },
         }
       : {}),
   };
@@ -509,6 +533,25 @@ export async function handoverOwnerKey(): Promise<string | null> {
   }
 }
 
+/** Whether the handover, as read just now, permits Chat's own left panel here
+ * (`entry.chat_panel`, F36's addendum of 2026-12-23): only the handover of
+ * the Launchpad and Chat this Folder records. The Folder keeps no copy, so a
+ * withdrawn permission, or a handover that is missing or refused (null), is
+ * off at the next read. */
+export function permitsChatPanel(
+  machine: MachineBinding | null,
+  live: MachineContext | null,
+): boolean {
+  const recorded = machine?.entry;
+  const entry = live?.entry;
+  return (
+    recorded !== undefined &&
+    entry?.chat_panel === true &&
+    entry.launchpad.external_origin === recorded.externalOrigin &&
+    entry.t3code.external_origin === recorded.t3codeOrigin
+  );
+}
+
 /** What `shellDocument` takes from the Folder, this computer and the Machine
  * handover; `setup` stays the Launchpad's own. */
 export type ShellInputs = Readonly<{
@@ -518,13 +561,15 @@ export type ShellInputs = Readonly<{
   catalog: Catalog;
   computer: string;
   ownerKey: string | null;
+  chatPanel: boolean;
 }>;
 
 /** This Environment's inputs of `shellDocument`, read as every producer of
  * its document reads them: the Folder's preset, Machine binding and language
  * under one read of its state (waiting at most `lockWaitMs` for the Folder's
- * lock), its catalog, this computer's name and the owner's own slug the
- * handover names (`ownerKey`, by default `handoverOwnerKey`), all side by
+ * lock), its catalog, this computer's name, the owner's own slug the
+ * handover names (`ownerKey`, by default `handoverOwnerKey`) and whether the
+ * handover permits Chat's own left panel (`liveContext`), all side by
  * side. The Launchpad's `/.lazurio/shell.json`, its page's boot document and
  * its offline guide read them here, with the catalog as the Launchpad keeps
  * it (`catalog`, catalog-reading.ts), and so does the Environment browser's
@@ -534,6 +579,9 @@ export async function readShellInputs(
   folder: string,
   options: Readonly<{
     ownerKey?: (() => Promise<string | null>) | undefined;
+    /** The Machine's context, read now: by default the root-custodied
+     * handover. */
+    liveContext?: (() => Promise<MachineContext>) | undefined;
     lockWaitMs?: number | undefined;
     /** Whose Personalspace this Environment holds (#186), for the
      * catalog's Personalspace group: the page's boot document gives the
@@ -544,10 +592,13 @@ export async function readShellInputs(
   }> = {},
 ): Promise<ShellInputs> {
   const state = join(folder, ".lazurio");
-  const [current, catalog, ownerKey] = await Promise.all([
+  const [current, catalog, ownerKey, live] = await Promise.all([
     withFolderReadLock(state, () => readFolderState(state), options.lockWaitMs),
     options.catalog?.() ?? readFolderCatalog(folder, options.personalspace),
     (options.ownerKey ?? handoverOwnerKey)(),
+    (
+      options.liveContext ?? (async () => (await readMachineContext()).context)
+    )().catch(() => null),
   ]);
   return Object.freeze({
     preset: current.preferences.preset.name,
@@ -556,5 +607,6 @@ export async function readShellInputs(
     catalog,
     computer: hostname(),
     ownerKey,
+    chatPanel: permitsChatPanel(current.preferences.machine, live),
   });
 }

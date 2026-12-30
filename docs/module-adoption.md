@@ -3,10 +3,10 @@
 The next Launchpad consumer is permitted-module discovery followed by app
 start/status/stop through one shared lifecycle owner. It must not invent a second
 module catalog, port registry or process supervisor. Since 2026-09-19
-long-running applications on Linux belong to the operating system's service manager
-([application lifetime](#application-lifetime--implemented-for-linux-session-scoped-on-macos));
-using the OS's standard capability is not a Lazurio supervisor. macOS keeps the
-session-scoped owner, and everything below that describes that owner is its contract.
+long-running applications belong to the operating system's service manager
+([application lifetime](#application-lifetime));
+using the OS's standard capability is not a Lazurio supervisor. Without a user
+service manager the session-scoped owner stays, and everything below that describes that owner is its contract.
 
 ## Integrated consumer draft — current boundary
 
@@ -140,10 +140,9 @@ preparing is **the frozen install (`bun --no-env-file install --frozen-lockfile`
 beside that package**, under the same install authority, custody and guarded process
 as a declared preparation. There is **no prepare script and no check script**. No owner
 is searched among the ancestors: a lockfile of the module or Organization above the
-package is never the application's. A package that names no `packageManager` installs
-and runs with the user's Bun (`~/.local/bin/bun`), whichever version it is; one
-that pins `bun@x.y.z` still requires exactly that Bun, and any other `packageManager`
-is refused. **A package that declares nothing to install** (F25 addendum of 2026-10-07,
+package is never the application's. A package installs and runs with the Environment's
+Bun (`~/.local/bin/bun`), whichever version it pins (0267); a `packageManager` that is
+not an exact Bun is refused. **A package that declares nothing to install** (F25 addendum of 2026-10-07,
 issue #253: no dependency of any kind and no setting for one, no `workspaces`, no
 script `bun install` runs for the package itself) has no lockfile and no install, under
 either preparation: Bun keeps no lockfile for it, so none is required, nothing runs and
@@ -259,10 +258,7 @@ This intermediate boundary is not completion of either candidate's full module j
 The development `launchpad` command can now opt into local application execution with
 both `--organization-directory` and `--bun-executable`. Without the explicit executable,
 discovery remains read-only. It does not download a toolchain or select one from PATH.
-A package that pins another exact Bun version (`packageManager`) runs that version,
-resolved as the App's runtime from the runtime cache of the account's HOME or fetched
-there with the executable as Bun's installer (decision F62); a package that pins none
-uses the executable as it is (F25). Only HOME, PATH and optional
+A package runs with that executable, whichever Bun it pins (0267). Only HOME, PATH and optional
 TMPDIR enter the selected process environment; module scripts still run as the local
 account and can access its files, so this is not a sandbox or provider permission check.
 
@@ -458,7 +454,7 @@ Bun>` inside one login session of an account with a reachable user manager. It e
 with an explicit message, and starts nothing, where no user manager answers. It uses
 the real `launchpad --application-runner systemd-user` and `app-request`, creates only
 transient units and a temporary home, and removes both
-([application lifetime](#application-lifetime--implemented-for-linux-session-scoped-on-macos)).
+([application lifetime](#application-lifetime)).
 
 On 2026-09-14 it passed on the macOS ARM64 host (`en`) and Ubuntu 24.04.4 LTS ARM64,
 kernel `7.0.0-30-generic` (`en` and `cs`). The Linux guest was a reused disposable Tart
@@ -555,11 +551,13 @@ the existing process locator, and full qualification with real modules. Local-fo
 binding still requires the F6 amendment. Synthetic evidence does not authorize
 contacting a running legacy Server or controlling a customer's module.
 
-## Application lifetime — implemented for Linux, session-scoped on macOS
+<a id="application-lifetime--implemented-for-linux-session-scoped-on-macos"></a>
+
+## Application lifetime
 
 Accepted by Matěj on 2026-09-19 ([decision F8](decisions.md#f8--the-os-service-manager-owns-long-running-applications)).
-Implemented for Linux as systemd user services on 2026-09-19; macOS keeps
-session-scoped applications. What is **not** done is listed at the end of this section.
+Implemented as systemd user services on 2026-09-19; without a user service manager
+applications stay session-scoped. What is **not** done is listed at the end of this section.
 
 **Motivation.** A product that updates itself must not make users accept interruption
 of their work. While applications are children of the Launchpad process, every product
@@ -591,8 +589,8 @@ interface ApplicationRunner {
 
 | Runner | Where | Owner of the processes | After the Launchpad exits |
 | --- | --- | --- | --- |
-| `session` (`session-runner.ts`) | macOS, and anywhere no user service manager answers | The guarded process group, a child of the Launchpad | Applications stop with it |
-| `systemd-user` (`systemd-user-runner.ts`) | Linux with a reachable user manager | A transient systemd user service | Applications keep running and are rediscovered |
+| `session` (`session-runner.ts`) | Anywhere no user service manager answers | The guarded process group, a child of the Launchpad | Applications stop with it |
+| `systemd-user` (`systemd-user-runner.ts`) | With a reachable user manager | A transient systemd user service | Applications keep running and are rediscovered |
 
 **Selection is explicit and narrow.** `systemd-user` is chosen only on Linux when
 `XDG_RUNTIME_DIR` is an absolute path and `systemctl --user is-system-running` answers
@@ -801,7 +799,7 @@ lock domains — and disappear with the runtime directory.
 its type), no initialization to interrupt, handles rooted against garbage collection.
 The product-update slice carries an equivalent private copy on its own branch and can
 adopt this one. Known defects of `src/folder/lock.ts` that this change did **not**
-need and did not touch (follow-up): it refuses every filesystem except APFS and ext;
+need and did not touch (follow-up): it refuses every filesystem except ext;
 a process that dies between `mkdir` and writing the `protocol` marker wedges the lock
 permanently; it never waits (`LOCK_NB` only); a lock whose handle becomes unreachable
 is silently released by garbage collection.
@@ -832,7 +830,6 @@ which a written, enabled unit becomes necessary. It will be an explicit opt-in.
   Without `loginctl enable-linger`, the user manager — and every application — ends
   with the account's last login session. That is a Machine setting Lazurio does not
   change; a hosted workspace preset must decide it.
-- **macOS launchd** and Windows: macOS stays session-scoped; Windows is unqualified.
 - **Preparation without a Launchpad.** Since slice P5 `lazurio module start|stop|status|logs`
   work from the CLI alone for service-owned applications, with the user's Bun from
   `~/.local/bin/bun`; `app-request` status and stop still work as below. Since F34
@@ -863,8 +860,9 @@ the Launchpad nor worktrees.
 
 *Addendum of 2026-11-01:* decision 0167 amends 0137, as the
 [decision register](decision-register.md#0137--lifecycle-of-applications-started-by-the-launchpad)
-records: in the Platform's Launchpad, modules on Linux are services of the operating
-system that survive a Launchpad restart, and on macOS they stay bound to the session.
+records: in the Platform's Launchpad, modules are services of the operating
+system that survive a Launchpad restart; without a user service manager they stay bound
+to the session.
 Until 2026-11-01 this paragraph called the change a required amendment that remained
 open; the table of [required amendments](decisions.md#required-amendments-before-production-implementation)
 keeps that record.
@@ -887,7 +885,7 @@ requirement: a running unit is not a working module.
   record, garbage collection, `unsupported`), and `tests/organization-applications.test.ts`
   the real composition: a holder killed inside a coordinated operation never blocks the
   next owner, a preparation that died still requires explicit recovery, and the CLI
-  path without a Launchpad. The session tests are unchanged and remain the macOS contract.
+  path without a Launchpad. The session tests are unchanged and remain the contract of that runner.
 - `tests/systemd-user-integration.test.ts` uses the **real** user manager when one
   answers and skips with an explicit message otherwise (never a CI failure).
 - `scripts/smoke-application-service.ts` is the native qualification through the
@@ -954,81 +952,6 @@ changed script/hook, failed executable, changed scope and owned shutdown. Author
 is deliberately an invented test adapter, not live provider evidence. Real discovery,
 server locator/transport integration, toolchain policy, Linux/Windows lifecycle
 qualification and installed CLI/Launchpad acceptance remain incomplete.
-
-## GitHub repository observation for the authorization adapter
-
-`src/providers/github-repository.ts` performs a fixed read-only GraphQL query through
-an explicitly selected GitHub CLI executable and the caller's existing credential
-context. Viewer node ID and exact repository facts come from the same response.
-The expected viewer ID must come from the selected user context, not a profile
-or repository name. Wrong viewer/repository, partial GraphQL errors, malformed
-fields, warnings, timeout and oversized output never produce positive evidence.
-Successful observations carry request start/completion times; they are not cached.
-
-The adapter returns the repository's node ID, canonical name, reported permission
-(including null), archived and disabled state. These facts do not grant app execution,
-publication or local filesystem custody. The caller must bind them to the existing
-Organization/module contract and actual operation, and recheck at the operation
-boundary. Missing or inaccessible repository is not proof of nonexistence. No new
-roster, IAM, credential store or provider binding model is introduced.
-
-The observation additionally reads repository `databaseId` and the owner's type,
-node ID, login and Organization `databaseId`. `compareGitHubBindings` compares these
-with the existing verified `organizationForgeBinding` / `repositoryForgeBinding`
-wire fields of the Organization manifest's schema, first inspected in the Root's
-`lazurio/lazurio.organization.v1.schema.json` at the same clean legacy commit cited
-below. The adapter copies no schema source. Since 2026-11-01 this repository is the
-contract's authority: the [organization contract](organization-contract.md), its
-readers and its JSON Schema `src/organizations/lazurio.organization.v1.schema.json`,
-whose `organizationForgeBinding` and `repositoryForgeBinding` definitions state these
-wire fields. Both stable decimal IDs and current locators must agree; unverified
-bindings, user-owned repositories, replacement IDs, renamed/transferred locators and
-missing identities do not match.
-Case-only locator differences are accepted. This reads no local manifest and grants
-no permission: filesystem custody, manifest integrity and operation policy remain
-separate. It neither upgrades unverified records nor rewrites a manifest after rename.
-
-GraphQL `databaseId` values are accepted only as positive safe-integer numbers and
-converted exactly to decimal strings. Null means unavailable, not a guessed ID;
-unsafe numbers are refused rather than rounded. This cannot qualify every possible
-20-digit manifest ID. The inspected API does not offer Repository `fullDatabaseId`;
-no unsupported field or lossy numeric fallback is used. A future broader ID transport
-must preserve exact values and be separately verified. Node IDs remain separate
-from database IDs and are never decoded to fabricate the latter.
-
-Credential values remain inside the selected `gh` process context and are never
-returned or logged by this adapter. Supply an explicit data-only environment
-snapshot; Bun's accessor-backed `process.env` is deliberately not accepted directly.
-Only existing credential/configuration and essential OS location variables are
-forwarded. Proxy/debug/host overrides are omitted, prompting and update notifications
-disabled, output limited to 64 KiB and execution bounded. Errors are reason-only;
-raw stderr and provider payloads are not emitted. The trusted caller still verifies
-the executable and credential custody. This is an optional connected-operation
-dependency, not a Bun/Node/gh requirement for offline Folder generation.
-
-References: [GitHub CLI API](https://cli.github.com/manual/gh_api) and
-[credential/environment behavior](https://cli.github.com/manual/gh_help_environment).
-Existing provider behavior was inspected in `lazurio/core/github-provider-lib.mjs`
-at legacy commit `afa1c19fab473be6ee38094e5db769b6b0722e51` (clean); no legacy source
-was copied or relicensed. The new adapter intentionally exposes a fixed observation,
-not arbitrary provider commands.
-
-Native Mac-host evidence: `gh` 2.97.0 and the new source adapter successfully queried
-the public Platform repository with the existing configured identity and rejected
-an intentionally different expected viewer ID. No identity switch or remote mutation
-was performed. Synthetic compiled transport tests cover fixed argv, filtered host/
-debug/proxy environment, warnings, oversized output and timeout; parser tests cover
-partial/malformed data and identity mismatch. This is not live revocation, private
-Organization authorization, app permission, token-custody qualification, or installed
-Linux/Windows evidence. The lifecycle's production authorization adapter still needs
-the Organization manifest/local-repository binding and operation policy.
-
-The extended query and comparison were also exercised read-only against the public
-Platform repository on the Mac host: observed Organization/repository decimal IDs
-matched the selected expected values, while a deliberately wrong expected repository
-ID failed. This is not a real transfer/recreation or local-manifest custody test.
-Synthetic tests cover both ID mismatches, locator changes, unverified bindings,
-user-owned repositories and missing/unsafe numeric IDs.
 
 ## App runtime declaration
 
@@ -1110,7 +1033,7 @@ was inspected in `lazurio/runtime/runtime-lib.mjs`; no implementation was copied
 ## Native listener/group observation
 
 `observeListenerBindings` queries the exact declared port using the OS `lsof`
-executable (`/usr/sbin/lsof` on macOS, `/usr/bin/lsof` on Linux). It requests only
+executable (`/usr/bin/lsof`). It requests only
 PID, process group, numeric UID, file descriptor and numeric binding fields. No
 command arguments, process environments, filenames or working directories are read.
 The subprocess has a 5-second timeout, bounded output and a minimal environment;
@@ -1176,7 +1099,7 @@ Mac-host source tests, not Linux qualification. Windows and the UI remain unqual
 there is only one maintained launch/stop implementation. Tying the guard to a control
 pipe is the right ownership for bounded preparation subprocesses and session-scoped
 applications, and deliberately not the owner of long-running hosted applications
-([application lifetime](#application-lifetime--implemented-for-linux-session-scoped-on-macos)). The caller supplies a
+([application lifetime](#application-lifetime)). The caller supplies a
 verified Platform executable and explicit app executable, args, owned cwd and data-only
 environment. No ambient credentials or shell interpretation are added. Application
 stdout/stderr is currently discarded; diagnostics/log integration remains unfinished.
@@ -1292,8 +1215,6 @@ validated by JSON.parse, then an iterative source scan checks per-object key
 uniqueness before the parsed value can escape. Equal keys in separate objects
 remain valid. Errors contain no key names or values. This prevents last-member-wins
 parsing from discarding declaration content before conversion hashes are computed.
-Compiled conversion CLI tests cover duplicate legacy custom/nested members and
-inventory members with exact source-byte/directory preservation and no output write.
 It never falls back from an invalid canonical document to a legacy projection.
 Boundary failure returns unavailable, without raw filesystem errors or file contents
 in diagnostics. The shared `providers/owned-json.ts` retains the bounded no-follow
@@ -1306,7 +1227,7 @@ documents and a world-writable root (read, decision F23), with original contents
 retained.
 These are acquisition tests, not semantic Organization acceptance. Reads assume a
 stable cooperative directory and are not one atomic multi-document transaction.
-Windows is refused; native Linux qualification remains outstanding.
+Native Linux qualification remains outstanding.
 
 The existing resolution behavior was inspected in `organization-root-reader-lib.mjs`
 and `organization-activation-lib.mjs` at the legacy commit above. That historical
@@ -1434,44 +1355,6 @@ lock, preserve edits and support interruption recovery. It must not overwrite an
 existing canonical document. No active Organization is migrated by this function.
 Synthetic tests cover lossless custom-data preservation, declared/unverified IDs,
 binding conflicts, inventory drift, duplicate slots, alias loss and accessor refusal.
-
-The development CLI exposes `organization-conversion-preview --directory <fixture>`
-through `inspectOrganizationConversion`. It reads only the explicit owned directory,
-refuses any occupied canonical target (including invalid files or links), requires
-both legacy declarations and inventory, and repeats directory/document observation
-before returning a draft. Changed observations are refused; this is not an atomic
-snapshot or protection against same-user replacement. Exit 0 means a draft, not an
-applied conversion; exit 2 reports a reason-only block. Draft JSON may contain private
-Organization metadata and must remain within the owning scope. It performs no write,
-lock creation, provider query or app execution. Compiled CLI fixture tests verify
-unchanged source bytes and directory contents, plus refusal of occupied targets.
-Projection conflicts additionally identify fixed section labels such as `modules`
-or `company`, never arbitrary metadata keys or values. A section diagnostic does
-not choose which declaration wins, reorder entries or authorize reconciliation.
-
-`scripts/smoke-organization-conversion.ts` is a standalone native qualification
-runner. Compile it and `src/cli.ts` for the target with compile-time dotenv/bunfig
-autoloading disabled; pass the CLI's absolute path to the compiled runner. It
-creates and removes only its own temporary synthetic fixture, checks a successful
-draft and an exact conflict result from the real CLI, and verifies unchanged input
-bytes and absence of a canonical output. It is not a publisher-signature verifier,
-installer test, full migration test or Launchpad qualification.
-
-On 2026-09-14, the initial runner executed successfully in the existing Ubuntu ARM64
-development VM against CLI source `cdfb444ecd833b99e6547f9f1cdf121da96b300c`.
-The CLI SHA-256 was `3e6b0e4bbb6ec387301fc277ad22867959da751c2475e0454a772445bed7938f`;
-the pre-publication runner SHA-256 was
-`90159bf5a08a5ce76d4f5d4c39e44cc1286c1e2df4e0519e0aaa3f36c2c5c71f`.
-Transferred hashes matched the host artifacts, the command exited zero, and the VM
-was stopped afterward. Both executables carried the Bun 1.4.2 runtime. This was a
-prepared development VM, not evidence of installation on a pristine system. Rebuild
-and record new artifact hashes when rerunning the checked-in formatted runner.
-The checked-in runner also resolves its owned temporary directory to a canonical
-path before calling the CLI: the initial Mac-host run correctly hit CLI refusal
-on the system's aliased temporary path. After that runner correction, the compiled
-smoke passed on the macOS ARM64 development host. This does not change or relax
-the product's symlink/custody checks; the corrected runner has not yet been rerun
-in the Linux guest.
 
 `inspectCanonicalInventory` composes canonical schema validation with the existing
 modules-manifest header contract and mount diagnostics. A missing schema/generation

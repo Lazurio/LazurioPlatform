@@ -337,8 +337,9 @@ describe("the host's message", () => {
       }),
     ).toEqual({ "--lazurio-surface": "#151515" });
     // The roles are the interface's colour roles, without the rail's width,
-    // the host's tone, where Buddy's launcher stands (decision F60) and how
-    // wide its corner is (F60's addendum of 2026-10-25).
+    // the host's tone, where Buddy's launcher stands (decision F60), how
+    // wide its corner is (F60's addendum of 2026-10-25) and the room beside
+    // the profile (F36's addendum of 2026-12-29).
     expect(newTabThemeRoles).toEqual(
       shellElementInterface.properties.filter(
         (role) =>
@@ -346,7 +347,8 @@ describe("the host's message", () => {
           role !== "--lazurio-host-tone" &&
           role !== "--lazurio-buddy-right" &&
           role !== "--lazurio-buddy-bottom" &&
-          role !== "--lazurio-buddy-clearance",
+          role !== "--lazurio-buddy-clearance" &&
+          role !== "--lazurio-profile-aside",
       ),
     );
     expect(newTabThemeRoles).toHaveLength(12);
@@ -444,8 +446,8 @@ describe("where the page is and who may host it", () => {
       "https://mausbot.vm-01.example.lazurio.io",
     ]);
     // Buddy GEN4's window of this Environment hosts it too: his shared T3
-    // Code places Nová karta in its right panel there (#1128). Not Buddy
-    // GEN3 (no sign, no right panel), nor another Environment's Buddy.
+    // Code places Nová karta in its right panel there (#1128). Not a
+    // Buddy without a sign, nor another Environment's Buddy.
     const quiet = {
       state: "quiet",
       since: null,

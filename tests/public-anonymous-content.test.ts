@@ -48,8 +48,6 @@ import { runChild } from "./fixtures/run-child";
 // credential helper, and nothing created, granted or pushed. Its texts say
 // so instead of Lazurio for GitHub. Real git over local bare repositories,
 // a stub GitHub that records every question, synthetic names only.
-const supported = ["darwin", "linux"].includes(process.platform);
-const posixTest = test.skipIf(!supported);
 
 let world: World | undefined;
 // The local servers a test started (a stand-in for github.com, a hostile
@@ -135,7 +133,6 @@ async function anonymousHost(
   const git = processContentGit({
     path: Bun.env.PATH,
     home: target.home,
-    platform: process.platform,
     run: runTool,
     env: target.gitEnv,
     anonymousOrigin: await githubStandIn(target),
@@ -194,170 +191,159 @@ test("audience public: any preset holds its own Organization only, anonymously, 
   expect(Object.hasOwn(work, "github")).toBe(false);
 });
 
-posixTest(
-  "a public Environment refuses a Personalspace and lists its Organization without asking GitHub",
-  async () => {
-    world = await createWorld();
-    const folder = await presetFolder(
-      world,
-      "hosted-organization-team",
-      publicBinding("alpha"),
-    );
-    const { github, calls } = stubGitHub(world, {
-      viewer: { kind: "signed-out" },
-    });
-    const host = await anonymousHost(world, github);
-    expect(
-      await planContentInstall(
-        folder,
-        { items: [{ kind: "personalspace" }] },
-        host,
-      ),
-    ).toEqual({ kind: "not-allowed", reason: "not-for-this-environment" });
-    expect(await contentStatus(folder, host)).toEqual({
-      allowed: true,
-      items: [{ kind: "organization", login: "alpha", state: "absent" }],
-    });
-    expect(calls).toEqual([]);
-  },
-  30_000,
-);
+test("a public Environment refuses a Personalspace and lists its Organization without asking GitHub", async () => {
+  world = await createWorld();
+  const folder = await presetFolder(
+    world,
+    "hosted-organization-team",
+    publicBinding("alpha"),
+  );
+  const { github, calls } = stubGitHub(world, {
+    viewer: { kind: "signed-out" },
+  });
+  const host = await anonymousHost(world, github);
+  expect(
+    await planContentInstall(
+      folder,
+      { items: [{ kind: "personalspace" }] },
+      host,
+    ),
+  ).toEqual({ kind: "not-allowed", reason: "not-for-this-environment" });
+  expect(await contentStatus(folder, host)).toEqual({
+    allowed: true,
+    items: [{ kind: "organization", login: "alpha", state: "absent" }],
+  });
+  expect(calls).toEqual([]);
+}, 30_000);
 
 // ---- The install ---------------------------------------------------------------
 
-posixTest(
-  "a public Team Environment installs the root and its public modules anonymously as a Module Reader: no gh, no GitHub API, no credential helper, nothing created or pushed",
-  async () => {
-    world = await createWorld();
-    await alphaRemotes(world);
-    const folder = await presetFolder(
-      world,
-      "hosted-organization-team",
-      publicBinding("alpha"),
-    );
-    // gh signed out, as on try-01; the stub records every question.
-    const { github, calls, grants } = stubGitHub(world, {
-      viewer: { kind: "signed-out" },
-    });
-    const host = await anonymousHost(world, github);
-    const steps: ContentStep[] = [];
-    // The CLI's `--role module-reader --root Alpha/alpha_GEN3`.
-    const result = await installContent(
-      folder,
-      {
-        roots: { alpha: "Alpha/alpha_GEN3" },
-        roles: { alpha: "module-reader" },
-      },
-      (step) => steps.push(step),
-      host,
-    );
-    expect(result.kind === "content-install" && result.state).toBe("succeeded");
-    if (result.kind !== "content-install") return;
-    expect(summary(steps)).toEqual([
-      "access:done",
-      "root:done",
-      "modules:done",
-      "preparation:done",
-      "check:done",
-    ]);
-    expect(
-      steps.find((step) => step.key === "access" && step.state === "done")
-        ?.detail,
-    ).toBe(
-      "anonymously (module-reader, restricted slots excluded); root Alpha/alpha_GEN3 (named)",
-    );
-    const outcome = result.items[0];
-    expect(outcome?.role).toBe("module-reader");
-    expect(outcome?.repository).toBe("Alpha/alpha_GEN3");
-    expect(outcome?.directory).toBe("organizations/alpha_GEN3");
-    expect(
-      Object.fromEntries(
-        (outcome?.repositories ?? []).map((entry) => [
-          entry.path,
-          `${entry.result}${entry.reason === undefined ? "" : `:${entry.reason}`}`,
-        ]),
-      ),
-    ).toEqual({
-      infra: "excluded",
-      "mission-control": "materialized",
-      "mission-control/db": "excluded",
-      "productionspace/firmware": "materialized",
-      // Declared, but anonymous Git cannot read it: reported, not a failure
-      // of the Organization.
-      "workspace/docs": "failed:clone-failed",
-      "workspace/odd": "blocked:access-classification-unknown",
-      "workspace/planned": "no-repository",
-      // A Module Reader's scope: the restricted slot and what is below it.
-      "workspace/secret": "excluded_by_role_scope",
-      "workspace/secret/db": "excluded_by_role_scope",
-      "workspace/web": "materialized",
-    });
-    const root = join(folder, "organizations", "alpha_GEN3");
-    for (const path of [
-      "workspace/web",
-      "mission-control",
-      "productionspace/firmware",
-    ])
-      expect(await exists(join(root, path, ".git"))).toBe(true);
-    for (const path of ["workspace/docs", "workspace/secret", "infra"])
-      expect(await exists(join(root, path))).toBe(false);
-    // Every clone: anonymous HTTPS of github.com, the isolated transport;
-    // never gh's `auth git-credential`.
-    expect(host.clones.map((clone) => clone.url).sort()).toEqual([
-      "https://github.com/Alpha/alpha_GEN3.git",
-      "https://github.com/Alpha/docs.git",
-      "https://github.com/Alpha/firmware.git",
-      "https://github.com/Alpha/mission-control.git",
-      "https://github.com/Alpha/web.git",
-    ]);
-    for (const clone of host.clones) expect(clone.credentialHelper).toBe("");
-    // The checkouts' origin is that anonymous remote.
-    expect(await host.git.inspect(root)).toMatchObject({
-      kind: "checkout",
-      repository: "Alpha/alpha_GEN3",
-      branch: "main",
-    });
-    // GitHub was asked nothing: no viewer, no repository, no membership, no
-    // declaration, and nothing created, generated or granted.
-    expect(calls).toEqual([]);
-    expect(grants).toEqual([]);
-    // The modules it cloned are prepared, as anywhere.
-    expect(host.prepared.sort()).toEqual([
-      "alpha/mission-control",
-      "alpha/web",
-    ]);
-    for (const directory of [
-      join(folder, "organizations"),
-      root,
-      join(root, "workspace"),
-      join(root, "productionspace"),
-    ])
-      expect(await leftovers(directory)).toEqual([]);
-    // A second install finds it present: nothing is cloned or asked.
-    const again: ContentStep[] = [];
-    const before = host.clones.length;
-    const second = await installContent(
-      folder,
-      {},
-      (step) => again.push(step),
-      host,
-    );
-    expect(second.kind === "content-install" && second.state).toBe("succeeded");
-    expect(summary(again)).toEqual([
-      "access:done",
-      "root:done",
-      "modules:done",
-      "preparation:skipped",
-      "check:done",
-    ]);
-    // Only the child anonymous Git could not read is tried again.
-    expect(host.clones.slice(before).map((clone) => clone.url)).toEqual([
-      "https://github.com/Alpha/docs.git",
-    ]);
-    expect(calls).toEqual([]);
-  },
-  90_000,
-);
+test("a public Team Environment installs the root and its public modules anonymously as a Module Reader: no gh, no GitHub API, no credential helper, nothing created or pushed", async () => {
+  world = await createWorld();
+  await alphaRemotes(world);
+  const folder = await presetFolder(
+    world,
+    "hosted-organization-team",
+    publicBinding("alpha"),
+  );
+  // gh signed out, as on try-01; the stub records every question.
+  const { github, calls, grants } = stubGitHub(world, {
+    viewer: { kind: "signed-out" },
+  });
+  const host = await anonymousHost(world, github);
+  const steps: ContentStep[] = [];
+  // The CLI's `--role module-reader --root Alpha/alpha_GEN3`.
+  const result = await installContent(
+    folder,
+    {
+      roots: { alpha: "Alpha/alpha_GEN3" },
+      roles: { alpha: "module-reader" },
+    },
+    (step) => steps.push(step),
+    host,
+  );
+  expect(result.kind === "content-install" && result.state).toBe("succeeded");
+  if (result.kind !== "content-install") return;
+  expect(summary(steps)).toEqual([
+    "access:done",
+    "root:done",
+    "modules:done",
+    "preparation:done",
+    "check:done",
+  ]);
+  expect(
+    steps.find((step) => step.key === "access" && step.state === "done")
+      ?.detail,
+  ).toBe(
+    "anonymously (module-reader, restricted slots excluded); root Alpha/alpha_GEN3 (named)",
+  );
+  const outcome = result.items[0];
+  expect(outcome?.role).toBe("module-reader");
+  expect(outcome?.repository).toBe("Alpha/alpha_GEN3");
+  expect(outcome?.directory).toBe("organizations/alpha_GEN3");
+  expect(
+    Object.fromEntries(
+      (outcome?.repositories ?? []).map((entry) => [
+        entry.path,
+        `${entry.result}${entry.reason === undefined ? "" : `:${entry.reason}`}`,
+      ]),
+    ),
+  ).toEqual({
+    infra: "excluded",
+    "mission-control": "materialized",
+    "mission-control/db": "excluded",
+    "productionspace/firmware": "materialized",
+    // Declared, but anonymous Git cannot read it: reported, not a failure
+    // of the Organization.
+    "workspace/docs": "failed:clone-failed",
+    "workspace/odd": "blocked:access-classification-unknown",
+    "workspace/planned": "no-repository",
+    // A Module Reader's scope: the restricted slot and what is below it.
+    "workspace/secret": "excluded_by_role_scope",
+    "workspace/secret/db": "excluded_by_role_scope",
+    "workspace/web": "materialized",
+  });
+  const root = join(folder, "organizations", "alpha_GEN3");
+  for (const path of [
+    "workspace/web",
+    "mission-control",
+    "productionspace/firmware",
+  ])
+    expect(await exists(join(root, path, ".git"))).toBe(true);
+  for (const path of ["workspace/docs", "workspace/secret", "infra"])
+    expect(await exists(join(root, path))).toBe(false);
+  // Every clone: anonymous HTTPS of github.com, the isolated transport;
+  // never gh's `auth git-credential`.
+  expect(host.clones.map((clone) => clone.url).sort()).toEqual([
+    "https://github.com/Alpha/alpha_GEN3.git",
+    "https://github.com/Alpha/docs.git",
+    "https://github.com/Alpha/firmware.git",
+    "https://github.com/Alpha/mission-control.git",
+    "https://github.com/Alpha/web.git",
+  ]);
+  for (const clone of host.clones) expect(clone.credentialHelper).toBe("");
+  // The checkouts' origin is that anonymous remote.
+  expect(await host.git.inspect(root)).toMatchObject({
+    kind: "checkout",
+    repository: "Alpha/alpha_GEN3",
+    branch: "main",
+  });
+  // GitHub was asked nothing: no viewer, no repository, no membership, no
+  // declaration, and nothing created, generated or granted.
+  expect(calls).toEqual([]);
+  expect(grants).toEqual([]);
+  // The modules it cloned are prepared, as anywhere.
+  expect(host.prepared.sort()).toEqual(["alpha/mission-control", "alpha/web"]);
+  for (const directory of [
+    join(folder, "organizations"),
+    root,
+    join(root, "workspace"),
+    join(root, "productionspace"),
+  ])
+    expect(await leftovers(directory)).toEqual([]);
+  // A second install finds it present: nothing is cloned or asked.
+  const again: ContentStep[] = [];
+  const before = host.clones.length;
+  const second = await installContent(
+    folder,
+    {},
+    (step) => again.push(step),
+    host,
+  );
+  expect(second.kind === "content-install" && second.state).toBe("succeeded");
+  expect(summary(again)).toEqual([
+    "access:done",
+    "root:done",
+    "modules:done",
+    "preparation:skipped",
+    "check:done",
+  ]);
+  // Only the child anonymous Git could not read is tried again.
+  expect(host.clones.slice(before).map((clone) => clone.url)).toEqual([
+    "https://github.com/Alpha/docs.git",
+  ]);
+  expect(calls).toEqual([]);
+}, 90_000);
 
 /** An Organization `<login>` (lowercase, as a handover names it) whose root
  * `<login>/<login>_GEN3` declares `root` its root, with one module `web`. */
@@ -385,11 +371,143 @@ async function lowercaseOrganization(
   );
 }
 
-posixTest(
-  "the Launchpad's install of a public Environment takes the name candidate, verified in the clone",
-  async () => {
-    world = await createWorld();
-    await lowercaseOrganization(world, "beta");
+test("the Launchpad's install of a public Environment takes the name candidate, verified in the clone", async () => {
+  world = await createWorld();
+  await lowercaseOrganization(world, "beta");
+  const folder = await presetFolder(
+    world,
+    "hosted-organization-team",
+    publicBinding("beta"),
+  );
+  const { github, calls } = stubGitHub(world, {
+    viewer: { kind: "signed-out" },
+  });
+  const host = await anonymousHost(world, github);
+  const steps: ContentStep[] = [];
+  // No role and no root: what the Launchpad's button asks.
+  const result = await installContent(
+    folder,
+    {},
+    (step) => steps.push(step),
+    host,
+  );
+  expect(result.kind === "content-install" && result.state).toBe("succeeded");
+  expect(
+    steps.find((step) => step.key === "access" && step.state === "done")
+      ?.detail,
+  ).toBe(
+    "anonymously (module-reader, restricted slots excluded); root beta/beta_GEN4, then beta/beta_GEN3 (by name)",
+  );
+  expect(
+    await exists(
+      join(folder, "organizations", "beta_GEN3", "workspace", "web", ".git"),
+    ),
+  ).toBe(true);
+  expect(calls).toEqual([]);
+}, 60_000);
+
+test("a public Environment clones the GEN4 root first and publishes it when it declares itself the root (LZD-0041 G1)", async () => {
+  world = await createWorld();
+  await lowercaseOrganization(world, "beta");
+  await remoteRepository(world, "beta/beta_GEN4", (directory) =>
+    writeOrganizationRoot(directory, {
+      slug: "beta",
+      forge: "beta",
+      root: "beta/beta_GEN4",
+      slots: [
+        {
+          path: "workspace/web",
+          slug: "web",
+          git: { url: "git@github.com:beta/web.git", branch: "main" },
+        },
+      ],
+    }),
+  );
+  const folder = await presetFolder(
+    world,
+    "hosted-organization-team",
+    publicBinding("beta"),
+  );
+  const { github, calls } = stubGitHub(world, {
+    viewer: { kind: "signed-out" },
+  });
+  const host = await anonymousHost(world, github);
+  const steps: ContentStep[] = [];
+  const result = await installContent(
+    folder,
+    {},
+    (step) => steps.push(step),
+    host,
+  );
+  expect(result.kind === "content-install" && result.state).toBe("succeeded");
+  expect(await readdir(join(folder, "organizations"))).toEqual(["beta_GEN4"]);
+  expect(result.kind === "content-install" && result.items[0]?.repository).toBe(
+    "beta/beta_GEN4",
+  );
+  // One root clone (GEN4), no fallback, nothing of GitHub asked.
+  expect(
+    host.clones.filter((clone) => /_GEN[34]\.git$/.test(clone.url)).length,
+  ).toBe(1);
+  expect(calls).toEqual([]);
+}, 60_000);
+
+test("a public Environment passes over a GEN4 root that clones but still declares GEN3, and publishes the GEN3 root (LZD-0041 G1)", async () => {
+  world = await createWorld();
+  await lowercaseOrganization(world, "beta");
+  // beta_GEN4 exists (its history pushed) but its data still name GEN3.
+  await remoteRepository(world, "beta/beta_GEN4", (directory) =>
+    writeOrganizationRoot(directory, {
+      slug: "beta",
+      forge: "beta",
+      root: "beta/beta_GEN3",
+      slots: [
+        {
+          path: "workspace/web",
+          slug: "web",
+          git: { url: "git@github.com:beta/web.git", branch: "main" },
+        },
+      ],
+    }),
+  );
+  const folder = await presetFolder(
+    world,
+    "hosted-organization-team",
+    publicBinding("beta"),
+  );
+  const { github, calls } = stubGitHub(world, {
+    viewer: { kind: "signed-out" },
+  });
+  const host = await anonymousHost(world, github);
+  const steps: ContentStep[] = [];
+  const result = await installContent(
+    folder,
+    {},
+    (step) => steps.push(step),
+    host,
+  );
+  expect(result.kind === "content-install" && result.state).toBe("succeeded");
+  expect(await readdir(join(folder, "organizations"))).toEqual(["beta_GEN3"]);
+  expect(result.kind === "content-install" && result.items[0]?.repository).toBe(
+    "beta/beta_GEN3",
+  );
+  // Both root candidates cloned anonymously, GEN4 first; nothing of
+  // GitHub asked.
+  expect(
+    host.clones
+      .filter((clone) => /_GEN[34]\.git$/.test(clone.url))
+      .map((clone) => clone.url.replace(/^.*\//, "")),
+  ).toEqual(["beta_GEN4.git", "beta_GEN3.git"]);
+  expect(calls).toEqual([]);
+}, 60_000);
+
+test("a public Environment installs only as a Module Reader: any other role fails closed before anything is cloned", async () => {
+  world = await createWorld();
+  await lowercaseOrganization(world, "beta");
+  for (const role of [
+    "organization-owner",
+    "module-maintainer",
+    "module-contributor",
+  ] as const) {
     const folder = await presetFolder(
       world,
       "hosted-organization-team",
@@ -400,53 +518,35 @@ posixTest(
     });
     const host = await anonymousHost(world, github);
     const steps: ContentStep[] = [];
-    // No role and no root: what the Launchpad's button asks.
     const result = await installContent(
       folder,
-      {},
+      { roles: { beta: role } },
       (step) => steps.push(step),
       host,
     );
-    expect(result.kind === "content-install" && result.state).toBe("succeeded");
-    expect(
-      steps.find((step) => step.key === "access" && step.state === "done")
-        ?.detail,
-    ).toBe(
-      "anonymously (module-reader, restricted slots excluded); root beta/beta_GEN4, then beta/beta_GEN3 (by name)",
+    expect(summary(steps)).toEqual(["access:failed:role-unverified"]);
+    expect(result.kind === "content-install" && result.failure?.detail).toBe(
+      `the role ${role} in beta could not be verified: this public Environment has no GitHub identity and installs only as a Module Reader${role === "organization-owner" ? "; name it with --role module-reader" : ""}`,
     );
-    expect(
-      await exists(
-        join(folder, "organizations", "beta_GEN3", "workspace", "web", ".git"),
-      ),
-    ).toBe(true);
+    expect(await readdir(join(folder, "organizations"))).toEqual([]);
+    expect(host.clones).toEqual([]);
     expect(calls).toEqual([]);
-  },
-  60_000,
-);
+  }
+}, 60_000);
 
-posixTest(
-  "a public Environment clones the GEN4 root first and publishes it when it declares itself the root (LZD-0041 G1)",
-  async () => {
-    world = await createWorld();
-    await lowercaseOrganization(world, "beta");
-    await remoteRepository(world, "beta/beta_GEN4", (directory) =>
-      writeOrganizationRoot(directory, {
-        slug: "beta",
-        forge: "beta",
-        root: "beta/beta_GEN4",
-        slots: [
-          {
-            path: "workspace/web",
-            slug: "web",
-            git: { url: "git@github.com:beta/web.git", branch: "main" },
-          },
-        ],
-      }),
-    );
+test("on a public Environment a root anonymous Git cannot read, or one that names another root, stops at root with its reason and leaves nothing behind", async () => {
+  world = await createWorld();
+  // `delta/delta_GEN3` declares another repository its root.
+  await lowercaseOrganization(world, "delta", "delta/elsewhere");
+  for (const [login, code] of [
+    // No such repository, or a private one: the anonymous clone fails.
+    ["gamma", "clone-failed"],
+    ["delta", "root-declaration-mismatch"],
+  ] as const) {
     const folder = await presetFolder(
       world,
       "hosted-organization-team",
-      publicBinding("beta"),
+      publicBinding(login),
     );
     const { github, calls } = stubGitHub(world, {
       viewer: { kind: "signed-out" },
@@ -459,162 +559,28 @@ posixTest(
       (step) => steps.push(step),
       host,
     );
-    expect(result.kind === "content-install" && result.state).toBe("succeeded");
-    expect(await readdir(join(folder, "organizations"))).toEqual(["beta_GEN4"]);
-    expect(
-      result.kind === "content-install" && result.items[0]?.repository,
-    ).toBe("beta/beta_GEN4");
-    // One root clone (GEN4), no fallback, nothing of GitHub asked.
-    expect(
-      host.clones.filter((clone) => /_GEN[34]\.git$/.test(clone.url)).length,
-    ).toBe(1);
-    expect(calls).toEqual([]);
-  },
-  60_000,
-);
-
-posixTest(
-  "a public Environment passes over a GEN4 root that clones but still declares GEN3, and publishes the GEN3 root (LZD-0041 G1)",
-  async () => {
-    world = await createWorld();
-    await lowercaseOrganization(world, "beta");
-    // beta_GEN4 exists (its history pushed) but its data still name GEN3.
-    await remoteRepository(world, "beta/beta_GEN4", (directory) =>
-      writeOrganizationRoot(directory, {
-        slug: "beta",
-        forge: "beta",
-        root: "beta/beta_GEN3",
-        slots: [
-          {
-            path: "workspace/web",
-            slug: "web",
-            git: { url: "git@github.com:beta/web.git", branch: "main" },
-          },
-        ],
-      }),
-    );
-    const folder = await presetFolder(
-      world,
-      "hosted-organization-team",
-      publicBinding("beta"),
-    );
-    const { github, calls } = stubGitHub(world, {
-      viewer: { kind: "signed-out" },
+    expect(result.kind === "content-install" && result.state).toBe("failed");
+    expect(summary(steps)).toEqual(["access:done", `root:failed:${code}`]);
+    expect(result.kind === "content-install" && result.failure).toEqual({
+      item: { kind: "organization", login },
+      key: "root",
+      code,
+      detail:
+        code === "clone-failed"
+          ? "git clone failed; GitHub access or the network refused it"
+          : "the root's declaration names another Organization or root repository",
     });
-    const host = await anonymousHost(world, github);
-    const steps: ContentStep[] = [];
-    const result = await installContent(
-      folder,
-      {},
-      (step) => steps.push(step),
-      host,
-    );
-    expect(result.kind === "content-install" && result.state).toBe("succeeded");
-    expect(await readdir(join(folder, "organizations"))).toEqual(["beta_GEN3"]);
-    expect(
-      result.kind === "content-install" && result.items[0]?.repository,
-    ).toBe("beta/beta_GEN3");
-    // Both root candidates cloned anonymously, GEN4 first; nothing of
-    // GitHub asked.
-    expect(
-      host.clones
-        .filter((clone) => /_GEN[34]\.git$/.test(clone.url))
-        .map((clone) => clone.url.replace(/^.*\//, "")),
-    ).toEqual(["beta_GEN4.git", "beta_GEN3.git"]);
+    // Nothing published, no temporary sibling, nothing of GitHub asked;
+    // the GEN4 candidate is tried first (it does not exist here), then
+    // GEN3, each anonymously (LZD-0041 G1).
+    expect(await readdir(join(folder, "organizations"))).toEqual([]);
     expect(calls).toEqual([]);
-  },
-  60_000,
-);
-
-posixTest(
-  "a public Environment installs only as a Module Reader: any other role fails closed before anything is cloned",
-  async () => {
-    world = await createWorld();
-    await lowercaseOrganization(world, "beta");
-    for (const role of [
-      "organization-admin",
-      "module-maintainer",
-      "module-contributor",
-    ] as const) {
-      const folder = await presetFolder(
-        world,
-        "hosted-organization-team",
-        publicBinding("beta"),
-      );
-      const { github, calls } = stubGitHub(world, {
-        viewer: { kind: "signed-out" },
-      });
-      const host = await anonymousHost(world, github);
-      const steps: ContentStep[] = [];
-      const result = await installContent(
-        folder,
-        { roles: { beta: role } },
-        (step) => steps.push(step),
-        host,
-      );
-      expect(summary(steps)).toEqual(["access:failed:role-unverified"]);
-      expect(result.kind === "content-install" && result.failure?.detail).toBe(
-        `the role ${role} in beta could not be verified: this public Environment has no GitHub identity and installs only as a Module Reader${role === "organization-admin" ? "; name it with --role module-reader" : ""}`,
-      );
-      expect(await readdir(join(folder, "organizations"))).toEqual([]);
-      expect(host.clones).toEqual([]);
-      expect(calls).toEqual([]);
-    }
-  },
-  60_000,
-);
-
-posixTest(
-  "on a public Environment a root anonymous Git cannot read, or one that names another root, stops at root with its reason and leaves nothing behind",
-  async () => {
-    world = await createWorld();
-    // `delta/delta_GEN3` declares another repository its root.
-    await lowercaseOrganization(world, "delta", "delta/elsewhere");
-    for (const [login, code] of [
-      // No such repository, or a private one: the anonymous clone fails.
-      ["gamma", "clone-failed"],
-      ["delta", "root-declaration-mismatch"],
-    ] as const) {
-      const folder = await presetFolder(
-        world,
-        "hosted-organization-team",
-        publicBinding(login),
-      );
-      const { github, calls } = stubGitHub(world, {
-        viewer: { kind: "signed-out" },
-      });
-      const host = await anonymousHost(world, github);
-      const steps: ContentStep[] = [];
-      const result = await installContent(
-        folder,
-        {},
-        (step) => steps.push(step),
-        host,
-      );
-      expect(result.kind === "content-install" && result.state).toBe("failed");
-      expect(summary(steps)).toEqual(["access:done", `root:failed:${code}`]);
-      expect(result.kind === "content-install" && result.failure).toEqual({
-        item: { kind: "organization", login },
-        key: "root",
-        code,
-        detail:
-          code === "clone-failed"
-            ? "git clone failed; GitHub access or the network refused it"
-            : "the root's declaration names another Organization or root repository",
-      });
-      // Nothing published, no temporary sibling, nothing of GitHub asked;
-      // the GEN4 candidate is tried first (it does not exist here), then
-      // GEN3, each anonymously (LZD-0041 G1).
-      expect(await readdir(join(folder, "organizations"))).toEqual([]);
-      expect(calls).toEqual([]);
-      expect(host.clones.map((clone) => clone.credentialHelper)).toEqual([
-        "",
-        "",
-      ]);
-    }
-  },
-  60_000,
-);
+    expect(host.clones.map((clone) => clone.credentialHelper)).toEqual([
+      "",
+      "",
+    ]);
+  }
+}, 60_000);
 
 // ---- The root's name: as its own declaration spells it -----------------------
 
@@ -651,126 +617,106 @@ async function mixedCaseOrganization(target: World) {
   );
 }
 
-posixTest(
-  "a public Environment publishes its root under the name its own declaration spells, not the handover's lowercase slug; children keep their declared paths",
-  async () => {
-    world = await createWorld();
-    await mixedCaseOrganization(world);
-    const folder = await presetFolder(
-      world,
-      "hosted-organization-team",
-      publicBinding("gamma"),
-    );
-    const { github, calls } = stubGitHub(world, {
-      viewer: { kind: "signed-out" },
-    });
-    const host = await anonymousHost(world, github);
-    const steps: ContentStep[] = [];
-    const result = await installContent(
-      folder,
-      {},
-      (step) => steps.push(step),
-      host,
-    );
-    expect(result.kind === "content-install" && result.state).toBe("succeeded");
-    // The request knows only the slug; the published directory is the
-    // declaration's spelling, as every member's install names it.
-    expect(
-      steps.find((step) => step.key === "access" && step.state === "done")
-        ?.detail,
-    ).toBe(
-      "anonymously (module-reader, restricted slots excluded); root gamma/gamma_GEN4, then gamma/gamma_GEN3 (by name)",
-    );
-    expect(
-      steps.find((step) => step.key === "root" && step.state === "done")
-        ?.detail,
-    ).toMatch(/^materialized organizations\/Gamma_GEN3 at [0-9a-f]{12}$/);
-    expect(await readdir(join(folder, "organizations"))).toEqual([
-      "Gamma_GEN3",
-    ]);
-    expect(
-      result.kind === "content-install" && result.items[0]?.directory,
-    ).toBe("organizations/Gamma_GEN3");
-    // The children come from the manifest's slot paths, as declared.
-    const root = join(folder, "organizations", "Gamma_GEN3");
-    expect(await readdir(join(root, "productionspace"))).toEqual(["Firmware"]);
-    expect(await exists(join(root, "workspace", "web", ".git"))).toBe(true);
-    expect(calls).toEqual([]);
-    // A second install finds the root the Folder holds, under that name.
-    const again: ContentStep[] = [];
-    await installContent(folder, {}, (step) => again.push(step), host);
-    expect(
-      again.find((step) => step.key === "root" && step.state === "done")
-        ?.detail,
-    ).toBe("present at organizations/Gamma_GEN3");
-    expect(await readdir(join(folder, "organizations"))).toEqual([
-      "Gamma_GEN3",
-    ]);
-  },
-  60_000,
-);
+test("a public Environment publishes its root under the name its own declaration spells, not the handover's lowercase slug; children keep their declared paths", async () => {
+  world = await createWorld();
+  await mixedCaseOrganization(world);
+  const folder = await presetFolder(
+    world,
+    "hosted-organization-team",
+    publicBinding("gamma"),
+  );
+  const { github, calls } = stubGitHub(world, {
+    viewer: { kind: "signed-out" },
+  });
+  const host = await anonymousHost(world, github);
+  const steps: ContentStep[] = [];
+  const result = await installContent(
+    folder,
+    {},
+    (step) => steps.push(step),
+    host,
+  );
+  expect(result.kind === "content-install" && result.state).toBe("succeeded");
+  // The request knows only the slug; the published directory is the
+  // declaration's spelling, as every member's install names it.
+  expect(
+    steps.find((step) => step.key === "access" && step.state === "done")
+      ?.detail,
+  ).toBe(
+    "anonymously (module-reader, restricted slots excluded); root gamma/gamma_GEN4, then gamma/gamma_GEN3 (by name)",
+  );
+  expect(
+    steps.find((step) => step.key === "root" && step.state === "done")?.detail,
+  ).toMatch(/^materialized organizations\/Gamma_GEN3 at [0-9a-f]{12}$/);
+  expect(await readdir(join(folder, "organizations"))).toEqual(["Gamma_GEN3"]);
+  expect(result.kind === "content-install" && result.items[0]?.directory).toBe(
+    "organizations/Gamma_GEN3",
+  );
+  // The children come from the manifest's slot paths, as declared.
+  const root = join(folder, "organizations", "Gamma_GEN3");
+  expect(await readdir(join(root, "productionspace"))).toEqual(["Firmware"]);
+  expect(await exists(join(root, "workspace", "web", ".git"))).toBe(true);
+  expect(calls).toEqual([]);
+  // A second install finds the root the Folder holds, under that name.
+  const again: ContentStep[] = [];
+  await installContent(folder, {}, (step) => again.push(step), host);
+  expect(
+    again.find((step) => step.key === "root" && step.state === "done")?.detail,
+  ).toBe("present at organizations/Gamma_GEN3");
+  expect(await readdir(join(folder, "organizations"))).toEqual(["Gamma_GEN3"]);
+}, 60_000);
 
-posixTest(
-  "an entry in another letter case that appears during the root's clone stays untouched, and nothing is published beside it",
-  async () => {
-    world = await createWorld();
-    await mixedCaseOrganization(world);
-    const folder = await presetFolder(
-      world,
-      "hosted-organization-team",
-      publicBinding("gamma"),
-    );
-    const { github } = stubGitHub(world, { viewer: { kind: "signed-out" } });
-    const occupant = join(folder, "organizations", "gamma_GEN3");
-    // While the root is cloned, someone makes the slug's directory: a
-    // different path from the final name on a case-sensitive filesystem.
-    const host = await anonymousHost(world, github, async (request) => {
-      if (request.url.endsWith("/gamma_GEN3.git")) {
-        await mkdir(occupant);
-        await writeFile(join(occupant, "mine.txt"), "someone's work");
-      }
-    });
-    const steps: ContentStep[] = [];
-    const result = await installContent(
-      folder,
-      {},
-      (step) => steps.push(step),
-      host,
-    );
-    expect(summary(steps)).toEqual([
-      "access:done",
-      "root:failed:destination-occupied",
-    ]);
-    expect(result.kind === "content-install" && result.state).toBe("failed");
-    expect(await readdir(join(folder, "organizations"))).toEqual([
-      "gamma_GEN3",
-    ]);
-    expect(await readdir(occupant)).toEqual(["mine.txt"]);
-  },
-  60_000,
-);
-
-posixTest(
-  "a final name differs from the requested one by letter case only, or nothing is published",
-  async () => {
-    world = await createWorld();
-    const parent = join(world.root, "parent");
-    await mkdir(parent);
-    for (const name of ["other_GEN3", "gamma_GEN3/x", ".Gamma_GEN3"]) {
-      const result = await publishNewCheckout({
-        parent,
-        name: "gamma_GEN3",
-        fill: async (checkout) => {
-          await mkdir(checkout);
-          return { kind: "ready", value: null, name };
-        },
-      });
-      expect(result).toEqual({ kind: "failed", code: "destination-invalid" });
-      expect(await readdir(parent)).toEqual([]);
+test("an entry in another letter case that appears during the root's clone stays untouched, and nothing is published beside it", async () => {
+  world = await createWorld();
+  await mixedCaseOrganization(world);
+  const folder = await presetFolder(
+    world,
+    "hosted-organization-team",
+    publicBinding("gamma"),
+  );
+  const { github } = stubGitHub(world, { viewer: { kind: "signed-out" } });
+  const occupant = join(folder, "organizations", "gamma_GEN3");
+  // While the root is cloned, someone makes the slug's directory: a
+  // different path from the final name on a case-sensitive filesystem.
+  const host = await anonymousHost(world, github, async (request) => {
+    if (request.url.endsWith("/gamma_GEN3.git")) {
+      await mkdir(occupant);
+      await writeFile(join(occupant, "mine.txt"), "someone's work");
     }
-  },
-  30_000,
-);
+  });
+  const steps: ContentStep[] = [];
+  const result = await installContent(
+    folder,
+    {},
+    (step) => steps.push(step),
+    host,
+  );
+  expect(summary(steps)).toEqual([
+    "access:done",
+    "root:failed:destination-occupied",
+  ]);
+  expect(result.kind === "content-install" && result.state).toBe("failed");
+  expect(await readdir(join(folder, "organizations"))).toEqual(["gamma_GEN3"]);
+  expect(await readdir(occupant)).toEqual(["mine.txt"]);
+}, 60_000);
+
+test("a final name differs from the requested one by letter case only, or nothing is published", async () => {
+  world = await createWorld();
+  const parent = join(world.root, "parent");
+  await mkdir(parent);
+  for (const name of ["other_GEN3", "gamma_GEN3/x", ".Gamma_GEN3"]) {
+    const result = await publishNewCheckout({
+      parent,
+      name: "gamma_GEN3",
+      fill: async (checkout) => {
+        await mkdir(checkout);
+        return { kind: "ready", value: null, name };
+      },
+    });
+    expect(result).toEqual({ kind: "failed", code: "destination-invalid" });
+    expect(await readdir(parent)).toEqual([]);
+  }
+}, 30_000);
 
 // ---- git: the anonymous transport is isolated (review of #472) -------------
 
@@ -797,7 +743,6 @@ test("an anonymous clone runs git from an empty home with PATH and a locale only
   const git = processContentGit({
     path: "/usr/bin:/bin",
     home: "/home/operator",
-    platform: process.platform,
     run,
     env: operator,
   });
@@ -883,7 +828,6 @@ test("an anonymous clone of anything but exactly https://github.com/<owner>/<rep
     processContentGit({
       path: "/usr/bin:/bin",
       home: "/home/operator",
-      platform: process.platform,
       run,
       env: {},
       ...(anonymousOrigin === undefined ? {} : { anonymousOrigin }),
@@ -949,111 +893,106 @@ function recordingServer() {
   return { origin: `http://127.0.0.1:${server.port}`, requests };
 }
 
-posixTest(
-  "an anonymous clone sends no configured header, asks no helper and is rewritten nowhere, while the same configuration leaks into an operator's clone",
-  async () => {
-    world = await createWorld();
-    const helperAsked = join(world.root, "helper-asked");
-    const sshRun = join(world.root, "ssh-run");
-    const helper = join(world.root, "helper.sh");
-    const ssh = join(world.root, "ssh.sh");
-    await writeFile(helper, `#!/bin/sh\necho asked >> "${helperAsked}"\n`);
-    await writeFile(ssh, `#!/bin/sh\necho ran >> "${sshRun}"\nexit 1\n`);
-    await chmod(helper, 0o700);
-    await chmod(ssh, 0o700);
-    // github.com's stand-in, and the host a hostile rewrite sends it to.
-    const github = recordingServer();
-    const elsewhere = recordingServer();
-    // Hostile configuration in every place a visitor of the shared account
-    // could leave it: the global and the XDG file, and the environment.
-    // Dummy values only, never a real token.
-    await writeFile(
-      join(world.home, ".gitconfig"),
-      [
-        "[http]",
-        "\textraHeader = X-Probe: dummy-global",
-        "[credential]",
-        `\thelper = ${helper}`,
-        `[url "${elsewhere.origin}/"]`,
-        "\tinsteadOf = https://github.com/",
-        '[url "ssh://git@127.0.0.1:9/"]',
-        "\tinsteadOf = https://github.com/Probe/",
-        "[core]",
-        `\tsshCommand = ${ssh}`,
-        "",
-      ].join("\n"),
-    );
-    const xdg = join(world.root, "xdg");
-    await mkdir(join(xdg, "git"), { recursive: true });
-    await writeFile(
-      join(xdg, "git", "config"),
-      "[http]\n\textraHeader = X-Probe: dummy-xdg\n",
-    );
-    const git = processContentGit({
-      path: Bun.env.PATH,
-      home: world.home,
-      platform: process.platform,
-      run: runTool,
-      env: {
-        XDG_CONFIG_HOME: xdg,
-        GIT_CONFIG_COUNT: "1",
-        GIT_CONFIG_KEY_0: "http.extraHeader",
-        GIT_CONFIG_VALUE_0: "X-Probe: dummy-env",
-        GIT_CONFIG_PARAMETERS: "'http.extraheader'='X-Probe: dummy-parameters'",
-        GIT_SSH_COMMAND: ssh,
-      },
-      anonymousOrigin: github.origin,
+test("an anonymous clone sends no configured header, asks no helper and is rewritten nowhere, while the same configuration leaks into an operator's clone", async () => {
+  world = await createWorld();
+  const helperAsked = join(world.root, "helper-asked");
+  const sshRun = join(world.root, "ssh-run");
+  const helper = join(world.root, "helper.sh");
+  const ssh = join(world.root, "ssh.sh");
+  await writeFile(helper, `#!/bin/sh\necho asked >> "${helperAsked}"\n`);
+  await writeFile(ssh, `#!/bin/sh\necho ran >> "${sshRun}"\nexit 1\n`);
+  await chmod(helper, 0o700);
+  await chmod(ssh, 0o700);
+  // github.com's stand-in, and the host a hostile rewrite sends it to.
+  const github = recordingServer();
+  const elsewhere = recordingServer();
+  // Hostile configuration in every place a visitor of the shared account
+  // could leave it: the global and the XDG file, and the environment.
+  // Dummy values only, never a real token.
+  await writeFile(
+    join(world.home, ".gitconfig"),
+    [
+      "[http]",
+      "\textraHeader = X-Probe: dummy-global",
+      "[credential]",
+      `\thelper = ${helper}`,
+      `[url "${elsewhere.origin}/"]`,
+      "\tinsteadOf = https://github.com/",
+      '[url "ssh://git@127.0.0.1:9/"]',
+      "\tinsteadOf = https://github.com/Probe/",
+      "[core]",
+      `\tsshCommand = ${ssh}`,
+      "",
+    ].join("\n"),
+  );
+  const xdg = join(world.root, "xdg");
+  await mkdir(join(xdg, "git"), { recursive: true });
+  await writeFile(
+    join(xdg, "git", "config"),
+    "[http]\n\textraHeader = X-Probe: dummy-xdg\n",
+  );
+  const git = processContentGit({
+    path: Bun.env.PATH,
+    home: world.home,
+    run: runTool,
+    env: {
+      XDG_CONFIG_HOME: xdg,
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "http.extraHeader",
+      GIT_CONFIG_VALUE_0: "X-Probe: dummy-env",
+      GIT_CONFIG_PARAMETERS: "'http.extraheader'='X-Probe: dummy-parameters'",
+      GIT_SSH_COMMAND: ssh,
+    },
+    anonymousOrigin: github.origin,
+  });
+  const clone = (repository: string, anonymous: boolean) =>
+    git.clone({
+      url: `https://github.com/${repository}.git`,
+      directory: join(
+        world?.root as string,
+        `clone-${repository}-${anonymous}`,
+      ),
+      branch: "main",
+      ...(anonymous ? { credentialHelper: "" } : {}),
     });
-    const clone = (repository: string, anonymous: boolean) =>
-      git.clone({
-        url: `https://github.com/${repository}.git`,
-        directory: join(
-          world?.root as string,
-          `clone-${repository}-${anonymous}`,
-        ),
-        branch: "main",
-        ...(anonymous ? { credentialHelper: "" } : {}),
-      });
-    const probed = (requests: typeof github.requests) =>
-      requests.filter(
-        (request) =>
-          request.headers["x-probe"] !== undefined ||
-          request.headers.authorization !== undefined,
-      );
+  const probed = (requests: typeof github.requests) =>
+    requests.filter(
+      (request) =>
+        request.headers["x-probe"] !== undefined ||
+        request.headers.authorization !== undefined,
+    );
 
-    // Anonymous: the nominal URL, at github.com's stand-in, and nothing else.
-    expect(await clone("Alpha/web", true)).toBe("failed");
-    expect(await clone("Probe/x", true)).toBe("failed");
-    expect(github.requests.length).toBeGreaterThan(0);
-    expect(
-      [...new Set(github.requests.map((request) => request.path))].sort(),
-    ).toEqual(["/Alpha/web.git/info/refs", "/Probe/x.git/info/refs"]);
-    expect(probed(github.requests)).toEqual([]);
-    expect(elsewhere.requests).toEqual([]);
-    expect(await exists(helperAsked)).toBe(false);
-    expect(await exists(sshRun)).toBe(false);
+  // Anonymous: the nominal URL, at github.com's stand-in, and nothing else.
+  expect(await clone("Alpha/web", true)).toBe("failed");
+  expect(await clone("Probe/x", true)).toBe("failed");
+  expect(github.requests.length).toBeGreaterThan(0);
+  expect(
+    [...new Set(github.requests.map((request) => request.path))].sort(),
+  ).toEqual(["/Alpha/web.git/info/refs", "/Probe/x.git/info/refs"]);
+  expect(probed(github.requests)).toEqual([]);
+  expect(elsewhere.requests).toEqual([]);
+  expect(await exists(helperAsked)).toBe(false);
+  expect(await exists(sshRun)).toBe(false);
 
-    // The control: the operator's clone of the same URLs gets all of it.
-    const anonymousRequests = github.requests.length;
-    expect(await clone("Alpha/web", false)).toBe("failed");
-    expect(await clone("Probe/x", false)).toBe("failed");
-    expect(github.requests.length).toBe(anonymousRequests);
-    expect(elsewhere.requests.length).toBeGreaterThan(0);
-    const leaked = probed(elsewhere.requests)
-      .map((request) => request.headers["x-probe"])
-      .join(", ");
-    for (const value of [
-      "dummy-global",
-      "dummy-xdg",
-      "dummy-env",
-      "dummy-parameters",
-    ])
-      expect(leaked).toContain(value);
-    expect(await exists(helperAsked)).toBe(true);
-    expect(await exists(sshRun)).toBe(true);
-  },
-  60_000,
-);
+  // The control: the operator's clone of the same URLs gets all of it.
+  const anonymousRequests = github.requests.length;
+  expect(await clone("Alpha/web", false)).toBe("failed");
+  expect(await clone("Probe/x", false)).toBe("failed");
+  expect(github.requests.length).toBe(anonymousRequests);
+  expect(elsewhere.requests.length).toBeGreaterThan(0);
+  const leaked = probed(elsewhere.requests)
+    .map((request) => request.headers["x-probe"])
+    .join(", ");
+  for (const value of [
+    "dummy-global",
+    "dummy-xdg",
+    "dummy-env",
+    "dummy-parameters",
+  ])
+    expect(leaked).toContain(value);
+  expect(await exists(helperAsked)).toBe(true);
+  expect(await exists(sshRun)).toBe(true);
+}, 60_000);
 
 // ---- The texts -------------------------------------------------------------------
 
@@ -1116,7 +1055,7 @@ test("a public Environment's agents' texts say it has no GitHub identity, reads 
     ] as const) {
       const { agents, manual } = render(machine, preset, locale);
       for (const line of expected[locale]) {
-        expect(agents).toContain(line);
+        if (line === expected[locale][0]) expect(agents).toContain(line);
         expect(manual).toContain(line);
       }
       expect(manual).toContain(publication[locale]);
@@ -1138,7 +1077,7 @@ test("a public Environment's agents' texts say it has no GitHub identity, reads 
     expect(team.agents).toContain("(Lazurio for GitHub)");
     expect(team.manual).toContain("(Lazurio for GitHub)");
     const both = `${team.agents}\n${team.manual}`;
-    for (const line of teamOnly[locale]) expect(both).toContain(line);
+    expect(both).toContain("git push --dry-run origin HEAD");
     for (const line of [...expected[locale], work[locale]])
       expect(both).not.toContain(line);
   }

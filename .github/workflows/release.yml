@@ -5,6 +5,7 @@ name: Release
 #   tag vX.Y.Z[-rc.N] -> check; a final tag also: its candidate was qualified
 #                        (qualify.yml) and passed the canary
 #                     -> build every target on its own runner
+#                        (scripts/release-plan.ts)
 #                     -> publish: manifest, ONE Sigstore attestation over the
 #                        manifest, every executable, install.sh and the shell
 #                        artifact, a draft release with everything attached,
@@ -29,9 +30,6 @@ defaults:
     # `bash -eo pipefail`: a failing command in a pipeline fails the step.
     shell: bash
 
-env:
-  BUN_VERSION: 1.4.2
-
 jobs:
   resolve:
     name: Resolve the release
@@ -43,22 +41,20 @@ jobs:
       tag: ${{ steps.resolve.outputs.tag }}
       version: ${{ steps.resolve.outputs.version }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
+      matrix: ${{ steps.resolve.outputs.matrix }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
       - id: resolve
-        run: |
-          tag="$GITHUB_REF_NAME"
-          pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
-          if [[ "$GITHUB_REF" != "refs/tags/$tag" ]] || ! [[ "$tag" =~ $pattern ]]; then
-            echo "::error::Not a release tag: expected vMAJOR.MINOR.PATCH[-prerelease]"
-            exit 1
-          fi
-          prerelease=false
-          if [[ "$tag" == *-* ]]; then prerelease=true; fi
-          {
-            echo "tag=$tag"
-            echo "version=${tag#v}"
-            echo "prerelease=$prerelease"
-          } >> "$GITHUB_OUTPUT"
+        run: bun run scripts/release-plan.ts "$GITHUB_REF" | tee -a "$GITHUB_OUTPUT"
+      - name: Its Bun is current and has no open advisory (docs/release-cycle.md)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun run scripts/release-bun.ts
 
   check:
     name: Check the tagged source
@@ -71,7 +67,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: ${{ env.BUN_VERSION }}
+          bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run check:static
       # `bun run check` with its tests as in check.yml: one worker per vCPU
@@ -84,6 +80,9 @@ jobs:
     needs: resolve
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      candidate: ${{ steps.qualify.outputs.candidate }}
+      candidate_commit: ${{ steps.qualify.outputs.candidate_commit }}
     permissions:
       contents: read
       actions: read # the qualification artifact of the candidate's Qualify run
@@ -101,15 +100,16 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: ${{ env.BUN_VERSION }}
+          bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - name: The candidate's qualification and canary (docs/release-cycle.md)
+      - id: qualify
+        name: The candidate's qualification and canary (docs/release-cycle.md)
         run: |
           # There is no rollback, so a final release is proven before it
           # reaches any Machine. A refusal here happens before anything is
           # built, drafted or put to the reviewer.
           if [[ "$PRERELEASE" == "true" ]]; then
-            echo "$TAG is a candidate: qualify.yml qualifies it once it is published."
+            echo "$TAG is a prerelease: qualify.yml qualifies a candidate once it is published."
             exit 0
           fi
           refuse() {
@@ -135,13 +135,14 @@ jobs:
           #    by evidence.
           git rev-parse --verify --quiet "refs/tags/$candidate^{commit}" >/dev/null ||
             refuse "the tag $candidate does not exist"
+          candidate_commit=$(git rev-parse --short=12 "refs/tags/$candidate^{commit}")
           changed=$(git diff --name-only "refs/tags/$candidate" HEAD -- . \
             ':(exclude)qualification/' ':(exclude)docs/evidence/')
           [[ -z "$changed" ]] ||
             refuse "$TAG differs from $candidate outside qualification/ and docs/evidence/: $changed"
-          # 4. Its qualification: the evidence of a successful Qualify run of
-          #    the default branch, every journey ok on every target for the
-          #    bytes the candidate's release published.
+          # 4. Its qualification: a successful Qualify run of the default
+          #    branch, and its evidence, every journey ok for the bytes the
+          #    candidate's release published.
           gh release download "$candidate" --repo "$GITHUB_REPOSITORY" --pattern manifest.json \
             --dir "$RUNNER_TEMP/candidate"
           artifact=""
@@ -159,22 +160,18 @@ jobs:
           unzip -q "$RUNNER_TEMP/qualification.zip" -d "$RUNNER_TEMP/qualification"
           bun run scripts/qualify/evidence.ts check --manifest "$RUNNER_TEMP/candidate/manifest.json" \
             "$RUNNER_TEMP/qualification/qualification.jsonl"
+          {
+            echo "candidate=$candidate"
+            echo "candidate_commit=$candidate_commit"
+          } >> "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.target }}
     needs: [resolve, check, qualified]
     strategy:
       fail-fast: true
-      matrix:
-        include:
-          # Each executable is built on a runner of its own target, so it is
-          # run and asked for its identity before it is uploaded.
-          - target: linux-x64
-            os: ubuntu-24.04
-          - target: linux-arm64
-            os: ubuntu-24.04-arm
-          - target: darwin-arm64
-            os: macos-15
+      # The targets of this tag, each on a runner of its own.
+      matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -183,7 +180,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: ${{ env.BUN_VERSION }}
+          bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - name: Build lazurio-${{ matrix.target }}
         env:
@@ -201,7 +198,7 @@ jobs:
 
   publish:
     name: Attest and publish
-    needs: [resolve, build]
+    needs: [resolve, qualified, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # The required reviewer of this environment is the release authorization.
@@ -221,13 +218,15 @@ jobs:
       TAG: ${{ needs.resolve.outputs.tag }}
       VERSION: ${{ needs.resolve.outputs.version }}
       PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
+      CANDIDATE: ${{ needs.qualified.outputs.candidate }}
+      CANDIDATE_COMMIT: ${{ needs.qualified.outputs.candidate_commit }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: ${{ env.BUN_VERSION }}
+          bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -260,14 +259,14 @@ jobs:
       # ONE attestation whose subjects are the manifest, every executable,
       # install.sh and the shell artifact. Clients require their digests to be
       # AMONG the subjects, so an added subject changes nothing for them.
+      # `lazurio-*-*` are the executables, lazurio-<os>-<arch>: the manifest
+      # step above failed unless every target of this tag is there.
       - id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
             ${{ runner.temp }}/release/manifest.json
-            ${{ runner.temp }}/release/lazurio-linux-x64
-            ${{ runner.temp }}/release/lazurio-linux-arm64
-            ${{ runner.temp }}/release/lazurio-darwin-arm64
+            ${{ runner.temp }}/release/lazurio-*-*
             ${{ runner.temp }}/release/install.sh
             ${{ runner.temp }}/release/lazurio-shell.tar.gz
       - name: The bundle is a release asset
@@ -277,22 +276,56 @@ jobs:
       - name: Draft release with every asset attached
         run: |
           # A published release is immutable and is never touched again; a
-          # draft left by a failed run of this tag is ours to replace.
+          # draft left by a failed run of this tag is replaced only after the
+          # new release notes are ready.
+          replace_draft=false
           if state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
             if [[ "$state" != "true" ]]; then
               echo "::error::$TAG is already published"
               exit 1
             fi
+            replace_draft=true
+          fi
+          flags=(--draft --verify-tag --title "$TAG")
+          if [[ "$PRERELEASE" == "true" ]]; then
+            flags+=(--prerelease --generate-notes)
+            start=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | {tag_name, draft, prerelease}' \
+              | bun run scripts/release-notes.ts start --version "$VERSION")
+            if [[ -n "$start" ]]; then flags+=(--notes-start-tag "$start"); fi
+          else
+            # Final releases carry the qualified candidate's tree outside
+            # qualification/ and docs/evidence/, while their parent on main
+            # may sit past later PRs merged before the canary record (#1217).
+            # Generate notes against the candidate tag (from the previous final
+            # release's candidate) before mutating any draft release.
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | {tag_name, draft, prerelease}' \
+              | bun run scripts/release-notes.ts plan \
+                --version "$VERSION" \
+                --candidate "$CANDIDATE" \
+                --candidate-commit "$CANDIDATE_COMMIT" \
+                --canary-dir qualification/canary \
+              > "$RUNNER_TEMP/notes-plan.json"
+            notes_target=$(jq -r '.tag_name' "$RUNNER_TEMP/notes-plan.json")
+            notes_prev=$(jq -r '.previous_tag_name // empty' "$RUNNER_TEMP/notes-plan.json")
+            api_args=(-f "tag_name=$notes_target")
+            if [[ -n "$notes_prev" ]]; then
+              api_args+=(-f "previous_tag_name=$notes_prev")
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${api_args[@]}" --jq '.body' \
+              | bun run scripts/release-notes.ts format \
+                --plan-file "$RUNNER_TEMP/notes-plan.json" \
+              > "$RUNNER_TEMP/notes.md"
+            flags+=(--notes-file "$RUNNER_TEMP/notes.md")
+          fi
+          if [[ "$replace_draft" == "true" ]]; then
             gh release delete "$TAG" --yes
           fi
-          flags=(--draft --verify-tag --title "$TAG" --generate-notes)
-          if [[ "$PRERELEASE" == "true" ]]; then flags+=(--prerelease); fi
           gh release create "$TAG" "${flags[@]}" \
             "$RUNNER_TEMP/release/manifest.json" \
             "$RUNNER_TEMP/release/lazurio.sigstore.json" \
-            "$RUNNER_TEMP/release/lazurio-linux-x64" \
-            "$RUNNER_TEMP/release/lazurio-linux-arm64" \
-            "$RUNNER_TEMP/release/lazurio-darwin-arm64" \
+            "$RUNNER_TEMP"/release/lazurio-*-* \
             "$RUNNER_TEMP/release/install.sh" \
             "$RUNNER_TEMP/release/lazurio-shell.tar.gz"
       - name: Ordering gate, immediately before publishing

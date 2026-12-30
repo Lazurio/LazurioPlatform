@@ -90,7 +90,7 @@ told apart.
 | Machine | Kind | R1 | R2 | `recover` R1 / R2 | `active` R1 / R2 | `/health` R1 / R2 | Modules started and opened | T3 Code |
 |---|---|---|---|---|---|---|---|---|
 | `4cb47f16810a7edb` | work (Owner) | 11:34:03Z | 11:39:56Z | healthy / healthy | 0.1.27-rc.2 / 0.1.27-rc.2 | 0.1.27-rc.2 / 0.1.27-rc.2 | Knowledgebase and Design system, each started from its tile and opened on its own origin with HTTP 200 and its heading; the chat answered | 0.1.10-preview.20261121.1 |
-| `7d3f2189170e39ea` | work (services) | 11:34:08Z | 11:40:00Z | healthy / healthy | 0.1.27-rc.2 / 0.1.27-rc.2 | 0.1.27-rc.2 / 0.1.27-rc.2 | none to start: its one tile is the Organization's AI pool service, a service page and not a module | 0.1.2-lazurio.6 |
+| `7d3f2189170e39ea` | work (services) | 11:34:08Z | 11:40:00Z | healthy / healthy | 0.1.27-rc.2 / 0.1.27-rc.2 | 0.1.27-rc.2 / 0.1.27-rc.2 | no module to start, a service page and not a module | 0.1.2-lazurio.6 |
 | `9289bc065828421b` | work (team) | 11:34:37Z | 11:40:27Z | healthy / healthy | 0.1.27-rc.2 / 0.1.27-rc.2 | 0.1.27-rc.2 / 0.1.27-rc.2 | none to start: Apps shows 0 module tiles | 0.1.2-lazurio.6 |
 | `c04fe553256c9e52` | work (member) | 11:34:41Z | 11:40:32Z | healthy / healthy | 0.1.27-rc.2 / 0.1.27-rc.2 | 0.1.27-rc.2 / 0.1.27-rc.2 | Knowledgebase, started from its tile and opened on its own origin with HTTP 200 and its heading; the chat answered | 0.1.9-lazurio.2 |
 | `bce5a5489ecd7010` | personal (Owner) | 11:33:58Z | 11:39:51Z | healthy / healthy | 0.1.27-rc.2 / 0.1.27-rc.2 | 0.1.27-rc.2 / 0.1.27-rc.2 | none to start: Apps shows 0 module tiles | 0.1.10-preview.20261121.1 |

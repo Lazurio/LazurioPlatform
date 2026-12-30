@@ -1,5 +1,10 @@
 # Launchpad parity: the Platform Launchpad replaces the resident Launchpad
 
+> **Chat scope.** For browser access see [Chat entry](launchpad-development.md#chat-entry).
+> [Native pairing](native-chat-pairing.md) and [server links](t3-links.md)
+> have separate requirements. The choice of [Chat distribution](update.md#chat-distributions)
+> is independent of the hosted OS distribution.
+
 > **Preview direction changed 2026-10-20.** [Stable applications and development previews](development-previews.md) supersedes B14, P9, H3 and their temporary-hostname/lease references throughout this historical parity report. Normal module URLs stay on `main`; worktree previews use a separate loopback port through the Environment browser. The implementation observations below remain dated evidence, not current preview instructions.
 
 Status: **shaping, accepted as
@@ -101,9 +106,9 @@ the gap blocks the switch of one hosted Work Environment (`hosted-organization-p
 | # | Capability | Resident | Platform today | Gap | Switch |
 |---|---|---|---|---|---|
 | 14 | Discovery | Scan of `organizations/*`; hosted catalog filtered to one Organization and Team by environment (`R:launchpad/src/server.mjs:587-588`), a documented limitation (`R:manual/hosted-machine-handover.md:121-134`) | None (A.1 #1) | Discovery from the Folder | yes |
-| 15 | Organization install | `lazurio organization install <login> [--role builder|steward]`, Admin = no role, restricted slots excluded for roles, repository-db bootstrap (`R:lazurio/organization-install-lib.mjs:62-78`, `:875-877`, `:440`); root path hard-coded `organizations/<login>_GEN3` (`:139-141`); in-app from the GitHub setup step (`R:launchpad/src/setup-github-lib.mjs:803-805`) | `lazurio organization install <login> [--root <owner>/<repo>]`, `lazurio personalspace install` and `/api/content*` (F9 addendum of 2026-10-04, `src/content/`); as the resident: bare = Organization Admin (verified live, else `role-unverified`), `--role module-contributor|module-maintainer` (the resident's `builder|steward`) = restricted slots excluded (role verified live), plus `--role module-reader` (read on the root and an active membership, F9 addendum of 2026-10-05), which the resident does not know; the old values `builder`, `steward` and `reader` stay accepted as deprecated aliases (decision 0234); the Launchpad picks the form from the live role; a module's declared data mount (`repository_db_mount`) follows its module (B7 amendment of 2026-10-17), other database slots left out | The root's target source, the Dashboard's Organization record (Lazurio for GitHub), is not wired; meanwhile name candidate and scan, each verified (`docs/content-sync.md`) | new Machines |
+| 15 | Organization install | `lazurio organization install <login> [--role builder|steward]`, Admin = no role, restricted slots excluded for roles, repository-db bootstrap (`R:lazurio/organization-install-lib.mjs:62-78`, `:875-877`, `:440`); root path hard-coded `organizations/<login>_GEN3` (`:139-141`); in-app from the GitHub setup step (`R:launchpad/src/setup-github-lib.mjs:803-805`) | `lazurio organization install <login> [--root <owner>/<repo>]`, `lazurio personalspace install` and `/api/content*` (F9 addendum of 2026-10-04, `src/content/`); bare = Organization Owner (verified live, else `role-unverified`), `--role module-contributor|module-maintainer` (the resident's `builder|steward`) = restricted slots excluded (role verified live), plus `--role module-reader` (read on the root and an active membership, F9 addendum of 2026-10-05), which the resident does not know; the old values `builder`, `steward` and `reader` stay accepted as deprecated aliases (decision 0234); the Launchpad picks the form from the live role; a module's declared data mount (`repository_db_mount`) follows its module (B7 amendment of 2026-10-17), other database slots left out | The root's target source, the Dashboard's Organization record (Lazurio for GitHub), is not wired; meanwhile name candidate and scan, each verified (`docs/content-sync.md`) | new Machines |
 | 16 | Synchronize / update | `lazurio update`: root → Organization roots → children, recovery stash, ff-only (`R:lazurio/runtime/lazurio-update-lib.mjs:122-358`, `:742-758`); `POST /api/update`, `/api/sync`; legacy `pull`, `pull-autostash`, `pull-all` routes run the full update (`R:launchpad/src/server.mjs:1466-1483`) | None; the manual tells agents `git pull --ff-only` on a clean default branch (`docs/decisions.md:729-731`) | Explicit sync | after switch |
-| 17 | Roles builder/steward/admin | Scope filter on restricted slots (root decision 0143) | Install scope by the role, confirmed live (bare = Organization Admin, `--role module-contributor|module-maintainer|module-reader`, the old `builder|steward|reader` as deprecated aliases (decision 0234); the Launchpad picks it from the live role; F9 addenda of 2026-10-04 and 2026-10-05) | Synchronization has no role scope yet (not implemented) | new Machines |
+| 17 | Roles builder/steward/admin | Scope filter on restricted slots (root decision 0143) | Install scope by the role, confirmed live (bare = Organization Owner, `--role module-contributor|module-maintainer|module-reader`, the old `builder|steward|reader` as deprecated aliases (decision 0234); the Launchpad picks it from the live role; F9 addenda of 2026-10-04 and 2026-10-05) | Synchronization has no role scope yet (not implemented) | new Machines |
 | 18 | Teams grouping | `module_slots[].teams` N:M, legacy fallbacks (`R:…/discovery-lib.mjs:910`; `R:launchpad/public/app.js:2509`) | Team only as manual text and binding fields (`src/folder/machine-binding.ts:16-30`) | None: superseded by decision F32, Teams are not a presentation axis of the Launchpad; the catalog keeps them for `lazurio module list`. Since F32's final addendum of 2026-10-03 an Organization has two sections instead, Workspace (every module) and Productionspace (read-only), never one by Team; the first addendum's three layout groups (Organization, Workspace, Productionspace) are gone | no (F32) |
 | 19 | Productionspace | Read-only cards (`R:launchpad/public/app.js:2914-3056`) | Read-only tiles and rows in the Organization's Productionspace section: name, path, "not checked out" when it is not, the GitHub link; no status dot. The Organization's `infra` is not listed: neither a module nor a production repository (catalog `repositories`, `productionspace/*` only; F32 final addendum of 2026-10-03) | None: carried as a read-only listing without an action or a page; no longer "not carried" | no |
 | 20 | Template Organizations | Excluded from runtime (`R:…/discovery-lib.mjs:1937-1952`) | Refused fail-closed (`src/organizations/read-applications.ts:13-17`) | None | no |
@@ -113,7 +118,7 @@ the gap blocks the switch of one hosted Work Environment (`hosted-organization-p
 
 | # | Capability | Resident | Platform today | Gap | Switch |
 |---|---|---|---|---|---|
-| 22 | Chat into T3 Code | `POST /api/chat/pair` runs `LAZURIO_T3CODE_PAIRING_COMMAND --ttl 60s --label launchpad-chat --json` and returns `<t3>/pair#token=…` (`R:launchpad/src/t3-chat-lib.mjs:17-25`, `:71-90`; `R:launchpad/public/app.js:2260-2281`); URL and command come from the unit's environment (`M:workloads/workspace-vm/resident-services.mjs:77-78`) | None; prompts are pasted into T3 by hand (`src/launchpad/messages.ts:333`) | Chat entry | yes |
+| 22 | Chat into T3 Code | Sidebar button (`R:launchpad/public/app.js:2260-2281`) | [Recorded origin and browser self-pairing](launchpad-development.md#chat-entry) | None | yes |
 | 23 | GitHub sign-in | Device flow, SSH key created and added, `ssh -T` and `git ls-remote <login>/<login>_GEN3` proof; logout removes the key (`R:launchpad/src/setup-github-lib.mjs:502-567`, `:685-773`); reads `company.gen3.json` through `gh api` (`:777-788`) | Present and stronger: host keys, proof, key title, sign-out removes only its own key (F19, `docs/decisions.md:1303`; `src/tools/ssh-key.ts:581`, `:659`) | None on Work; server refusal on Team (`docs/decisions.md:837-838`) | Team |
 | 24 | SSH authorized keys | Hosted Settings → SSH: list, add, remove keys marked `lazurio-launchpad`, audited (`R:launchpad/src/ssh-access-lib.mjs:17`, `:230`; `R:launchpad/src/server.mjs:1556-1575`) | None | Access section | after switch |
 | 25 | Machine connections (laptop) | Local profile: Headscale join files a GitHub issue; per-peer SSH config and pinned `known_hosts` (`R:launchpad/src/laptop-network-lib.mjs:9-26`); a documented temporary bridge (root issue #416) | None | Not carried; F16 owns it (F) | no |
@@ -471,19 +476,9 @@ Organizations cloned by the agent in T3 Code from the manual until P10 (H4, deci
 
 ### B8. Chat into T3 Code
 
-**Accidental.** Pairing URL and command live in the resident unit's environment
-(`M:workloads/workspace-vm/resident-services.mjs:77-78`); a local profile with Chat
-configured refuses to start (`R:launchpad/src/server.mjs:167-171`).
-
-**Design.** `lazurio chat link [--json]`: runs the T3 launcher from the standard path
-(`~/.local/bin/t3 … pairing create --ttl 60s --label launchpad-chat --json`; the
-launcher's path is Machines' DEV-6624 work, **unverified** as merged) and prints
-`<entry.t3code.external_origin>/pair#token=…`. The Launchpad sidebar header gets
-"Chat" as its primary action (T3's "New thread" place); it opens the link in a new tab.
-Without `entry.t3code` the button is absent (workstation). No state; the token is
-single-use, 60 s, never logged. Recovery mode uses the same link for "Start a repair
-agent" ([recovery mode](recovery-mode.md), C.3). Tests: a fake launcher; exact-form
-acceptance of its output; the token never appears in logs or errors.
+The switch, `lazurio chat link` and the [Recovery page](recovery.md) use the
+[recorded Chat origin](launchpad-development.md#chat-entry). None issues a
+credential. Recovery mode cannot pair a new browser.
 
 ### B9. Doctor
 
@@ -642,16 +637,15 @@ from the user's computer (17). Every item has one expected answer.
 9. `systemctl --user restart lazurio-launchpad.service`, then `lazurio module status`
    → the same module running with the same invocation.
 10. `lazurio chat link --json` → the plain T3 origin, `pairing: false`, reason
-    `t3-pairs-itself` (until the [addendum of 2026-10-31](decisions.md#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs):
-    a `…/pair#token=` URL on the T3 origin).
+    `t3-pairs-itself`.
 11. `https://launchpad.<vm>.<org>.lazurio.io/` after sign-in → the catalog with every
     Organization, each module once and no Team group (F32), in the two sections
     Workspace and Productionspace, no `infra` (F32 final addendum of 2026-10-03).
 12. Open a module from the catalog → it opens healthy on its own hostname.
 13. `lazurio module stop …`, then open the module's hostname cold → the starting page,
     then the module (`ensure`); a reload of a background tab does not start it.
-14. "Chat" → T3 Code opens paired (since 2026-10-31 by its own self-pairing, the click
-    asks the Launchpad nothing); a new thread runs `lazurio --version`.
+14. Open Chat through its plain link. The web client pairs the admitted browser
+    if necessary. Run `lazurio --version` in a new thread.
 15. The update pill takes the next patch; modules keep running; item 3 again.
 16. A repeated Machines apply changes nothing; modules keep running.
 17. A pull-request preview runs on a separate free loopback port and opens in the
@@ -718,7 +712,7 @@ The evidence file goes into Machines' evidence ledger and this repository's
 | A product update after the switch is bad | F21's pre-switch probe, then Recovery mode | F21 slice 4 |
 | The switch release has a gateway defect | The deny reason names it (`host-mismatch`, `cookie-missing`); fixed in a Machines patch release that re-enters at the first ring ([recovery mode](recovery-mode.md), G.5); the static page answers | M2 tests, C.5 |
 | The apply fails before the point of no return | The apply stops with the resident untouched and returns complete evidence to the agent that drives the rollout, which repairs forward by a new Plan or files an issue for a fix release; nothing is undone | [Recovery mode](recovery-mode.md), G.4 |
-| The user loses the Launchpad and T3 needs a new pairing | T3's existing sessions (365-day TTL, `M:workloads/workspace-vm/tool-services.mjs:10-30`) keep working; a new device pairs through `t3 … pairing create` over SSH | T3 baseline (F17); Recovery mode's T3 link |
+| The Launchpad is in Recovery mode | The [Recovery page](recovery.md) can link to Chat. A browser without a Chat session cannot pair through the Launchpad until normal service resumes. | [Chat entry](launchpad-development.md#chat-entry) |
 
 Nothing in this program restores the resident Launchpad, a previous Platform version or
 an earlier Folder. Machines follows the same rule (Matěj, 2026-09-28; a separate
@@ -809,7 +803,7 @@ the personal lane of the switch is qualified on Ubuntu only.
 
 **M6 is a rebuild with state transfer** (Matěj, 2026-09-28). It must be seamless
 for the owner: an outage of about one hour is acceptable, but SSH keys, sign-ins and
-the owner's Buddy (resident on the personal VM, with his memory) must not need
+the owner's Buddy with his memory must not need
 to be set up again. It also keeps Machines' own hard constraint for personal VMs:
 nothing may require re-pairing an owner's client devices, and a joined guest keeps
 its Headscale node, tailnet address and SSH host key (`M:docs/personal-vm.md:30-32`).
@@ -835,7 +829,7 @@ all four pass on the rebuilt Machine:
 | Machine identity | VM id, MAC, tailnet and pool address, hostname; the operating system disk is replaced inside the same VM, not a new VM | the pool's VM record and the guest's own view equal the values before |
 | Tailnet node | The Tailscale state directory, restored before `tailscaled` first starts, so the node is not re-enrolled | the same node id, node key and address; no new node under the owner's Headscale user |
 | SSH host keys | The host key pairs, restored before `sshd` first starts | criterion 3 |
-| T3 Code pairing state | T3 Code's base directory (`--base-dir ~/.t3`, `M:workloads/workspace-vm/tool-services.mjs:21`) and whatever T3 keeps for paired clients (client sessions live 365 days, `:20`) | criterion 1 |
+| T3 Code pairing state | The [Chat service directory](../src/chat/service-home.ts) and the paired-client records | criterion 1 |
 | The operator's home | `authorized_keys`, the `gh` sign-in, the Personalspace clone, the Buddy's runtime and memory, with owner, modes and ownership | digest and mode of `authorized_keys` equal; the Personalspace has the same `HEAD` and a clean status; criteria 2, 3 and 4 |
 
 The inventory of carried state is part of the slice and is written from the running
@@ -867,7 +861,7 @@ rows remain proposals of this shaping.
 | Legacy personal-entry trust profile (`R:launchpad/src/personal-entry-lib.mjs`) | Marked historical by root decision 0157 |
 | Laptop network join and peer connections (`R:launchpad/src/laptop-network-lib.mjs`) | F16: the Organization's infra repository and the Dashboard own the graph; a join that files an issue was a bridge (root issue #416) |
 | Productionspace cards | **Carried back as a read-only listing (F32 addenda of 2026-10-03):** the Productionspace section's tiles and rows with name, path, checkout state and GitHub link, without a status dot, an action or a page; each repository has its own release process (root decision 0041). `infra` is not listed |
-| Organization install role flag | **Carried back by the F9 addendum of 2026-10-04:** bare = Admin, `--role builder|steward`, each confirmed live on GitHub; only a verified Admin installs restricted slots. The F9 addendum of 2026-10-05 adds `--role reader` (read on the root and an active membership), beyond the resident. Decision 0234 renames them: bare = Organization Admin, `--role module-contributor|module-maintainer|module-reader`, the old values as deprecated aliases |
+| Organization install role flag | **Carried back by the F9 addendum of 2026-10-04:** GitHub verifies the role for `--role builder|steward`. Today only a verified Organization Owner installs restricted slots. The F9 addendum of 2026-10-05 adds `--role reader` (read on the root and an active membership), beyond the resident. The current names follow decision 0234. Bare = Organization Owner, `--role module-contributor|module-maintainer|module-reader`, the old values as deprecated aliases |
 | Recovery stash in sync | F9 blocks on dirty checkouts instead (`docs/content-sync.md:63-73`) |
 | `lazurio search`, plugins, local Guide application, `GET /api/guide/organization-install` | No consumer found; the manual lives in the Folder and the Guide on the documentation site |
 | gbrain note browser in the Personalspace lane | Personal memory tooling belongs to the Buddy and Personalspace, not the Launchpad |

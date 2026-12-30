@@ -1,20 +1,27 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PresetName } from "../src/folder/presets";
 import { recordOrganizationSettings } from "../src/folder/update-profile";
-import { mfaRequired } from "../src/integrations/connect";
+import {
+  createConnectSessions,
+  mfaRequired,
+} from "../src/integrations/connect";
 import {
   type Microsoft365Part,
   microsoft365AuthTemplate,
+  microsoft365FilesListPaths,
   microsoft365MailSendPart,
   microsoft365Parts,
   microsoft365PartsOf,
   microsoft365Scopes,
+  microsoft365SitesWritePart,
+  microsoft365SitesWrites,
   microsoft365SpecId,
   microsoft365SpecSource,
+  microsoft365TeamsReads,
 } from "../src/integrations/microsoft365";
 import {
   applyMicrosoft365,
@@ -28,10 +35,7 @@ import {
 } from "../src/integrations/microsoft365-executor";
 import type { IntegrationsOverview } from "../src/integrations/model";
 import { messages } from "../src/launchpad/messages";
-import {
-  forgetMicrosoftSignInOf,
-  microsoftSignInOrigins,
-} from "../src/launchpad/server";
+import { forgetMicrosoftSignInOf } from "../src/launchpad/server";
 import { type FakeIntegration, mfaRefusal } from "./fixtures/fake-executor-api";
 import {
   integrationsWorld,
@@ -53,10 +57,13 @@ const returnAddress =
 const environmentView = (n: number) =>
   `https://browser.vm-01.contoso.lazurio.io/t/${String(n).repeat(32)}`;
 const allApps = ["outlook", "one_drive", "share_point"];
-const setting = (callbacks: readonly string[] = [returnAddress]) => ({
+const setting = (
+  callbacks: readonly string[] = [returnAddress],
+  apps: readonly string[] = allApps,
+) => ({
   tenant_id: tenantId,
   client_id: clientId,
-  apps: allApps,
+  apps: [...apps],
   callbacks: [...callbacks],
 });
 const authorize = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/authorize`;
@@ -119,13 +126,14 @@ const texts: Record<string, string> = {
 };
 const sha = (text: string) =>
   createHash("sha256").update(Buffer.from(text)).digest("hex");
-const syntheticParts: Microsoft365Part[] = Object.values(microsoft365Parts).map(
-  (item) => ({
+// Outlook's, OneDrive's and SharePoint's parts; Teams' have their own test.
+const syntheticParts: Microsoft365Part[] = Object.values(microsoft365Parts)
+  .filter((item) => Object.hasOwn(texts, item.key))
+  .map((item) => ({
     ...item,
     url: `https://specs.example.test/${item.key}.json`,
     sha256: sha(texts[item.key] as string),
-  }),
-);
+  }));
 const fetched: string[] = [];
 const fetchSynthetic = async (url: string) => {
   fetched.push(url);
@@ -166,10 +174,12 @@ async function setup(
   options: Readonly<{
     preset?: PresetName;
     callbacks?: readonly string[];
+    apps?: readonly string[];
     governed?: boolean;
     /** Composio allowed by the Organization (default: not). */
     composio?: boolean;
     seed?: FakeIntegration[];
+    cleanup?: () => Promise<boolean>;
   }> = {},
 ) {
   const parent = await realpath(
@@ -205,7 +215,7 @@ async function setup(
       },
       forgetMicrosoftSignIn: async () => {
         forgotten.push("forgotten");
-        return true;
+        return options.cleanup ? options.cleanup() : true;
       },
     },
   });
@@ -216,7 +226,7 @@ async function setup(
         composio: { allowed: options.composio ?? false },
         ...(options.governed === false
           ? {}
-          : { microsoft365: setting(options.callbacks) }),
+          : { microsoft365: setting(options.callbacks, options.apps) }),
       },
     });
     expect(recorded.kind).toBe("updated");
@@ -298,7 +308,7 @@ test("the setting's apps choose the parts and one sign-in's scopes: least privil
 });
 
 test("sending turned on asks only Outlook's mail part for Mail.Send, and makes another document", () => {
-  const sending = microsoft365PartsOf(allApps, true);
+  const sending = microsoft365PartsOf(allApps, { sendMail: true });
   expect(sending.map((item) => item.key)).toEqual([
     "mail",
     "calendar",
@@ -326,11 +336,245 @@ test("sending turned on asks only Outlook's mail part for Mail.Send, and makes a
     expect(microsoft365Scopes(sending)).not.toContain(scope);
   // Without Outlook there is no mail to send.
   expect(
-    microsoft365Scopes(microsoft365PartsOf(["one_drive"], true)),
+    microsoft365Scopes(microsoft365PartsOf(["one_drive"], { sendMail: true })),
   ).not.toContain("Mail.Send");
   expect(microsoft365SpecId(sending)).not.toBe(
     microsoft365SpecId(microsoft365PartsOf(allApps)),
   );
+});
+
+test("Teams brings three read parts and their scopes; writing lists' items swaps one SharePoint scope; never more (F42 addendum of 2026-12-10)", () => {
+  const keys = (apps: string[], writeSites = false) =>
+    microsoft365PartsOf(apps, { writeSites }).map((item) => item.key);
+  expect(keys(["microsoft_teams"])).toEqual(["channels", "chats", "meetings"]);
+  expect(keys([...allApps, "microsoft_teams"])).toEqual([
+    "mail",
+    "calendar",
+    "files",
+    "sites",
+    "channels",
+    "chats",
+    "meetings",
+  ]);
+  expect(microsoft365Scopes(microsoft365PartsOf(["microsoft_teams"]))).toEqual([
+    "openid",
+    "profile",
+    "email",
+    "offline_access",
+    "User.Read",
+    "Team.ReadBasic.All",
+    "Channel.ReadBasic.All",
+    "ChannelMessage.Read.All",
+    "Chat.Read",
+    "OnlineMeetings.Read",
+    "OnlineMeetingTranscript.Read.All",
+  ]);
+  const writing = microsoft365PartsOf(allApps, { writeSites: true });
+  expect(writing[3]).toBe(microsoft365SitesWritePart);
+  expect(microsoft365SitesWritePart.sha256).toBe(
+    microsoft365Parts.sites.sha256,
+  );
+  expect(microsoft365Scopes(writing)).toContain("Sites.ReadWrite.All");
+  expect(microsoft365Scopes(writing)).not.toContain("Sites.Read.All");
+  // Without SharePoint there are no sites to write.
+  expect(
+    microsoft365Scopes(microsoft365PartsOf(["outlook"], { writeSites: true })),
+  ).not.toContain("Sites.ReadWrite.All");
+  const everything = microsoft365Scopes(
+    microsoft365PartsOf([...allApps, "microsoft_teams"], {
+      sendMail: true,
+      writeSites: true,
+    }),
+  );
+  for (const scope of [
+    "Sites.Manage.All",
+    "Sites.FullControl.All",
+    "ChatMessage.Send",
+    "ChannelMessage.Send",
+    "Chat.ReadWrite",
+    "ChannelMessage.ReadWrite",
+    "OnlineMeetingRecording.Read.All",
+    "OnlineMeetings.ReadWrite",
+  ])
+    expect(everything).not.toContain(scope);
+  // Teams' parts list reads only.
+  for (const operation of [
+    ...microsoft365TeamsReads.channels,
+    ...microsoft365TeamsReads.chats,
+    ...microsoft365TeamsReads.meetings,
+  ])
+    expect(operation).toStartWith("GET /");
+  // Each switch, and Teams, is another document.
+  const ids = new Set(
+    [
+      microsoft365PartsOf(allApps),
+      microsoft365PartsOf(allApps, { sendMail: true }),
+      microsoft365PartsOf(allApps, { writeSites: true }),
+      microsoft365PartsOf([...allApps, "microsoft_teams"]),
+    ].map(microsoft365SpecId),
+  );
+  expect(ids.size).toBe(4);
+});
+
+test("a part that lists its operations brings only those, and a path two parts carry merges operation by operation", () => {
+  const listItems = "/sites/{site-id}/lists/{list-id}/items";
+  const listItem = `${listItems}/{listItem-id}`;
+  const sites = synthetic(
+    {
+      "/me": { get: { operationId: "getMe" } },
+      [listItems]: {
+        parameters: [{ name: "site-id", in: "path" }],
+        get: { operationId: "listItems" },
+        post: { operationId: "createItem" },
+      },
+      [listItem]: {
+        get: { operationId: "getItem" },
+        patch: { operationId: "updateItem" },
+        delete: { operationId: "deleteItem" },
+      },
+      [`${listItem}/fields`]: {
+        get: { operationId: "getFields" },
+        patch: { operationId: "updateFields" },
+        delete: { operationId: "deleteFields" },
+      },
+      [`${listItem}/createLink`]: { post: { operationId: "createLink" } },
+      [`${listItem}/permissions/{permission-id}/grant`]: {
+        post: { operationId: "grant" },
+      },
+      "/sites/{site-id}/lists": { post: { operationId: "createList" } },
+    },
+    {},
+    ["Sites.ReadWrite.All"],
+  );
+  const mail = synthetic(
+    {
+      "/me": {
+        get: { operationId: "getMe" },
+        patch: { operationId: "updateMe" },
+      },
+    },
+    {},
+    ["Mail.ReadWrite"],
+  );
+  const operations = (parts: Microsoft365Part[]) => {
+    const document = JSON.parse(
+      mergeMicrosoft365Specs(
+        [
+          { key: "mail", text: mail },
+          { key: "sites", text: sites },
+        ],
+        parts,
+      ),
+    );
+    return Object.entries(
+      document.paths as Record<string, Record<string, unknown>>,
+    )
+      .flatMap(([path, item]) =>
+        Object.keys(item)
+          .filter((member) => member !== "parameters")
+          .map((method) => `${method.toUpperCase()} ${path}`),
+      )
+      .sort();
+  };
+  const reads = [
+    "GET /me",
+    `GET ${listItems}`,
+    `GET ${listItem}`,
+    `GET ${listItem}/fields`,
+  ];
+  // `/me` keeps mail's PATCH beside the GET both carry.
+  expect(operations([microsoft365Parts.mail, microsoft365Parts.sites])).toEqual(
+    [...reads, "PATCH /me"].sort(),
+  );
+  expect(
+    operations([microsoft365Parts.mail, microsoft365SitesWritePart]),
+  ).toEqual(
+    [
+      ...reads,
+      "PATCH /me",
+      `POST ${listItems}`,
+      `PATCH ${listItem}`,
+      `PATCH ${listItem}/fields`,
+    ].sort(),
+  );
+  // A path-level member stays with the operations it belongs to.
+  const document = JSON.parse(
+    mergeMicrosoft365Specs(
+      [{ key: "sites", text: sites }],
+      [microsoft365Parts.sites],
+    ),
+  );
+  expect(document.paths[listItems].parameters).toEqual([
+    { name: "site-id", in: "path" },
+  ]);
+  // A path the part keeps nothing of is gone.
+  expect(document.paths["/sites/{site-id}/lists"]).toBeUndefined();
+  // The same operation described differently is still a conflict.
+  expect(() =>
+    mergeMicrosoft365Specs(
+      [
+        {
+          key: "mail",
+          text: synthetic({ "/me": { get: { operationId: "other" } } }, {}, []),
+        },
+        { key: "sites", text: sites },
+      ],
+      [microsoft365Parts.mail, microsoft365Parts.sites],
+    ),
+  ).toThrow("spec-conflict");
+});
+
+test("the files part keeps its file writes and only the reads of a library's or a shared item's list (review of #1572)", () => {
+  const files = synthetic(
+    {
+      "/drives/{drive-id}/items/{driveItem-id}": {
+        get: { operationId: "getItem" },
+        delete: { operationId: "deleteItem" },
+      },
+      "/drives/{drive-id}/list": {
+        get: { operationId: "getList" },
+        patch: { operationId: "updateList" },
+      },
+      "/drives/{drive-id}/list/items/{listItem-id}": {
+        get: { operationId: "getListItem" },
+        delete: { operationId: "deleteListItem" },
+      },
+      "/drives/{drive-id}/listing": { post: { operationId: "notAList" } },
+      "/shares/{sharedDriveItem-id}/list/items/{listItem-id}/fields": {
+        get: { operationId: "getFields" },
+        patch: { operationId: "updateFields" },
+      },
+    },
+    {},
+    ["Files.ReadWrite.All"],
+  );
+  const document = JSON.parse(
+    mergeMicrosoft365Specs(
+      [{ key: "files", text: files }],
+      [microsoft365Parts.files],
+    ),
+  );
+  const operations = Object.entries(
+    document.paths as Record<string, Record<string, unknown>>,
+  )
+    .flatMap(([path, item]) =>
+      Object.keys(item).map((method) => `${method.toUpperCase()} ${path}`),
+    )
+    .sort();
+  expect(operations).toEqual(
+    [
+      "GET /drives/{drive-id}/items/{driveItem-id}",
+      "DELETE /drives/{drive-id}/items/{driveItem-id}",
+      "GET /drives/{drive-id}/list",
+      "GET /drives/{drive-id}/list/items/{listItem-id}",
+      "POST /drives/{drive-id}/listing",
+      "GET /shares/{sharedDriveItem-id}/list/items/{listItem-id}/fields",
+    ].sort(),
+  );
+  expect(microsoft365FilesListPaths).toEqual([
+    "/drives/{drive-id}/list",
+    "/shares/{sharedDriveItem-id}/list",
+  ]);
 });
 
 test("only a draft's send stays, and only where sending is on: nothing sends at once", () => {
@@ -484,19 +728,39 @@ test("every part is checked against its pinned SHA-256 before anything is merged
 
 // The pinned files themselves, where a maintainer has them on disk
 // (`LAZURIO_M365_SPECS=<directory of mail.json, calendar.json, files.json,
-// sites.json>`): their hashes, and the merged document within what Executor
-// parses.
+// sites.json, teams-channels.json, teams-chat.json, meetings-calls.json>`):
+// their hashes, and the merged document within what Executor parses, with
+// exactly the operations each switch keeps.
 test.skipIf(process.env.LAZURIO_M365_SPECS === undefined)(
-  "the four pinned specs merge within Executor's 32 MiB",
+  "the seven pinned specs merge within Executor's 32 MiB, keeping only what each switch allows",
   async () => {
     const directory = process.env.LAZURIO_M365_SPECS as string;
-    for (const sending of [false, true]) {
-      const parts = microsoft365PartsOf(allApps, sending);
+    const every = [...allApps, "microsoft_teams"];
+    for (const [apps, sending, writing] of [
+      [allApps, false, false],
+      [allApps, true, false],
+      [every, false, false],
+      [every, true, true],
+    ] as const) {
+      const parts = microsoft365PartsOf(apps, {
+        sendMail: sending,
+        writeSites: writing,
+      });
       const text = await buildMicrosoft365Spec(parts, async (url) =>
         readFile(join(directory, url.slice(url.lastIndexOf("/") + 1))),
       );
       expect(text.length).toBeLessThan(executorSpecCharsMax);
-      const paths = Object.keys(JSON.parse(text).paths);
+      const document = JSON.parse(text);
+      const paths = Object.keys(document.paths);
+      const operations = Object.entries(
+        document.paths as Record<string, Record<string, unknown>>,
+      ).flatMap(([path, item]) =>
+        Object.keys(item)
+          .filter((member) =>
+            ["get", "put", "post", "delete", "patch"].includes(member),
+          )
+          .map((method) => `${method.toUpperCase()} ${path}`),
+      );
       // Nothing in the real specs sends at once; a draft's send only where
       // sending is on.
       const sends = paths.filter((path) =>
@@ -510,15 +774,47 @@ test.skipIf(process.env.LAZURIO_M365_SPECS === undefined)(
       expect(
         sends.some((path) => path.endsWith("/messages/{message-id}/send")),
       ).toBe(sending);
+      // SharePoint lists, through any part and any path (`/sites`,
+      // `/drives/{drive-id}/list`, `/shares/{id}/list`): every read, and
+      // the three writes of lists' items only where writing is on; never a
+      // delete, a column, a sharing link or a permission of a list.
+      const listWrites = operations.filter(
+        (operation) =>
+          !operation.startsWith("GET ") && /\/lists?(?:\/|$)/.test(operation),
+      );
+      expect(listWrites.sort()).toEqual(
+        writing ? [...microsoft365SitesWrites].sort() : [],
+      );
+      // The files' list paths keep their reads.
+      expect(operations).toContain("GET /drives/{drive-id}/list/items");
+      // Teams: exactly the listed reads, every one of them present.
+      const teams = operations.filter((operation) =>
+        /^[A-Z]+ \/(?:me\/joinedTeams|teams\/|me\/chats|chats\/|me\/onlineMeetings)/.test(
+          operation,
+        ),
+      );
+      const teamsReads = [
+        ...microsoft365TeamsReads.channels,
+        ...microsoft365TeamsReads.chats,
+        ...microsoft365TeamsReads.meetings,
+      ];
+      expect(teams.sort()).toEqual(
+        apps.includes("microsoft_teams") ? [...teamsReads].sort() : [],
+      );
+      expect(operations.some((op) => /\/recordings/.test(op))).toBe(false);
       console.log(
         JSON.stringify({
+          apps,
           sending,
+          writing,
           mergedChars: text.length,
           paths: paths.length,
+          operations: operations.length,
         }),
       );
     }
   },
+  120_000,
 );
 
 test("applying adds one integration from the merged blob with the tenant's template and one public client, then changes nothing", async () => {
@@ -712,10 +1008,18 @@ test("where the company app is set up, Outlook, OneDrive and SharePoint are one 
     });
     for (const id of ["outlook", "one_drive", "share_point"])
       expect(ids).not.toContain(id);
-    // Teams is no part of it (phase 2).
+    // Teams' card stays where the setting does not turn Teams on.
     expect(ids).toContain("microsoft_teams");
   }
 }, 30_000);
+
+test("where the setting turns Teams on, the company app's card stands for Teams too", async () => {
+  const { app } = await setup({ apps: [...allApps, "microsoft_teams"] });
+  const ids = (await overview(app)).apps.map((item) => item.id);
+  expect(ids).toContain(card);
+  for (const id of ["outlook", "one_drive", "share_point", "microsoft_teams"])
+    expect(ids).not.toContain(id);
+});
 
 test("without the setting the cards stay as they are, the company app waiting or Composio where it is allowed", async () => {
   const { app } = await setup({ governed: false });
@@ -1079,29 +1383,57 @@ test("an expired account signs in again under its own name; an Executor that is 
   expect(refused.status).toBe(409);
 });
 
-test("the Environment browser forgets Microsoft's sign-in origin by origin, and only where it has a browser", async () => {
-  expect(forgetMicrosoftSignInOf(null, () => async () => ({}))).toBeNull();
+test("only an Environment browser needs cleanup and a failed connection is not success", async () => {
+  expect(forgetMicrosoftSignInOf(null)).toBeNull();
   const entry = bindings.organizationBrowser.entry;
   if (entry === undefined) throw new Error("fixture without entry");
-  const asked: unknown[] = [];
-  const forget = forgetMicrosoftSignInOf(
-    entry,
-    () => async (method, params) => {
-      asked.push([method, params]);
-      return {};
-    },
-  );
-  expect(await forget?.()).toBe(true);
-  expect(asked).toEqual(
-    microsoftSignInOrigins.map((origin) => [
-      "Storage.clearDataForOrigin",
-      { origin, storageTypes: "all" },
-    ]),
-  );
-  const failing = forgetMicrosoftSignInOf(entry, () => async () => {
+  const failing = forgetMicrosoftSignInOf(entry, async () => {
     throw new Error("no browser endpoint");
   });
   expect(await failing?.()).toBe(false);
+});
+
+test("unverified company browser cleanup reports an error without exposing browser details or disconnecting Executor", async () => {
+  for (const cleanup of [
+    async () => false,
+    async () => {
+      throw new Error("private browser detail");
+    },
+  ]) {
+    const { world, app } = await setup({ callbacks: [], cleanup });
+    const error = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const started = (await (
+        await app.post("/api/integrations/connect", { app: card })
+      ).json()) as { session: string };
+      world.executor.finish("state1", true);
+      expect(await settled(app, started.session)).toEqual({
+        kind: "connected",
+        app: card,
+      });
+      for (
+        let tries = 0;
+        tries < 20 && error.mock.calls.length === 0;
+        tries += 1
+      )
+        await Bun.sleep(20);
+      expect(error.mock.calls).toEqual([
+        [
+          JSON.stringify({
+            scope: "integrations",
+            event: "company-app-browser-session",
+            app: card,
+            outcome: "not-cleared",
+            level: "error",
+            error: "microsoft-sign-in-cleanup-failed",
+          }),
+        ],
+      ]);
+      expect(world.executor.connections).toHaveLength(1);
+    } finally {
+      error.mockRestore();
+    }
+  }
 });
 
 test("a pinned part without Content-Length stops downloading the moment it passes the cap", async () => {
@@ -1126,4 +1458,229 @@ test("a pinned part without Content-Length stops downloading the moment it passe
 
   const small = new Response(new Uint8Array([1, 2, 3]));
   expect(Array.from(await readBounded(small, 1024))).toEqual([1, 2, 3]);
+});
+
+async function desktopSetup() {
+  const parent = await realpath(
+    await mkdtemp(join(tmpdir(), "desktop-oauth-")),
+  );
+  cleanups.push(() => rm(parent, { recursive: true, force: true }));
+  const world = await integrationsWorld(parent, {
+    composio: false,
+    executorSeed: { integrations: [seeded()] },
+  });
+  cleanups.push(() => world.executor.stop());
+  const events: unknown[] = [];
+  const controller = new AbortController();
+  let now = Date.now();
+  let registered = true;
+  let company = setting();
+  const attempt = {
+    port: 52913,
+    signal: controller.signal,
+    verifyAdmission: async () => true,
+  };
+  const sessions = createConnectSessions(() => ({
+    executor: world.executorHost(),
+    now: () => now,
+    composio: async () => null,
+    environmentBrowser: async () => {
+      events.push("shared browser");
+      return null;
+    },
+    oauthCallback: returnAddress,
+    microsoft365: async () => ({
+      setting: company,
+      parts: microsoft365PartsOf(company.apps),
+    }),
+    microsoft365LoopbackRegistered: async (tenant, client, uri) =>
+      registered &&
+      tenant === tenantId &&
+      client === clientId &&
+      uri === "http://localhost/api/oauth/callback",
+    journal: (entry) => events.push(entry),
+  }));
+  return {
+    sessions,
+    world,
+    events,
+    attempt,
+    expire: () => {
+      now += 600000;
+    },
+    revoke: () => {
+      controller.abort();
+    },
+    unregister: () => {
+      registered = false;
+    },
+    changeCompany: () => {
+      company = { ...setting(), client_id: tenantId };
+    },
+  };
+}
+
+async function startDesktop(ctx: Awaited<ReturnType<typeof desktopSetup>>) {
+  const attempt = { ...ctx.attempt };
+  const started = await ctx.sessions.startDesktopMicrosoft365(attempt);
+  if (started.kind !== "authorize" || !("url" in started))
+    throw new Error("No desktop authorization");
+  const url = new URL(started.url);
+  expect(url.searchParams.get("redirect_uri")).toBe(
+    "http://localhost:52913/api/oauth/callback",
+  );
+  return {
+    binding: {
+      session: started.session,
+      attempt,
+      request: new Request("https://entry.example.test/"),
+    },
+    parameters: {
+      state: url.searchParams.get("state") ?? "",
+      code: "syntheticDesktopAnswer",
+    },
+  };
+}
+
+test("only the original desktop attempt can deliver once, outside the hosted callback", async () => {
+  const ctx = await desktopSetup();
+  const { sessions, world, events } = ctx;
+  const { binding, parameters } = await startDesktop(ctx);
+  expect(calls(world, "POST", "/api/oauth/start")[0]?.body).toMatchObject({
+    client: "microsoft365",
+    redirectUri: "http://localhost:52913/api/oauth/callback",
+  });
+  expect(await sessions.returned(parameters)).toBeNull();
+  expect(
+    await sessions.returned(parameters, undefined, {
+      ...binding,
+      attempt: { ...binding.attempt },
+    }),
+  ).toBeNull();
+  expect(
+    await sessions.returned(parameters, undefined, {
+      ...binding,
+      session: "unrelated",
+    }),
+  ).toBeNull();
+  for (const invalid of [
+    { state: parameters.state },
+    { ...parameters, state: "other" },
+    { ...parameters, error: "refused" },
+    { ...parameters, code: " " },
+    { ...parameters, code: "x".repeat(8193) },
+  ])
+    expect(await sessions.returned(invalid, undefined, binding)).toBeNull();
+  expect(world.executor.connections).toHaveLength(0);
+  const once = sessions.returned(parameters, undefined, binding);
+  expect(await sessions.returned(parameters, undefined, binding)).toBeNull();
+  expect((await once)?.progress.kind).toBe("connected");
+  expect(await sessions.returned(parameters, undefined, binding)).toBeNull();
+  expect(
+    world.executor.calls.filter((c) =>
+      c.path.startsWith("/api/oauth/callback?"),
+    ),
+  ).toHaveLength(1);
+  expect(events).not.toContain("shared browser");
+  expect(JSON.stringify(events)).not.toContain(parameters.code);
+});
+
+test("desktop requires a reserved port and explicit registration for the tenant and client", async () => {
+  const ctx = await desktopSetup();
+  for (const port of [0, 80, 2048.5, 65536]) {
+    expect(
+      (await ctx.sessions.startDesktopMicrosoft365({ ...ctx.attempt, port }))
+        .kind,
+    ).toBe("blocked");
+  }
+  ctx.unregister();
+  expect((await ctx.sessions.startDesktopMicrosoft365(ctx.attempt)).kind).toBe(
+    "blocked",
+  );
+  expect(calls(ctx.world, "POST", "/api/oauth/start")).toHaveLength(0);
+  expect(ctx.events).not.toContain("shared browser");
+});
+
+test("a changed client, registration or admission stops a desktop return", async () => {
+  for (const change of ["registration", "company", "executor", "admission"]) {
+    const ctx = await desktopSetup();
+    const { binding, parameters } = await startDesktop(ctx);
+    if (change === "registration") ctx.unregister();
+    if (change === "company") ctx.changeCompany();
+    if (change === "executor") {
+      const client = ctx.world.executor.clients[0];
+      if (!client) throw new Error("No client");
+      client.clientId = tenantId;
+    }
+    if (change === "admission") ctx.revoke();
+    expect(
+      await ctx.sessions.returned(parameters, undefined, binding),
+    ).toBeNull();
+    for (let i = 0; i < 50 && ctx.world.executor.flows.size; i++)
+      await Bun.sleep(10);
+    expect(ctx.world.executor.flows.size).toBe(0);
+    expect(ctx.world.executor.connections).toHaveLength(0);
+  }
+});
+
+test("desktop cancellation and expiry prevent delivery, including during listener checks", async () => {
+  const ctx = await desktopSetup();
+  const { sessions, world } = ctx;
+  const first = await startDesktop(ctx);
+  expect(await sessions.cancel(first.binding.session)).toBe("cancelled");
+  expect(
+    await sessions.returned(first.parameters, undefined, first.binding),
+  ).toBeNull();
+  const late = await startDesktop(ctx);
+  ctx.expire();
+  expect(
+    await sessions.returned(late.parameters, undefined, late.binding),
+  ).toBeNull();
+  expect(await sessions.poll(late.binding.session)).toEqual({
+    kind: "ended",
+    reason: "expired",
+  });
+  const pending = await startDesktop(ctx);
+  world.executor.failures.after = (method, path) => {
+    if (method === "GET" && path === "/oauth/clients") ctx.revoke();
+  };
+  expect(
+    await sessions.returned(pending.parameters, undefined, pending.binding),
+  ).toBeNull();
+  expect(
+    world.executor.calls.some((c) => c.path.startsWith("/api/oauth/callback?")),
+  ).toBe(false);
+});
+
+test("desktop never retries MFA in the shared browser", async () => {
+  const ctx = await desktopSetup();
+  const { binding, parameters } = await startDesktop(ctx);
+  const outcome = await ctx.sessions.returned(
+    { ...parameters, code: "mfa:required" },
+    undefined,
+    binding,
+  );
+  expect(outcome?.progress).toEqual({
+    kind: "ended",
+    reason: "mfa-required",
+    retry: null,
+  });
+  expect(ctx.events).not.toContain("shared browser");
+});
+
+test("desktop consumes a reservation once and cancels in Executor on sign-out without a callback", async () => {
+  const ctx = await desktopSetup();
+  const { binding } = await startDesktop(ctx);
+  expect(
+    (await ctx.sessions.startDesktopMicrosoft365(binding.attempt)).kind,
+  ).toBe("blocked");
+  ctx.revoke();
+  expect(await ctx.sessions.poll(binding.session)).toEqual({
+    kind: "ended",
+    reason: "cancelled",
+  });
+  for (let i = 0; i < 50 && ctx.world.executor.flows.size; i++)
+    await Bun.sleep(10);
+  expect(ctx.world.executor.flows.size).toBe(0);
+  expect(calls(ctx.world, "POST", "/api/oauth/start")).toHaveLength(1);
 });

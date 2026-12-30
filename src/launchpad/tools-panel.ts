@@ -1,13 +1,16 @@
 import { composioDashboard } from "../integrations/composio-source";
 import { executorToolName, vaultToolName } from "../tools/catalog";
+import { toolIcons } from "../tools/icons";
 import type { ToolOverview, ToolsOverview } from "../tools/overview";
 import type { ToolSignIn } from "../tools/status";
+import { appMark } from "./app-mark";
 import {
   composioNameStep,
   composioScene,
   composioStepMarker,
 } from "./composio-scene";
 import { codeBox, deviceCodeBlock, pageButton } from "./device-code-block";
+import { element } from "./elements";
 import { createExecutorPanel } from "./executor-panel";
 import type { MessageKey } from "./messages";
 import { integrationsPath } from "./routes";
@@ -111,6 +114,10 @@ export function createToolsPanel(
      * to finishing, or ended (`running`), its window open or closed (#516):
      * Začínáme says it. */
     signInsChanged?: () => void;
+    /** Composio's dialog read that Composio works in the organization it
+     * should (#1423): Začínáme and Integrace read that verdict too, so no
+     * place still says the organization is missing. */
+    composioConnected?: () => void;
     /** Whether this Environment's GitHub is its persona's (the Automated
      * Environment): gh's code is confirmed with the persona's account
      * (`ghCodeText`). */
@@ -201,16 +208,6 @@ export function createToolsPanel(
   let revealing: string | null = null;
   let revealed: Readonly<{ name: string; until: number }> | null = null;
 
-  const element = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className: string,
-    text?: string,
-  ) => {
-    const created = document.createElement(tag);
-    if (className) created.className = className;
-    if (text !== undefined) created.textContent = text;
-    return created;
-  };
   const button = (
     label: string,
     name: string,
@@ -989,8 +986,12 @@ export function createToolsPanel(
       watch.key = key;
       watch.view = view;
       drawComposio(view);
-      // The card names the organization it works in now.
-      if (view.kind === "connected") void refresh({ signIn: true });
+      // The card names the organization it works in now, and the other
+      // places say what the dialog says.
+      if (view.kind === "connected") {
+        void refresh({ signIn: true });
+        options.composioConnected?.();
+      }
     }
     scheduleComposio(current);
   }
@@ -1481,6 +1482,9 @@ export function createToolsPanel(
     const title = element("h3", "row-title", tool.name);
     if (tool.command !== tool.name)
       title.append(element("code", "", tool.command));
+    // Use the same mark as on the Integrations page.
+    const ident = element("div", "row-ident");
+    ident.append(appMark(tool.name, toolIcons[tool.name]), text);
     // On a Team Environment gh working as the Organization's App identity
     // reads "Works as lazurio-for-github[bot]", and Composio's sentence
     // names the Team's Composio account.
@@ -1738,7 +1742,7 @@ export function createToolsPanel(
       field.append(label, toggler);
       controls.append(field);
     }
-    main.append(text, controls);
+    main.append(ident, controls);
     item.append(main);
 
     const details = element("details", "row-details");

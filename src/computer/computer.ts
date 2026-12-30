@@ -440,7 +440,6 @@ export async function observeComputerUse(
   const agents = await observeAgentMcp({
     home,
     path: harnessPath(home, input.env.PATH),
-    platform: input.platform,
     env: input.env,
     run: input.tools,
     server: computerMcpServer(home),

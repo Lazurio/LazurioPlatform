@@ -238,8 +238,8 @@ test("presets are complete compositions with defaults the Principal may override
     const preset = workspacePreset(name);
     expect(preset.version).toBe(1);
     expect(Object.isFrozen(preset)).toBe(true);
-    expect(presetProfile(name, "macos")).toEqual({
-      os: "macos",
+    expect(presetProfile(name, "linux")).toEqual({
+      os: "linux",
       ...preset.composition,
       ...preset.defaults,
     });
@@ -259,7 +259,7 @@ test("presets are complete compositions with defaults the Principal may override
 // the Automated preset changes none of them (each only states that it runs no
 // bot team).
 test("the presets that existed before decision 0169 are unchanged", () => {
-  const defaults = { locale: "en", detail: "concise", coordination: "direct" };
+  const defaults = { locale: "en", detail: "concise" };
   const hosted = ["launchpad", "hosted-entry"];
   const organization = {
     version: 1,
@@ -273,7 +273,11 @@ test("the presets that existed before decision 0169 are unchanged", () => {
   };
   const before: unknown = Object.fromEntries(
     presetNames
-      .filter((name) => name !== "hosted-organization-steward")
+      .filter(
+        (name) =>
+          name !== "hosted-organization-steward" &&
+          name !== "hosted-organization-sensitive",
+      )
       .map((name) => [name, workspacePreset(name)]),
   );
   expect(before).toEqual({
@@ -326,7 +330,7 @@ test("the Steward preset composes the Automated Environment of decision 0169", (
     version: 1,
     machineKinds: ["workspace-vm"],
     composition: { access: "remote", purpose: "human" },
-    defaults: { locale: "en", detail: "concise", coordination: "direct" },
+    defaults: { locale: "en", detail: "concise" },
     personalspace: "never",
     providerIdentity: "persona-account",
     surfaces: ["launchpad", "hosted-entry", "mausbot"],

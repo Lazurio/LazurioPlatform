@@ -135,6 +135,10 @@ instruction block above for the current locale. Matěj selected this
 full-text editing model on 2026-10-13: users should see what agents follow and
 edit that text directly, rather than start with an empty optional addition.
 
+In both editors, a single line break in the product default displays as a space.
+Blank lines separate paragraphs. Restoring the default shows that same text and
+saving the restoration clears the override. Custom text keeps its line breaks.
+
 The editable text is the full Environment voice. Save uses the exact edited
 text; it does not append the old default behind the user's back. Cancel
 restores the saved text. Restore default puts the complete current product
@@ -190,6 +194,19 @@ nothing is saved before the person chooses which one holds. After
 a save the person may open a prepared issue with the text in this repository
 („Poslat Lazuriu jako podnět“); nothing is sent by the product, and the form says
 before the click that opening the link hands the text to GitHub in the address.
+
+Where Buddy has his own folder, the shared form is „Buddy i Chaty“ ("Buddy and Chats").
+Two smaller forms follow (#1710), „Jen Buddy“ ("Buddy only") and „Jen Chaty“
+("Chats only"). Each saves its own text through the same route, which then names the
+role (`for`), and its counter counts that text together with the shared one, because
+the two share the bound of 4,096 bytes.
+
+Between the voice and the own instructions stands one switch, „Schvalovat před
+odesláním“ ("Approve before sending"; root decision 0233,
+the addendum of 2026-12-24 on the approval of messages).
+It is on unless the person turned it off, saves at once through `POST
+/api/message-approval/update` and shows what is saved. No voice and no line of the
+own instructions takes its place.
 
 Voice presets or Marketplace templates are a possible later source of editor
 text, not a selected distribution mechanism yet. A future selection should fill
@@ -342,7 +359,7 @@ Implementation and release qualification cover:
    entrypoint bridge; missing/truncated instructions fail qualification. Keep evidence of
    actual loaded revisions and traces. Text snapshots alone are insufficient.
 
-The profile architecture in [ARCHITECTURE.md](../ARCHITECTURE.md#coordinator-collaboration-contract)
+The profile architecture in [ARCHITECTURE.md](../ARCHITECTURE.md#collaboration-contract)
 and [F5](decisions.md#f5--profiles-evidence-and-the-single-marketplace) remains the
 owner of custom profile composition. The approved voice setting uses that existing persistence and activation mechanism.
 

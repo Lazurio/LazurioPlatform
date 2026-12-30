@@ -1,3 +1,4 @@
+import type { InstructionRole } from "../folder/own-instructions";
 import type { VoiceLocale } from "../folder/voice";
 import type { MessageKey } from "./messages";
 import {
@@ -30,18 +31,25 @@ import {
 // with automations and a public one nothing of it is there. On a Work
 // Environment it says whose the instructions are from its first drawing,
 // before anything is saved.
+//
+// Where Buddy has his folder, the page draws the form three times (#1710):
+// for the text both roles share, for Buddy's and for that of the threads of
+// Lazurio Chat. Each holds its own draft and saves its own text.
 
-/** The page's place for the form and its words. */
-const ids = {
-  form: "own-form",
-  text: "own-text",
-  hint: "own-hint",
-  count: "own-count",
-  error: "own-error",
-  notice: "own-notice",
-  conflict: "own-conflict",
-  conflictWords: "own-conflict-words",
-} as const;
+/** The page's place for one form and its words. */
+const idsOf = (role: InstructionRole | undefined) => {
+  const own = role === undefined ? "own" : `own-${role}`;
+  return {
+    form: `${own}-form`,
+    text: `${own}-text`,
+    hint: `${own}-hint`,
+    count: `${own}-count`,
+    error: `${own}-error`,
+    notice: `${own}-notice`,
+    conflict: `${own}-conflict`,
+    conflictWords: `${own}-conflict-words`,
+  } as const;
+};
 
 type ProfileView = Readonly<{
   revision: number;
@@ -50,6 +58,8 @@ type ProfileView = Readonly<{
 }>;
 
 export function ownInstructionsPanel(options: {
+  /** The role whose text the form holds; absent, the shared text. */
+  role?: InstructionRole;
   /** The section the form stands in, after what is already there. */
   host: () => HTMLElement;
   post: (
@@ -59,6 +69,8 @@ export function ownInstructionsPanel(options: {
   copy: () => Readonly<Record<MessageKey, string>>;
   changed: () => Promise<void>;
 }) {
+  const { role } = options;
+  const ids = idsOf(role);
   const make = <K extends keyof HTMLElementTagNameMap>(
     tag: K,
     className = "",
@@ -73,7 +85,7 @@ export function ownInstructionsPanel(options: {
     return node;
   };
 
-  const form = make("form", "group");
+  const form = make("form", "group own-form");
   form.id = ids.form;
   form.noValidate = true;
   const fields = make("fieldset", "group");
@@ -85,9 +97,9 @@ export function ownInstructionsPanel(options: {
   hint.id = ids.hint;
   const label = make("label", "sr-only");
   label.htmlFor = ids.text;
-  const text = make("textarea");
+  const text = make("textarea", "own-text");
   text.id = ids.text;
-  text.rows = 8;
+  text.rows = role === undefined ? 8 : 4;
   text.spellcheck = true;
   text.setAttribute("autocapitalize", "sentences");
   const count = make("p", "row-status own-count");
@@ -226,9 +238,9 @@ export function ownInstructionsPanel(options: {
       return;
     }
     if (text.value !== active.text) text.value = active.text;
-    title.textContent = copy.ownTitle;
-    label.textContent = copy.ownTitle;
-    hint.textContent = copy.ownHint;
+    title.textContent = view.title;
+    label.textContent = view.title;
+    hint.textContent = view.hint;
     count.textContent = view.count;
     if (view.over) count.dataset.over = "";
     else delete count.dataset.over;
@@ -348,6 +360,7 @@ export function ownInstructionsPanel(options: {
         expectedRevision: revision,
         // One representation of "none".
         text: submitted === "" ? null : submitted,
+        ...(role === undefined ? {} : { for: role }),
       });
       const outcome = ownInstructionsOutcome(
         ok,
@@ -355,6 +368,7 @@ export function ownInstructionsPanel(options: {
         submitted === "",
         draft.saved.maxBytes,
         copy,
+        role,
       );
       needsRefresh = outcome.needsRefresh;
       notice = outcome.notice;
@@ -389,7 +403,7 @@ export function ownInstructionsPanel(options: {
      * from here on (`reconcileOwnInstructions`): the revision is the new
      * one, and nothing is sent at it before the person chooses. */
     load(profile: ProfileView) {
-      const saved = parseOwnInstructionsView(profile.ownInstructions);
+      const saved = parseOwnInstructionsView(profile.ownInstructions, role);
       revision = profile.revision;
       locale = profile.profile.locale === "cs" ? "cs" : "en";
       active =

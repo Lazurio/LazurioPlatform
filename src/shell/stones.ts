@@ -38,6 +38,10 @@ export const stoneKeys = [
   "database",
   "export",
   "system",
+  "calendar",
+  "time",
+  "project",
+  "cash",
   "app",
 ] as const;
 export type StoneKey = (typeof stoneKeys)[number];
@@ -111,6 +115,11 @@ const fallback: readonly (readonly [StoneKey, readonly string[]])[] = [
   ["export", ["export", "exports", "download", "downloads"]],
   ["database", ["database", "db", "repository", "storage", "ledger", "mint"]],
   ["system", ["system", "server", "infrastructure", "infra"]],
+  // Last, so a module that already had its own stone keeps it.
+  ["calendar", ["calendar", "calendars", "scheduling"]],
+  ["time", ["time", "timesheet", "timesheets", "attendance"]],
+  ["project", ["project", "projects"]],
+  ["cash", ["cash", "wallet"]],
 ];
 
 /** The stone's semantic key: the declared `icon` when it is a known key,
@@ -154,39 +163,28 @@ export const stoneFiles: Readonly<Record<StoneKey, string>> = {
   profitability: "profitability-96.png",
   marketing: "content-96.png",
   export: "exports-96.png",
+  calendar: "shifts-96.png",
+  time: "schedule-96.png",
+  project: "projects-96.png",
+  cash: "cash-96.png",
 };
 
 /** The colour of each drawing (a design-system token): two keys that share a
  * file share its colour. */
-export const stoneAccents: Readonly<Record<string, string>> = {
-  "mission-control-96.png": "var(--lz-blue-500)",
-  "automations-96.png": "var(--lz-blue-500)",
-  "presentation-96.png": "var(--lz-expressive-orchid)",
-  "settings-96.png": "var(--lz-blue-500)",
-  "clients-96.png": "var(--lz-expressive-mint)",
-  "knowledgebase-96.png": "var(--lz-expressive-yellow)",
-  "wiki-96.png": "var(--lz-expressive-mint)",
-  "documentation-96.png": "var(--lz-blue-500)",
-  "guide-96.png": "var(--lz-expressive-yellow)",
-  "content-96.png": "var(--lz-expressive-orange)",
-  "lazurio-design-system-96.png": "var(--lz-expressive-orchid)",
-  "prototypes-96.png": "var(--lz-expressive-orchid)",
-  "website-lazurio-96.png": "var(--lz-blue-500)",
-  "brainstorm-96.png": "var(--lz-expressive-yellow)",
-  "deals-96.png": "var(--lz-expressive-vermilion)",
-  "pricebook-96.png": "var(--lz-expressive-vermilion)",
-  "invoices-96.png": "var(--lz-expressive-orange)",
-  "legal-96.png": "var(--lz-blue-500)",
-  "finance-96.png": "var(--lz-expressive-mint)",
-  "profitability-96.png": "var(--lz-expressive-orange)",
-  "exports-96.png": "var(--lz-expressive-mint)",
-  "warehouse-96.png": "var(--lz-expressive-yellow)",
-  "installation-96.png": "var(--lz-expressive-orange)",
-};
+export const stoneAccents: Readonly<Record<string, string>> =
+  Object.fromEntries(
+    Object.values(stoneFiles).map((file) => [file, "var(--lz-blue-500)"]),
+  );
 
 /** Where the Launchpad serves the stones, on every origin of the
  * Environment. */
 export const stoneBase = "/.lazurio/stones/";
+
+/** The digest of the vendored drawings, part of every stone's address. The
+ * files are served as immutable for a week under unchanged names, so without
+ * it a browser keeps showing the drawing it already has after an update.
+ * `tests/stones.test.ts` fails with the new value when a drawing changes. */
+export const stonesRevision = "733dec780b6b";
 
 /** The stone of a key: its file's address and its colour. */
 export const stoneOf = (
@@ -195,7 +193,7 @@ export const stoneOf = (
   const file = stoneFiles[key];
   return {
     key,
-    src: `${stoneBase}${file}`,
+    src: `${stoneBase}${file}?v=${stonesRevision}`,
     accent: stoneAccents[file] ?? "var(--lz-accent)",
   };
 };

@@ -16,14 +16,18 @@ import {
   type Holds,
   holdsReader,
   noHolds,
+  processStart,
 } from "../src/browser/contract/node";
 import type { TabFacts } from "../src/browser/contract/platform";
 import {
   appShellOrigin,
+  chatStrip,
   viewFrameAncestors as frameAncestors,
   navigableAddress,
+  type ServerProcess,
 } from "../src/browser/contract/pure";
 import type { CdpConnection, CdpEvent } from "../src/browser/people/cdp";
+import { incomingFiles } from "../src/browser/people/downloads";
 import {
   browserExtensionFiles,
   browserExtensionWorker,
@@ -41,6 +45,7 @@ import {
 import {
   type ClientMessage,
   decodeFrame,
+  onlyWatches,
   type ServerMessage,
 } from "../src/browser/people/protocol";
 import { parseServeArgs } from "../src/browser/people/serve";
@@ -131,6 +136,10 @@ class FakeBrowser {
   /** How many times `Page.getNavigationHistory` fails first, as Chrome's
    * does while a navigation swaps the page's process. */
   historyFailures = 0;
+  /** How many times `Page.startScreencast` fails first, for the same reason. */
+  screencastFailures = 0;
+  /** A tab can close before Chrome answers a command. */
+  holdReply: { method: string; until: Promise<void> } | null = null;
   /** What `Page.getNavigationHistory` answers, where a test names it. */
   history: {
     currentIndex: number;
@@ -187,6 +196,7 @@ class FakeBrowser {
           params: { ...params },
           ...(sessionId === undefined ? {} : { sessionId }),
         });
+        if (this.holdReply?.method === method) await this.holdReply.until;
         return this.answer(
           method,
           params as Record<string, unknown>,
@@ -232,6 +242,12 @@ class FakeBrowser {
     sessionId?: string,
   ): Record<string, unknown> {
     switch (method) {
+      case "Page.startScreencast":
+        if (this.screencastFailures > 0) {
+          this.screencastFailures--;
+          throw new Error("Not attached to an active page");
+        }
+        return {};
       case "Target.getTargets":
         return {
           targetInfos: [...this.targets.values()].map((target) => ({
@@ -358,6 +374,11 @@ type HoldsState = {
   idle?: readonly string[];
   /** Holder strips and the targets each holds. */
   holders?: Readonly<Record<string, readonly string[]>>;
+  /** What a holder file says of its app's own panel, by its strip: the
+   * server that wrote it and the tabs that server has not taken over yet. */
+  servers?: Readonly<
+    Record<string, Readonly<{ server: ServerProcess; free?: string[] }>>
+  >;
 };
 
 /** The holds a state names, as `readHolds` answers them in `holds`. */
@@ -367,7 +388,16 @@ function holdsOf(state: HoldsState): Holds {
     for (const target of ids)
       holders.set(target, [
         ...(holders.get(target) ?? []),
-        { strip, label: `Strip ${strip}` },
+        {
+          strip,
+          label: `Strip ${strip}`,
+          ...(state.servers?.[strip] === undefined
+            ? {}
+            : { server: state.servers[strip].server }),
+          ...(state.servers?.[strip]?.free?.includes(target)
+            ? { free: true as const }
+            : {}),
+        },
       ]);
   const working = new Map<string, string[]>();
   const bound = new Map<string, string[]>();
@@ -390,10 +420,17 @@ async function serve(
     reconnectMs?: number;
     /** The real reader instead of the state above. */
     holds?: () => Promise<Holds>;
+    /** Whether an app's server runs, and how soon the hub looks again. */
+    serverRuns?: HubSeams["serverRuns"];
+    controlEveryMs?: number;
     /** How the shell names the Environment, for the page. */
     identity?: (() => Promise<EnvironmentIdentity | null>) | undefined;
     /** The cookie sweep at each connection (#504). */
     sweepCookies?: HubSeams["sweepCookies"];
+    /** Where the browser's downloads are kept (F39's addendum of
+     * 2026-12-01), and how soon the hub looks into its folder again. */
+    downloads?: HubSeams["downloads"];
+    downloadSweepMs?: number;
     /** Decision F57's times and what the hub writes down. */
     idleSleepMs?: number;
     sleepCloseMs?: number;
@@ -429,12 +466,24 @@ async function serve(
       ...(options.sweepCookies === undefined
         ? {}
         : { sweepCookies: options.sweepCookies }),
+      ...(options.downloads === undefined
+        ? {}
+        : { downloads: options.downloads }),
+      ...(options.downloadSweepMs === undefined
+        ? {}
+        : { downloadSweepMs: options.downloadSweepMs }),
       holds:
         options.holds ??
         (async () => {
           if (failing) throw new Error("unreadable");
           return state;
         }),
+      ...(options.serverRuns === undefined
+        ? {}
+        : { serverRuns: options.serverRuns }),
+      ...(options.controlEveryMs === undefined
+        ? {}
+        : { controlEveryMs: options.controlEveryMs }),
       watchHolds: (callback) => {
         changed = callback;
         return { retry: () => {}, stop: () => {} };
@@ -1653,6 +1702,545 @@ test("a file chooser is answered with the person's files; without a viewer it is
   view.socket.close();
 });
 
+// ---- A tab the running Chat controls (F39's addendum of 2026-12-29) -------------
+
+const chatServer: ServerProcess = { pid: 4_711, start: 8_123_456 };
+/** The holds of a Chat with these tabs, the last ones not taken over yet. */
+const chatHolds = (tabs: string[], free: string[] = []): HoldsState => ({
+  holders: { [chatStrip]: tabs },
+  servers: { [chatStrip]: { server: chatServer, free } },
+});
+
+type Acting = Exclude<
+  ClientMessage["t"],
+  "hello" | "size" | "picture" | "visible" | "ack"
+>;
+const point = {
+  x: 120,
+  y: 80,
+  button: "left",
+  buttons: 1,
+  clickCount: 1,
+  modifiers: 0,
+} as const;
+const letter = {
+  t: "key",
+  key: "a",
+  code: "KeyA",
+  keyCode: 65,
+  modifiers: 0,
+  location: 0,
+  repeat: false,
+} as const;
+/** Everything a page can send that acts in its tab, and what each asks of the
+ * browser. The type names every message of the protocol: one added later has
+ * to come here, or be one that only watches. */
+const acting: Readonly<
+  Record<Acting, Readonly<{ sends: ClientMessage[]; asks: string[] }>>
+> = {
+  mouse: {
+    sends: [
+      { t: "mouse", type: "mousePressed", ...point },
+      { t: "mouse", type: "mouseReleased", ...point, buttons: 0 },
+      { t: "mouse", type: "mouseWheel", ...point, deltaX: 0, deltaY: 120 },
+    ],
+    asks: ["Input.dispatchMouseEvent"],
+  },
+  key: {
+    sends: [
+      { ...letter, type: "keyDown", text: "a" },
+      { ...letter, type: "keyUp" },
+    ],
+    asks: ["Input.dispatchKeyEvent"],
+  },
+  text: {
+    sends: [{ t: "text", text: "vložený text" }],
+    asks: ["Input.insertText"],
+  },
+  touch: {
+    sends: [
+      {
+        t: "touch",
+        type: "touchStart",
+        points: [{ id: 1, x: 9, y: 9 }],
+        modifiers: 0,
+      },
+      { t: "touch", type: "touchEnd", points: [], modifiers: 0 },
+    ],
+    asks: ["Input.dispatchTouchEvent"],
+  },
+  nav: {
+    sends: [
+      { t: "nav", action: "back" },
+      { t: "nav", action: "reload" },
+      { t: "nav", action: "stop" },
+    ],
+    asks: ["Page.navigateToHistoryEntry", "Page.reload", "Page.stopLoading"],
+  },
+  goto: {
+    sends: [{ t: "goto", url: "https://example.com/jinam" }],
+    asks: ["Page.navigate"],
+  },
+  dialog: {
+    sends: [{ t: "dialog", accept: true }],
+    asks: ["Page.handleJavaScriptDialog"],
+  },
+  // Answers to what the view offered: without an offer they ask nothing.
+  "files-cancel": { sends: [{ t: "files-cancel", token: "x" }], asks: [] },
+  pick: { sends: [{ t: "pick", token: "x", index: 0 }], asks: [] },
+  "pick-cancel": { sends: [{ t: "pick-cancel", token: "x" }], asks: [] },
+  // Last: it ends the tab.
+  close: { sends: [{ t: "close" }], asks: ["Target.closeTarget"] },
+};
+/** The window's size, which `hello` and `size` ask for. */
+const sizes = "Browser.setWindowBounds";
+/** What the hub may ask of the browser for a page that only watches. */
+const pictureCalls = new Set([
+  "Page.startScreencast",
+  "Page.stopScreencast",
+  "Page.screencastFrameAck",
+  "Page.captureScreenshot",
+  "Page.getNavigationHistory",
+  "Runtime.evaluate",
+  // Its own list of the browser's tabs.
+  "Target.getTargets",
+]);
+
+/** A page that says its size and then sends everything it can, one kind after
+ * another, and what the browser was asked meanwhile. */
+async function everything(
+  browser: FakeBrowser,
+  view: Awaited<ReturnType<typeof person>>,
+): Promise<string[]> {
+  const from = browser.calls.length;
+  view.send({ t: "hello", width: 700, height: 500, dpr: 1, resize: true });
+  view.send({ t: "size", width: 640, height: 480, dpr: 1 });
+  await until(() =>
+    browser
+      .called("Page.startScreencast")
+      .some((call) => call.params.maxWidth === 640),
+  );
+  // Past the time a size waits before the window takes it.
+  await settle(250);
+  for (const { sends } of Object.values(acting))
+    for (const message of sends) {
+      view.send(message);
+      await settle(10);
+    }
+  await settle(250);
+  return browser.calls.slice(from).map((call) => call.method);
+}
+
+test("of a tab the running Chat controls a page gets the picture, and nothing it sends reaches the tab; once the Chat stopped, all of it does", async () => {
+  let runs = true;
+  const asked: ServerProcess[] = [];
+  const browser = new FakeBrowser([tab(1)]);
+  const { base } = await serve(browser, {
+    ...chatHolds([id(1)]),
+    serverRuns: (server) => {
+      asked.push(server);
+      return runs;
+    },
+    controlEveryMs: 20,
+  });
+  // The page of an earlier release: it never heard of `control`.
+  const old = await person(base, id(1));
+  await until(() => old.of("info").length > 0);
+  // First of all, so a page that knows it offers no input.
+  expect(old.messages[0]).toEqual({ t: "control", by: "chat" });
+  const refused = await everything(browser, old);
+  expect(refused.filter((method) => !pictureCalls.has(method))).toEqual([]);
+  expect(refused).toContain("Page.startScreencast");
+  expect(browser.targets.has(id(1))).toBe(true);
+  expect(asked[0]).toEqual(chatServer);
+  // Nobody touched a file: the server's process is gone.
+  runs = false;
+  await until(() => old.of("control").length === 2);
+  expect(old.of("control")[1]).toEqual({ t: "control", by: null });
+  // The window takes the person's size with the first thing they do.
+  expect(browser.called(sizes)).toEqual([]);
+  old.send({ t: "text", text: "už zase" });
+  await until(() => browser.called(sizes).length > 0);
+  const taken = await everything(browser, old);
+  for (const method of [
+    sizes,
+    ...Object.values(acting).flatMap(({ asks }) => asks),
+  ])
+    expect(taken).toContain(method);
+  old.socket.close();
+});
+
+test("every message acts in the tab unless it only serves its picture", () => {
+  const watches: ClientMessage[] = [
+    { t: "hello", width: 700, height: 500, dpr: 1, resize: true },
+    { t: "size", width: 700, height: 500, dpr: 1 },
+    { t: "picture", picture: "saver" },
+    { t: "visible", visible: true },
+    { t: "ack", frame: 1 },
+  ];
+  expect(watches.filter((message) => !onlyWatches(message))).toEqual([]);
+  expect(
+    Object.values(acting)
+      .flatMap(({ sends }) => sends)
+      .filter(onlyWatches),
+  ).toEqual([]);
+});
+
+test("a tab the Chat has not taken over yet, one of a Chat that names no server and one of another app stay the people's", async () => {
+  const browser = new FakeBrowser([tab(1), tab(2), tab(3)]);
+  const { base } = await serve(browser, {
+    holders: {
+      [chatStrip]: [id(1)],
+      // A thread of T3 Code, whatever its file would say of a server.
+      "t3-thread": [id(2)],
+      launchpad: [id(2)],
+    },
+    servers: {
+      [chatStrip]: { server: chatServer, free: [id(1)] },
+      "t3-thread": { server: chatServer },
+    },
+    serverRuns: () => true,
+    controlEveryMs: 20,
+  });
+  for (const n of [1, 2, 3]) {
+    const view = await person(base, id(n));
+    await until(() => view.of("info").length > 0);
+    const from = browser.calls.length;
+    view.send({ t: "text", text: `záložka ${n}` });
+    view.send({ t: "hello", width: 700, height: 500, dpr: 1, resize: true });
+    await until(() =>
+      browser.calls.slice(from).some((call) => call.method === sizes),
+    );
+    expect(browser.called("Input.insertText").at(-1)).toMatchObject({
+      params: { text: `záložka ${n}` },
+      sessionId: `S-${id(n)}`,
+    });
+    expect(view.of("control")).toEqual([]);
+    view.socket.close();
+  }
+});
+
+test("a holder file of a Chat before this names no server: its tabs work as before", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { base } = await serve(browser, {
+    holders: { [chatStrip]: [id(1)] },
+    serverRuns: () => true,
+    controlEveryMs: 20,
+  });
+  const view = await person(base, id(1));
+  await until(() => view.of("info").length > 0);
+  view.send({ t: "text", text: "jako dřív" });
+  await until(() => browser.called("Input.insertText").length > 0);
+  expect(view.of("control")).toEqual([]);
+  view.socket.close();
+});
+
+test("when the Chat takes a tab over, its viewers hear it at once, an open dialog comes again and what they had begun ends", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { base, setHolds } = await serve(browser, {
+    ...chatHolds([id(1)], [id(1)]),
+    serverRuns: () => true,
+    controlEveryMs: 20,
+  });
+  const view = await person(base, id(1));
+  await until(() => view.of("info").length > 0);
+  expect(view.of("control")).toEqual([]);
+  // A file chooser and a dialog the person may answer, and a size that waits.
+  browser.emit(
+    "Page.fileChooserOpened",
+    { frameId: "F", mode: "selectSingle", backendNodeId: 42 },
+    `S-${id(1)}`,
+  );
+  await until(() => view.of("files").length > 0);
+  const token = String(view.of("files")[0]?.token);
+  browser.emit(
+    "Page.javascriptDialogOpening",
+    { type: "confirm", message: "Opravdu?" },
+    `S-${id(1)}`,
+  );
+  await until(() => view.of("dialog").length > 0);
+  view.send({ t: "hello", width: 700, height: 500, dpr: 1, resize: true });
+  await until(() => browser.called("Page.startScreencast").length > 0);
+  setHolds(chatHolds([id(1)]));
+  await until(() => view.of("control").length > 0);
+  expect(view.of("control")).toEqual([{ t: "control", by: "chat" }]);
+  expect(view.of("files-closed")).toEqual([{ t: "files-closed", token }]);
+  // After the change, so a page shows it without its answers.
+  await until(() => view.of("dialog").length === 2);
+  const kinds = view.messages.map((m) => ("t" in m ? m.t : "frame"));
+  expect(kinds.lastIndexOf("dialog")).toBeGreaterThan(
+    kinds.lastIndexOf("control"),
+  );
+  view.send({ t: "dialog", accept: true });
+  await settle(250);
+  expect(browser.called("Page.handleJavaScriptDialog")).toEqual([]);
+  expect(browser.called(sizes)).toEqual([]);
+  // Given back: the same dialog, now with its answers, and the person's size
+  // with their next action.
+  setHolds(chatHolds([id(1)], [id(1)]));
+  await until(() => view.of("dialog").length === 3);
+  expect(view.of("control").at(-1)).toEqual({ t: "control", by: null });
+  view.send({ t: "dialog", accept: false });
+  await until(() => browser.called("Page.handleJavaScriptDialog").length > 0);
+  expect(browser.called("Page.handleJavaScriptDialog")[0]?.params).toEqual({
+    accept: false,
+  });
+  view.send({ t: "text", text: "dál" });
+  await until(() => browser.called(sizes).length > 0);
+  view.socket.close();
+});
+
+test("files reach no tab the Chat controls: neither a drop nor an answered chooser, and the view offers none", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { base, setHolds } = await serve(browser, {
+    ...chatHolds([id(1)], [id(1)]),
+    serverRuns: () => true,
+    controlEveryMs: 20,
+  });
+  const view = await person(base, id(1));
+  await until(() => view.of("upload-token").length > 0);
+  const chooser = () =>
+    browser.emit(
+      "Page.fileChooserOpened",
+      { frameId: "F", mode: "selectSingle", backendNodeId: 42 },
+      `S-${id(1)}`,
+    );
+  chooser();
+  await until(() => view.of("files").length > 0);
+  const send = (token: string, fields: Record<string, string>) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(fields))
+      form.append(name, value);
+    form.append("file", new File(["obsah"], "faktura.pdf"));
+    return fetch(`${base}/t/${id(1)}/files?token=${token}`, {
+      method: "POST",
+      headers: { Host: host, Origin: origin },
+      body: form,
+    });
+  };
+  const chosen = String(view.of("files")[0]?.token);
+  const own = String(view.of("upload-token")[0]?.token);
+  setHolds(chatHolds([id(1)]));
+  await until(() => view.of("control").length > 0);
+  for (const response of [
+    await send(chosen, {}),
+    await send(own, { deliver: "drop", x: "5", y: "5" }),
+  ]) {
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "not-accepted" });
+  }
+  // Refused before anything was written down.
+  expect(await readdir(join(root ?? "", "uploads")).catch(() => [])).toEqual(
+    [],
+  );
+  chooser();
+  // One no file could answer: the Chat's panel says it, not this view.
+  browser.emit(
+    "Page.fileChooserOpened",
+    { frameId: "F", mode: "selectSingle" },
+    `S-${id(1)}`,
+  );
+  await settle(100);
+  expect(view.of("files")).toHaveLength(1);
+  expect(view.of("files-refused")).toEqual([]);
+  expect(browser.called("DOM.setFileInputFiles")).toEqual([]);
+  expect(browser.called("Input.dispatchDragEvent")).toEqual([]);
+  view.socket.close();
+});
+
+/** A tab the Chat has not taken over yet, with a person in it, and a browser
+ * that keeps back its answer to one method until `answer` is called. */
+async function slowBrowser(method: string) {
+  const browser = new FakeBrowser([tab(1)]);
+  const served = await serve(browser, {
+    ...chatHolds([id(1)], [id(1)]),
+    serverRuns: () => true,
+    controlEveryMs: 20,
+  });
+  const view = await person(served.base, id(1));
+  await until(() => view.of("upload-token").length > 0);
+  view.send({ t: "hello", width: 700, height: 500, dpr: 1, resize: true });
+  await until(() => browser.called(sizes).length > 0);
+  await settle();
+  let answer = () => {};
+  browser.holdReply = {
+    method,
+    until: new Promise((resolve) => {
+      answer = resolve;
+    }),
+  };
+  const before = browser.called(method).length;
+  const from = browser.calls.length;
+  return {
+    ...served,
+    browser,
+    view,
+    /** Once the browser was asked it, the Chat takes the tab over, and only
+     * then the answer comes. Returns what was asked since the start. */
+    takenOver: async () => {
+      await until(() => browser.called(method).length > before);
+      served.setHolds(chatHolds([id(1)]));
+      await until(() => view.of("control").length > 0);
+      answer();
+      await settle(100);
+      return browser.calls.slice(from).map((call) => call.method);
+    },
+  };
+}
+
+test("a step back that waits for the tab's history when the Chat takes the tab over is not made", async () => {
+  const { view, takenOver } = await slowBrowser("Page.getNavigationHistory");
+  view.send({ t: "nav", action: "back" });
+  expect(await takenOver()).not.toContain("Page.navigateToHistoryEntry");
+  view.socket.close();
+});
+
+test("a window whose bars are being measured when the Chat takes the tab over keeps its size", async () => {
+  const { view, takenOver } = await slowBrowser("Browser.getWindowForTarget");
+  view.send({ t: "size", width: 900, height: 600, dpr: 1 });
+  expect(await takenOver()).not.toContain(sizes);
+  view.socket.close();
+});
+
+test("files dragged over the page when the Chat takes the tab over are not dropped", async () => {
+  const { base, browser, view, takenOver } = await slowBrowser(
+    "Input.dispatchDragEvent",
+  );
+  const form = new FormData();
+  form.append("deliver", "drop");
+  form.append("x", "5");
+  form.append("y", "5");
+  form.append("file", new File(["obsah"], "faktura.pdf"));
+  const response = fetch(
+    `${base}/t/${id(1)}/files?token=${view.of("upload-token")[0]?.token}`,
+    { method: "POST", headers: { Host: host, Origin: origin }, body: form },
+  );
+  await takenOver();
+  expect(
+    browser.called("Input.dispatchDragEvent").map((call) => call.params.type),
+  ).toEqual(["dragEnter"]);
+  expect((await response).status).toBe(409);
+  view.socket.close();
+});
+
+test("a chooser whose input is being read when the Chat takes the tab over is not offered", async () => {
+  const { browser, view, takenOver } = await slowBrowser("DOM.describeNode");
+  browser.emit(
+    "Page.fileChooserOpened",
+    { frameId: "F", mode: "selectSingle", backendNodeId: 42 },
+    `S-${id(1)}`,
+  );
+  await takenOver();
+  expect(view.of("files")).toEqual([]);
+  view.socket.close();
+});
+
+test("input behind a press whose control is looked for ends with it when the Chat takes the tab over, and takes no size for later", async () => {
+  const { browser, view, setHolds, takenOver } = await slowBrowser(
+    "Page.createIsolatedWorld",
+  );
+  view.send({ t: "mouse", type: "mousePressed", ...point });
+  view.send({ t: "text", text: "za klikem" });
+  const asked = await takenOver();
+  expect(asked).not.toContain("Input.dispatchMouseEvent");
+  expect(asked).not.toContain("Input.insertText");
+  // The Chat sized the window meanwhile: with the tab the person's again,
+  // their first input gives it their size.
+  const sized = browser.called(sizes).length;
+  setHolds(chatHolds([id(1)], [id(1)]));
+  await until(() => view.of("control").length === 2);
+  view.send({ t: "text", text: "už zase" });
+  await until(() => browser.called(sizes).length > sized);
+  view.socket.close();
+});
+
+test("a page that comes back while the hub is still connecting hears first that the Chat controls its tab", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  let early: Awaited<ReturnType<typeof person>> | undefined;
+  await serve(browser, {
+    ...chatHolds([id(1)]),
+    serverRuns: () => true,
+    // After the browser reported its tabs, before the hub is ready.
+    sweepCookies: async () => {
+      expect(service?.hub.ready).toBe(false);
+      early = await person(`http://127.0.0.1:${service?.server.port}`, id(1));
+      await until(() => (early?.messages.length ?? 0) > 0);
+      return { removed: 0, remaining: 0, github: null };
+    },
+  });
+  expect(early?.messages[0]).toEqual({ t: "control", by: "chat" });
+  early?.socket.close();
+});
+
+test("the hub reads the Chat's own file and its process: a killed server gives its tabs to the people, also to a later process with its number", async () => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), "people-holders-")));
+  const holders = join(dir, "holders");
+  await mkdir(holders, { mode: 0o700 });
+  const child = Bun.spawn(["sleep", "60"]);
+  const start = processStart(child.pid);
+  const write = (server: unknown) =>
+    writeFile(
+      join(holders, `${chatStrip}.json`),
+      JSON.stringify({
+        strip: chatStrip,
+        label: "Lazurio Chat",
+        tabs: [id(1)],
+        server,
+      }),
+    );
+  await write({ pid: child.pid, start });
+  const browser = new FakeBrowser([tab(1)]);
+  try {
+    const { base, refresh } = await serve(browser, {
+      holds: holdsReader({ holders }),
+      controlEveryMs: 20,
+    });
+    const view = await person(base, id(1));
+    await until(() => view.of("info").length > 0);
+    expect(view.of("control")).toEqual([{ t: "control", by: "chat" }]);
+    // The lists name who holds the tab, never the server.
+    expect(service?.hub.list().find((t) => t.id === id(1))?.holders).toEqual([
+      { strip: chatStrip, label: "Lazurio Chat" },
+    ]);
+    // The file of a server that ended: its number now names another process.
+    await write({ pid: child.pid, start: Number(start) - 1 });
+    refresh();
+    await until(() => view.of("control").length === 2);
+    await write({ pid: child.pid, start });
+    refresh();
+    await until(() => view.of("control").length === 3);
+    // Killed: no file changes and nobody asks.
+    child.kill("SIGKILL");
+    await until(() => view.of("control").length === 4);
+    expect(view.of("control").map(({ by }) => by)).toEqual([
+      "chat",
+      null,
+      "chat",
+      null,
+    ]);
+    view.send({ t: "text", text: "zachráněno" });
+    await until(() => browser.called("Input.insertText").length > 0);
+    view.socket.close();
+  } finally {
+    child.kill("SIGKILL");
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("Přehled still closes a tab the Chat controls, for everyone and with Vrátit", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { base } = await serve(browser, {
+    ...chatHolds([id(1)]),
+    serverRuns: () => true,
+    graceMs: 40,
+  });
+  const closed = await loopback(base, `/.lazurio/tabs/${id(1)}/close`, {
+    method: "POST",
+  });
+  expect(closed.status).toBe(202);
+  await until(() => closedTargets(browser).includes(id(1)));
+});
+
 // ---- Closing (F39 point 9, F47 point 5) -----------------------------------------
 
 test("a closed person's tab closes its remote tab after the grace; a tab an agent works in stays", async () => {
@@ -2522,13 +3110,13 @@ async function flowViewer(
 }
 
 /** Chrome's next screencast frame of a tab. */
-function chromeFrame(browser: FakeBrowser, target: string) {
+function chromeFrame(browser: FakeBrowser, target: string, deviceWidth = 800) {
   browser.emit(
     "Page.screencastFrame",
     {
       data: jpeg.toString("base64"),
       sessionId: 1,
-      metadata: { deviceWidth: 800, deviceHeight: 600 },
+      metadata: { deviceWidth, deviceHeight: 600 },
     },
     `S-${target}`,
   );
@@ -2585,6 +3173,310 @@ test("a slow viewer has at most two frames on the way: the newest waits for its 
   await settle();
   expect(chromeAcks(browser)).toBe(2);
   hub.stop();
+});
+
+/** A slow viewer whose window filled while Chrome had three frames on the
+ * way: what the page drew after them Chrome dropped. Each frame shows
+ * another state of the page (its width). */
+async function heldPage(browser: FakeBrowser) {
+  const hub = await flowHub(browser);
+  const slow = await flowViewer(hub, id(1), true);
+  await until(() => slow.got.length === 1);
+  const starts = () => browser.called("Page.startScreencast").length;
+  await until(() => starts() === 1);
+  /** Three frames with no ack between; the viewer is left with a full
+   * window. */
+  const hold = () => {
+    for (let n = 0; n < 3; n++) chromeFrame(browser, id(1), 700 + n);
+  };
+  /** The viewer is done with all it gets, until nothing waits for it. */
+  const catchUp = async () => {
+    for (let done = 0; done !== slow.got.at(-1); ) {
+      done = slow.got.at(-1) as number;
+      await slow.ack(done);
+    }
+  };
+  hold();
+  return { hub, slow, starts, hold, catchUp };
+}
+
+test("a page that stops changing while Chrome waits for acks ends on its last state: the screencast starts again, once, and the same picture is not sent twice", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { hub, slow, starts, catchUp } = await heldPage(browser);
+  // No refresh while Chrome waits: nobody has room for it.
+  await settle(200);
+  expect(starts()).toBe(1);
+  await catchUp();
+  expect(slow.got).toEqual([1, 2, 4]);
+  // The acks brought no frame: the page is asked for its state.
+  await until(() => starts() === 2);
+  expect(browser.called("Page.stopScreencast")).toHaveLength(1);
+  const [first, again] = browser.called("Page.startScreencast");
+  expect(again?.params).toEqual(first?.params ?? {});
+  // It is what the viewer has already: not sent, but Chrome is acked.
+  const acked = chromeAcks(browser);
+  chromeFrame(browser, id(1), 702);
+  await until(() => chromeAcks(browser) === acked + 1);
+  expect(slow.got).toEqual([1, 2, 4]);
+  // The next change is sent, whatever it shows, and asks for nothing.
+  chromeFrame(browser, id(1), 702);
+  await until(() => slow.got.at(-1) === 5);
+  await catchUp();
+  await settle(1_300);
+  expect(starts()).toBe(2);
+  hub.stop();
+});
+
+test("a refresh brings the state Chrome dropped; the next one waits for its second, and a page that goes on changing needs none", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { hub, slow, starts, hold, catchUp } = await heldPage(browser);
+  await catchUp();
+  await until(() => starts() === 2);
+  const at = performance.now();
+  chromeFrame(browser, id(1), 799);
+  await until(() => slow.got.at(-1) === 5);
+  await catchUp();
+  // Held again at once: asked again, but not before a second went by.
+  hold();
+  await catchUp();
+  await settle(500);
+  expect(starts()).toBe(2);
+  await until(() => starts() === 3);
+  expect(performance.now() - at).toBeGreaterThan(900);
+  await settle(1_000);
+  // Every ack brings a frame before the refresh is due.
+  for (let n = 0; n < 6; n++) {
+    hold();
+    await catchUp();
+    await settle(40);
+  }
+  chromeFrame(browser, id(1), 710);
+  await catchUp();
+  await settle(200);
+  expect(starts()).toBe(3);
+  hub.stop();
+});
+
+test("a page that changes a few times a second for ever is soon not restarted; once silent, it is asked as early as at first", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { hub, starts, hold, catchUp } = await heldPage(browser);
+  await catchUp();
+  // It paints every 250 ms, and the link holds Chrome each time.
+  const paint = async (times: number) => {
+    for (let n = 0; n < times; n++) {
+      await settle(250);
+      hold();
+      await catchUp();
+    }
+  };
+  await paint(14);
+  const learned = starts();
+  expect(learned).toBeLessThanOrEqual(3);
+  await paint(8);
+  expect(starts()).toBe(learned);
+  // It stops: its last state still comes.
+  await until(() => starts() === learned + 1);
+  chromeFrame(browser, id(1), 799);
+  await catchUp();
+  await settle(1_400);
+  hold();
+  await catchUp();
+  const at = performance.now();
+  await until(() => starts() === learned + 2);
+  expect(performance.now() - at).toBeLessThan(350);
+  hub.stop();
+}, 15_000);
+
+test("a stop after uneven changes is asked for soon: only the last pauses count, not one long before", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { hub, starts, hold, catchUp } = await heldPage(browser);
+  await catchUp();
+  await until(() => starts() === 2);
+  chromeFrame(browser, id(1), 799);
+  await catchUp();
+  // The page goes on after a pause of 600 ms, in small steps, then stops.
+  await settle(600);
+  for (let n = 0; n < 8; n++) {
+    chromeFrame(browser, id(1), 700 + n);
+    await catchUp();
+    await settle(20);
+  }
+  expect(starts()).toBe(2);
+  hold();
+  await catchUp();
+  const at = performance.now();
+  await until(() => starts() === 3);
+  expect(performance.now() - at).toBeLessThan(500);
+  hub.stop();
+});
+
+test("a refresh Chrome refuses is tried again", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { hub, slow, starts, catchUp } = await heldPage(browser);
+  browser.screencastFailures = 1;
+  await catchUp();
+  await until(() => starts() === 2);
+  await until(() => starts() === 3, 3_000);
+  chromeFrame(browser, id(1), 799);
+  await until(() => slow.got.at(-1) === 5);
+  await catchUp();
+  await settle(2_200);
+  expect(starts()).toBe(3);
+  hub.stop();
+});
+
+test("a tab closed while the view opens cannot start a retry timer for its refused screencast", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const hub = await flowHub(browser);
+  const reply = Promise.withResolvers<void>();
+  const method = "Network.enable";
+  browser.holdReply = { method, until: reply.promise };
+  browser.screencastFailures = 3;
+  try {
+    await flowViewer(hub, id(1), true);
+    await until(() => browser.called(method).length === 1);
+    // The viewer's hello asked for a screencast while watch still waited.
+    expect(browser.called("Page.startScreencast")).toHaveLength(1);
+    browser.emit("Target.targetDestroyed", { targetId: id(1) });
+    reply.resolve();
+    await settle(2_200);
+    expect(browser.called("Page.startScreencast")).toHaveLength(1);
+    expect(browser.called("Page.captureScreenshot")).toHaveLength(0);
+  } finally {
+    reply.resolve();
+    hub.stop();
+  }
+});
+
+test("a late first screenshot reaches only the tab still open", async () => {
+  const browser = new FakeBrowser([tab(1), tab(2)]);
+  const hub = await flowHub(browser);
+  const reply = Promise.withResolvers<void>();
+  const method = "Page.captureScreenshot";
+  browser.holdReply = { method, until: reply.promise };
+  try {
+    const closed = await flowViewer(hub, id(1), true);
+    const open = await flowViewer(hub, id(2), true);
+    await until(() => browser.called(method).length === 2);
+    browser.emit("Target.targetDestroyed", { targetId: id(1) });
+    reply.resolve();
+    await until(() => open.got.length === 1);
+    expect(closed.got).toHaveLength(0);
+  } finally {
+    reply.resolve();
+    hub.stop();
+  }
+});
+
+test("a tab closed while Chrome stops the old screencast cannot restart it", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { hub, starts, catchUp } = await heldPage(browser);
+  const reply = Promise.withResolvers<void>();
+  const method = "Page.stopScreencast";
+  browser.holdReply = { method, until: reply.promise };
+  try {
+    await catchUp();
+    await until(() => browser.called(method).length === 1);
+    browser.emit("Target.targetDestroyed", { targetId: id(1) });
+    reply.resolve();
+    await settle();
+    expect(starts()).toBe(1);
+  } finally {
+    reply.resolve();
+    hub.stop();
+  }
+});
+
+test("a resize, another quality, the last viewer leaving, a closed tab and a lost browser take over a refresh that waits", async () => {
+  // A resize or another quality starts its own screencast, whose first frame
+  // is the page's state.
+  for (const change of [
+    { t: "size", width: 900, height: 600, dpr: 1 },
+    { t: "picture", picture: "saver" },
+  ] as const) {
+    const browser = new FakeBrowser([tab(1)]);
+    const { hub, slow, starts, catchUp } = await heldPage(browser);
+    await catchUp();
+    await hub.handle(id(1), slow.viewer, change);
+    expect(starts()).toBe(2);
+    await settle(250);
+    expect(starts()).toBe(2);
+    hub.stop();
+  }
+  for (const end of ["leave", "close", "lost"] as const) {
+    const browser = new FakeBrowser([tab(1)]);
+    const { hub, slow, starts, catchUp } = await heldPage(browser);
+    await catchUp();
+    if (end === "leave") hub.detach(id(1), slow.viewer);
+    else if (end === "close")
+      browser.emit("Target.targetDestroyed", { targetId: id(1) });
+    else hub.stop();
+    await settle(250);
+    expect(starts()).toBe(1);
+    hub.stop();
+  }
+});
+
+test("a page that took another size is asked for its picture once the size stays, also when a late frame of the size before came", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const hub = await flowHub(browser);
+  const viewer = await flowViewer(hub, id(1), true);
+  await until(() => viewer.got.length === 1);
+  await viewer.ack(1);
+  const starts = () => browser.called("Page.startScreencast").length;
+  await until(() => starts() === 1);
+  const resized = () => browser.emit("Page.frameResized", {}, `S-${id(1)}`);
+  // Two sizes in a row (the Chat lets the tab go, the window takes the
+  // person's size). Chrome draws the first late and the second never.
+  resized();
+  await settle(100);
+  resized();
+  chromeFrame(browser, id(1), 1360);
+  await until(() => viewer.got.length === 2);
+  await viewer.ack(2);
+  await settle(120);
+  expect(starts()).toBe(1);
+  await until(() => starts() === 2);
+  const [first, again] = browser.called("Page.startScreencast");
+  expect(again?.params).toEqual(first?.params ?? {});
+  chromeFrame(browser, id(1), 900);
+  await until(() => viewer.got.length === 3);
+  await viewer.ack(3);
+  // Once for both, and never without a resize.
+  await settle(400);
+  expect(starts()).toBe(2);
+  // Where Chrome did draw it, the same picture is not sent twice.
+  resized();
+  chromeFrame(browser, id(1), 640);
+  await until(() => viewer.got.length === 4);
+  await viewer.ack(4);
+  await until(() => starts() === 3);
+  const acked = chromeAcks(browser);
+  chromeFrame(browser, id(1), 640);
+  await until(() => chromeAcks(browser) === acked + 1);
+  expect(viewer.got).toEqual([1, 2, 3, 4]);
+  hub.stop();
+});
+
+test("a resize asks nothing of a tab nobody views, nor of one closed or lost meanwhile", async () => {
+  for (const end of ["leave", "close", "lost"] as const) {
+    const browser = new FakeBrowser([tab(1)]);
+    const hub = await flowHub(browser);
+    const viewer = await flowViewer(hub, id(1), true);
+    await until(() => viewer.got.length === 1);
+    const starts = () => browser.called("Page.startScreencast").length;
+    await until(() => starts() === 1);
+    const resized = () => browser.emit("Page.frameResized", {}, `S-${id(1)}`);
+    resized();
+    if (end === "leave") hub.detach(id(1), viewer.viewer);
+    else if (end === "close")
+      browser.emit("Target.targetDestroyed", { targetId: id(1) });
+    else hub.stop();
+    resized();
+    await settle(300);
+    expect(starts()).toBe(1);
+    hub.stop();
+  }
 });
 
 test("a viewer that never acknowledges holds the others for stallMs only, gets nothing past its window, and is back once it acks", async () => {
@@ -4568,3 +5460,472 @@ test("the 30 days count from when a tab was last seen: one that exists unchanged
   await until(() => view.of("browser").some((m) => m.state === "connected"));
   expect(view.of("closed")).toEqual([]);
 }, 20_000);
+
+// ---- Downloads to the person's computer (F39's addendum of 2026-12-01) -------
+
+// The hub has Chrome save every download into its own folder and keeps each
+// completed file in ~/Downloads (downloads.ts, against a real
+// folder in environment-browser-downloads.test.ts); here the folder is a
+// fake that records what the hub asked of it. The events are Chrome 156's
+// (scripts/proof-browser-downloads.ts).
+const incoming = "/home/x/Downloads/.incoming";
+const filesLink = (name: string) =>
+  `https://launchpad.example.lazurio.io/downloads/${encodeURIComponent(name)}`;
+
+function fakeDownloads(
+  answer: (
+    file: string,
+    name: string,
+    own: boolean,
+  ) => Awaited<ReturnType<NonNullable<HubSeams["downloads"]>["keep"]>> = (
+    _file,
+    name,
+  ) => ({ name, size: 13, url: filesLink(name) }),
+  folder: string | null = incoming,
+) {
+  const kept: [string, string, boolean][] = [];
+  /** What the hub's folder holds, as Chrome names the files. */
+  const files: { completed: string[]; running: string[] } = {
+    completed: [],
+    running: [],
+  };
+  return {
+    kept,
+    files,
+    seams: {
+      sweep: async () => ({
+        completed: [...files.completed],
+        running: [...files.running],
+      }),
+      incoming: async () => folder,
+      keep: async (file: string, name: string, own: boolean) => {
+        kept.push([file, name, own]);
+        // The hub's own file is moved out of its folder.
+        if (own)
+          files.completed = files.completed.filter(
+            (guid) => `${incoming}/${guid}` !== file,
+          );
+        return answer(file, name, own);
+      },
+    },
+  };
+}
+
+/** A download of a tab as Chrome reports it: the tab's session and the
+ * browser's name it when it begins, the browser's says where the file is
+ * when it completes. */
+function download(
+  browser: FakeBrowser,
+  target: string | null,
+  guid: string,
+  name: string,
+) {
+  const begin = {
+    frameId: "F",
+    guid,
+    url: "https://example.com/file",
+    suggestedFilename: name,
+  };
+  if (target !== null)
+    browser.emit("Page.downloadWillBegin", begin, `S-${target}`);
+  browser.emit("Browser.downloadWillBegin", begin);
+  return {
+    completed: (filePath: string | undefined = `${incoming}/${guid}`) => {
+      if (target !== null)
+        browser.emit(
+          "Page.downloadProgress",
+          { guid, totalBytes: 13, receivedBytes: 13, state: "completed" },
+          `S-${target}`,
+        );
+      browser.emit("Browser.downloadProgress", {
+        guid,
+        totalBytes: 13,
+        receivedBytes: 13,
+        state: "completed",
+        ...(filePath === undefined ? {} : { filePath }),
+      });
+    },
+    canceled: () =>
+      browser.emit("Browser.downloadProgress", {
+        guid,
+        totalBytes: 100_000,
+        receivedBytes: 0,
+        state: "canceled",
+      }),
+  };
+}
+
+const behavior = {
+  method: "Browser.setDownloadBehavior",
+  params: {
+    behavior: "allowAndName",
+    downloadPath: incoming,
+    eventsEnabled: true,
+  },
+};
+
+test("the hub has Chrome save downloads into its folder and offers a completed file to the tab's viewers", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  expect(browser.called("Browser.setDownloadBehavior")).toEqual([behavior]);
+  const view = await person(base, id(1));
+  download(browser, id(1), "g1", "faktura.pdf").completed();
+  await until(() => view.of("downloaded").length > 0);
+  await settle();
+  // Offered once, though Chrome says it twice (the tab's and the browser's
+  // session); moved from the hub's folder under the page's name.
+  expect(view.of("downloaded")).toEqual([
+    {
+      t: "downloaded",
+      name: "faktura.pdf",
+      size: 13,
+      url: filesLink("faktura.pdf"),
+    },
+  ]);
+  expect(folder.kept).toEqual([[`${incoming}/g1`, "faktura.pdf", true]]);
+  // The hub's own folder: nothing to set again.
+  expect(browser.called("Browser.setDownloadBehavior")).toHaveLength(1);
+  // Without the path in the event (an older Chrome) the file lies in the
+  // hub's folder under its GUID.
+  download(browser, id(1), "g2", "faktura.pdf").completed(undefined);
+  await until(() => folder.kept.length > 1);
+  expect(folder.kept[1]).toEqual([`${incoming}/g2`, "faktura.pdf", true]);
+});
+
+test("a file that landed in another client's folder is copied, offered, and the hub's folder is set again", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base, logs } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  download(browser, id(1), "g3", "export.csv").completed(
+    "/home/x/Documents/ukol/5ebc5574",
+  );
+  await until(() => view.of("downloaded").length > 0);
+  expect(folder.kept).toEqual([
+    ["/home/x/Documents/ukol/5ebc5574", "export.csv", false],
+  ]);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  expect(browser.called("Browser.setDownloadBehavior")).toEqual([
+    behavior,
+    behavior,
+  ]);
+  expect(logs.some((line) => line.includes("landed outside"))).toBe(true);
+  // Chrome's own ~/Downloads after such a client went away: the same.
+  download(browser, id(1), "g4", "a.pdf").completed("/home/x/Downloads/a.pdf");
+  await until(() => view.of("downloaded").length > 1);
+  expect(folder.kept[1]).toEqual(["/home/x/Downloads/a.pdf", "a.pdf", false]);
+});
+
+test("a download nobody views is kept and offered to nobody, a later viewer gets nothing, a cancelled one is told", async () => {
+  const browser = new FakeBrowser([tab(1), tab(2)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const first = await person(base, id(1));
+  // An agent's window nobody views: the file is kept all the same.
+  download(browser, id(2), "g5", "report.pdf").completed();
+  await until(() => folder.kept.length > 0);
+  await settle();
+  expect(folder.kept).toEqual([[`${incoming}/g5`, "report.pdf", true]]);
+  expect(first.of("downloaded")).toEqual([]);
+  // Someone views that tab only after it completed: no offer.
+  const late = await person(base, id(2));
+  await settle(50);
+  expect(late.of("downloaded")).toEqual([]);
+  // Only the browser's session named it (a frame the hub has no session
+  // of): kept, offered to nobody.
+  download(browser, null, "g6", "frame.pdf").completed();
+  await until(() => folder.kept.length > 1);
+  await settle();
+  expect(first.of("downloaded")).toEqual([]);
+  // The server broke it off: the viewers are told, with a servable name.
+  download(browser, id(1), "g7", ".tajne.zip").canceled();
+  await until(() => first.of("download-failed").length > 0);
+  expect(first.of("download-failed")).toEqual([
+    { t: "download-failed", name: "tajne.zip" },
+  ]);
+  expect(folder.kept).toHaveLength(2);
+});
+
+test("a file that could not be kept, or that no Files page serves, is offered to nobody", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  let answer: Awaited<ReturnType<NonNullable<HubSeams["downloads"]>["keep"]>> =
+    null;
+  const folder = fakeDownloads(() => answer);
+  const { base } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  // Gone meanwhile: the agent that chose its place renamed it.
+  download(browser, id(1), "g8", "a.pdf").completed("/agent/g8");
+  await until(() => folder.kept.length > 0);
+  answer = { name: "b.pdf", size: 1, url: null };
+  download(browser, id(1), "g9", "b.pdf").completed();
+  await until(() => folder.kept.length > 1);
+  await settle(50);
+  expect(view.of("downloaded")).toEqual([]);
+  expect(view.of("download-failed")).toEqual([]);
+});
+
+test("without a usable folder, or without the seam, the hub leaves the browser's downloads alone", async () => {
+  for (const downloads of [fakeDownloads(undefined, null).seams, undefined]) {
+    const browser = new FakeBrowser([tab(1)]);
+    const { base } = await serve(
+      browser,
+      downloads === undefined ? {} : { downloads },
+    );
+    const view = await person(base, id(1));
+    download(browser, id(1), "g10", "a.pdf").completed(
+      "/home/x/Downloads/a.pdf",
+    );
+    await settle(50);
+    expect(browser.called("Browser.setDownloadBehavior")).toEqual([]);
+    expect(view.of("downloaded")).toEqual([]);
+    view.socket.close();
+    await service?.stop();
+    service = undefined;
+  }
+});
+
+test("after a reconnect to the browser the hub sets its folder again", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  await serve(browser, { downloads: fakeDownloads().seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  browser.drop();
+  await until(() => browser.connections > 1);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  expect(browser.called("Browser.setDownloadBehavior")).toEqual([
+    behavior,
+    behavior,
+  ]);
+});
+
+// Pablo's review of #1367: the offer goes to those who view the tab when the
+// download ends, however long keeping the file takes.
+test("a slow keep offers the file to the viewers at its end who still view the tab, never to one who came later", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const folder = fakeDownloads();
+  const slow = {
+    ...folder.seams,
+    keep: async (file: string, name: string, own: boolean) => {
+      const kept = await folder.seams.keep(file, name, own);
+      await gate;
+      return kept;
+    },
+  };
+  const { base } = await serve(browser, { downloads: slow });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const stays = await person(base, id(1));
+  const leaves = await person(base, id(1));
+  download(browser, id(1), "g11", "velky.zip").completed();
+  await until(() => folder.kept.length > 0);
+  // While the file is being kept, one viewer goes and another comes.
+  leaves.socket.close();
+  await leaves.closed;
+  const late = await person(base, id(1));
+  await settle(50);
+  release();
+  await until(() => stays.of("downloaded").length > 0);
+  await settle(50);
+  expect(stays.of("downloaded")).toEqual([
+    {
+      t: "downloaded",
+      name: "velky.zip",
+      size: 13,
+      url: filesLink("velky.zip"),
+    },
+  ]);
+  expect(late.of("downloaded")).toEqual([]);
+  expect(leaves.of("downloaded")).toEqual([]);
+});
+
+test("many downloads at once each keep their name and their offer", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  const count = 70;
+  const all = Array.from({ length: count }, (_, n) =>
+    download(browser, id(1), `m${n}`, `soubor-${n}.pdf`),
+  );
+  // The first one begun ends last.
+  for (const one of [...all.slice(1), all[0]]) one?.completed();
+  await until(() => view.of("downloaded").length === count);
+  expect(folder.kept.map(([, name]) => name).sort()).toEqual(
+    Array.from({ length: count }, (_, n) => `soubor-${n}.pdf`).sort(),
+  );
+  expect(view.of("downloaded").at(-1)?.name).toBe("soubor-0.pdf");
+});
+
+// Pablo's review of #1367: Chrome tells a download's end only to the
+// connection that saw it begin, and replays nothing to a new one (measured on
+// Chrome 156: the file goes from <guid>.crdownload to <guid> in the hub's
+// folder all the same).
+test("a download that ends while the hub is away is kept at the reconnect and offered to nobody; one still written is kept when it ends", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base, logs } = await serve(browser, {
+    downloads: folder.seams,
+    downloadSweepMs: 20,
+  });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  const guids = {
+    ended: "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01",
+    running: "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02",
+    cancelled: "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e03",
+  };
+  download(browser, id(1), guids.ended, "skoncil.pdf");
+  download(browser, id(1), guids.running, "bezi.zip");
+  download(browser, id(1), guids.cancelled, "zrusen.pdf");
+  // The hub is away; meanwhile one ends, one goes on, one is cancelled.
+  browser.drop();
+  folder.files.completed = [guids.ended];
+  folder.files.running = [guids.running];
+  await until(() => browser.connections > 1);
+  await until(() => folder.kept.length > 0);
+  expect(folder.kept).toEqual([
+    [`${incoming}/${guids.ended}`, "skoncil.pdf", true],
+  ]);
+  expect(
+    logs.some((line) => line.includes("while the hub was not connected")),
+  ).toBe(true);
+  // The one still written ends later, with no event: the hub looks again.
+  folder.files.completed = [guids.running];
+  folder.files.running = [];
+  await until(() => folder.kept.length > 1);
+  expect(folder.kept[1]).toEqual([
+    `${incoming}/${guids.running}`,
+    "bezi.zip",
+    true,
+  ]);
+  await settle(60);
+  expect(folder.kept).toHaveLength(2);
+  // Who viewed the tab when they ended is not known: no offer.
+  expect(view.of("downloaded")).toEqual([]);
+  // The cancelled one was forgotten: should its GUID ever turn up, it has
+  // no name any more.
+  folder.files.completed = [guids.cancelled];
+  browser.drop();
+  await until(() => folder.kept.length > 2);
+  expect(folder.kept[2]).toEqual([
+    `${incoming}/${guids.cancelled}`,
+    "download",
+    true,
+  ]);
+});
+
+test("a reconnect during a sweep that is still keeping a file gets a sweep of its own", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let gated = true;
+  const folder = fakeDownloads();
+  const slow = {
+    ...folder.seams,
+    keep: async (file: string, name: string, own: boolean) => {
+      const kept = await folder.seams.keep(file, name, own);
+      if (gated) await gate;
+      return kept;
+    },
+  };
+  await serve(browser, { downloads: slow, downloadSweepMs: 20 });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const first = "1b8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01";
+  const second = "1b8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02";
+  download(browser, id(1), first, "prvni.pdf");
+  browser.drop();
+  folder.files.completed = [first];
+  await until(() => browser.connections > 1);
+  // The first sweep keeps the first file, slowly; meanwhile a second
+  // download begins, the hub is away again, and the download ends.
+  await until(() => folder.kept.length > 0);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  download(browser, id(1), second, "druhy.pdf");
+  browser.drop();
+  folder.files.completed = [second];
+  await until(() => browser.connections > 2);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 2);
+  gated = false;
+  release();
+  await until(() => folder.kept.length > 1);
+  expect(folder.kept).toEqual([
+    [`${incoming}/${first}`, "prvni.pdf", true],
+    [`${incoming}/${second}`, "druhy.pdf", true],
+  ]);
+});
+
+// The limit F39's addendum names: Chrome says where a download into another
+// client's folder lies only in the event of its end; when the hub misses
+// that event, nothing can find the file.
+test("a download into another client's folder that ends while the hub is away is left where it is", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, {
+    downloads: folder.seams,
+    downloadSweepMs: 20,
+  });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  download(browser, id(1), "2c8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01", "jinde.pdf");
+  // It ends in the agent's folder while the hub is away; the hub's own
+  // folder holds nothing of it.
+  browser.drop();
+  await until(() => browser.connections > 1);
+  // The hub's folder is set again at the reconnect, as at every connection.
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  await settle(80);
+  expect(folder.kept).toEqual([]);
+  expect(view.of("downloaded")).toEqual([]);
+});
+
+test("a download into another client's folder still written at the reconnect is never found, and its end is never heard", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, {
+    downloads: folder.seams,
+    downloadSweepMs: 20,
+  });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  download(
+    browser,
+    id(1),
+    "3c8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01",
+    "bezi-jinde.zip",
+  );
+  // Still written in the agent's folder when the hub comes back: its own
+  // folder holds nothing of it, so the sweep neither keeps nor waits for it.
+  browser.drop();
+  await until(() => browser.connections > 1);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  // It ends later; Chrome tells the end only to the connection it began on.
+  await settle(120);
+  expect(folder.kept).toEqual([]);
+  expect(view.of("downloaded")).toEqual([]);
+});
+
+test("the files of the hub's folder: a GUID is a completed download, with .crdownload one still written, anything else none", () => {
+  expect(
+    incomingFiles([
+      "0A8F2C1E-1B2C-4D3E-8F40-5A6B7C8D9E01",
+      "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02.crdownload",
+      "faktura.pdf",
+      "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e0.crdownload",
+      "x0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e04",
+      ".lazurio-upload-ab.part",
+    ]),
+  ).toEqual({
+    completed: ["0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01"],
+    running: ["0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02"],
+  });
+});

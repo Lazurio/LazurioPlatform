@@ -28,7 +28,6 @@ import { socketHomeParent } from "./fixtures/socket-home";
 // and writes a history without content; the agents' MCP server works with
 // and without the computer. Every test runs in a temporary home.
 
-const posix = process.platform !== "win32";
 type Message = Record<string, unknown>;
 
 /** A computer on the far end of the SSH session: answers like Agent
@@ -134,7 +133,7 @@ function fakeComputer(
         answer(
           message.id,
           String(params.arguments?.command ?? "").startsWith("uname")
-            ? // As Lazurio Agent Desktop answers: its JSON as the one text.
+            ? // The response carries JSON in a single text item.
               {
                 content: [
                   {
@@ -307,89 +306,99 @@ async function withBroker(
   }
 }
 
-test.skipIf(!posix)(
-  "forwards one agent's calls and writes a history without content",
-  () =>
-    withBroker({}, async ({ home, path, audit, computer }) => {
-      expect((await stat(path)).mode & 0o777).toBe(0o600);
-      const first = await agent(path, "codex-mcp-client");
-      const answer = await first.call("tools/call", {
-        name: "desktop_type",
-        arguments: { text: "secret password" },
-      });
-      expect(answer.result).toEqual({
-        content: [{ type: "text", text: "done" }],
-      });
-      await waitFor(
-        async () => (await readTools(home, "alex-macbook")) !== null,
-      );
-      expect(await readTools(home, "alex-macbook")).toEqual([
-        { name: "desktop_snapshot", inputSchema: { type: "object" } },
-      ]);
-      // The computer received the arguments; the history did not.
-      expect(JSON.stringify(computer.received)).toContain("secret password");
-      expect(JSON.stringify(audit)).not.toContain("secret");
-      // The application's own version wins over its engine's.
-      expect(audit[0]).toMatchObject({
-        version: "0.1.3",
-        system: "macos",
-        osVersion: "26.1",
-        channel: "beta",
-      });
-      expect(audit.map((entry) => entry.event)).toEqual([
-        "connected",
-        "lease",
-        "tool",
-      ]);
-      expect(audit[2]).toMatchObject({
-        tool: "desktop_type",
-        ok: true,
-        agent: "codex-mcp-client",
-      });
-      first.close();
-    }),
-);
+test("an agent that connects at once is held until the session's connected line is in the history", async () => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await withBroker({ connected: () => gate }, async ({ path, audit }) => {
+    // The agent connects and calls as soon as the socket exists (#1428).
+    const called = agent(path, "codex-mcp-client").then((first) =>
+      first.call("tools/call", { name: "desktop_snapshot", arguments: {} }),
+    );
+    // Turns of the event loop, not time: enough for a socket to be read.
+    for (let turn = 0; turn < 50; turn++)
+      await new Promise((resolve) => setImmediate(resolve));
+    release();
+    await called;
+    expect(audit[0]?.event).toBe("connected");
+    expect(audit.map((entry) => entry.event)).toContain("lease");
+  });
+});
 
-test.skipIf(!posix)(
-  "holds the computer for one agent; the next one hears who and since when",
-  () =>
-    withBroker({ idleLeaseMs: 60_000 }, async ({ path, audit, computer }) => {
-      const first = await agent(path, "claude-code");
-      const second = await agent(path, "codex-mcp-client");
-      // Listing tools needs no lease.
-      expect((await second.call("tools/list")).result).toBeDefined();
-      const working = first.call("tools/call", { name: "hold", arguments: {} });
-      await waitFor(() =>
-        computer.received.some(
-          (message) => (message.params as { name?: string })?.name === "hold",
-        ),
-      );
-      const refused = await second.call("tools/call", {
-        name: "desktop_snapshot",
-        arguments: {},
-      });
-      const error = refused.error as { code: number; message: string };
-      expect(error.code).toBe(-32001);
-      expect(error.message).toContain(
-        "teď ovládá jiný agent (claude-code, od ",
-      );
-      computer.release();
-      await working;
-      // Still within its idle time: the first agent keeps the computer.
-      expect(
-        (await second.call("tools/call", { name: "desktop_snapshot" })).error,
-      ).toBeDefined();
-      first.close();
-      await waitFor(() => audit.some((entry) => entry.event === "release"));
-      const taken = await second.call("tools/call", {
-        name: "desktop_snapshot",
-      });
-      expect(taken.result).toBeDefined();
-      second.close();
-    }),
-);
+test("forwards one agent's calls and writes a history without content", () =>
+  withBroker({}, async ({ home, path, audit, computer }) => {
+    expect((await stat(path)).mode & 0o777).toBe(0o600);
+    const first = await agent(path, "codex-mcp-client");
+    const answer = await first.call("tools/call", {
+      name: "desktop_type",
+      arguments: { text: "secret password" },
+    });
+    expect(answer.result).toEqual({
+      content: [{ type: "text", text: "done" }],
+    });
+    await waitFor(async () => (await readTools(home, "alex-macbook")) !== null);
+    expect(await readTools(home, "alex-macbook")).toEqual([
+      { name: "desktop_snapshot", inputSchema: { type: "object" } },
+    ]);
+    // The computer received the arguments; the history did not.
+    expect(JSON.stringify(computer.received)).toContain("secret password");
+    expect(JSON.stringify(audit)).not.toContain("secret");
+    // The application's own version wins over its engine's.
+    expect(audit[0]).toMatchObject({
+      version: "0.1.3",
+      system: "macos",
+      osVersion: "26.1",
+      channel: "beta",
+    });
+    expect(audit.map((entry) => entry.event)).toEqual([
+      "connected",
+      "lease",
+      "tool",
+    ]);
+    expect(audit[2]).toMatchObject({
+      tool: "desktop_type",
+      ok: true,
+      agent: "codex-mcp-client",
+    });
+    first.close();
+  }));
 
-test.skipIf(!posix)("an idle agent's lease passes to the next one", () =>
+test("holds the computer for one agent; the next one hears who and since when", () =>
+  withBroker({ idleLeaseMs: 60_000 }, async ({ path, audit, computer }) => {
+    const first = await agent(path, "claude-code");
+    const second = await agent(path, "codex-mcp-client");
+    // Listing tools needs no lease.
+    expect((await second.call("tools/list")).result).toBeDefined();
+    const working = first.call("tools/call", { name: "hold", arguments: {} });
+    await waitFor(() =>
+      computer.received.some(
+        (message) => (message.params as { name?: string })?.name === "hold",
+      ),
+    );
+    const refused = await second.call("tools/call", {
+      name: "desktop_snapshot",
+      arguments: {},
+    });
+    const error = refused.error as { code: number; message: string };
+    expect(error.code).toBe(-32001);
+    expect(error.message).toContain("teď ovládá jiný agent (claude-code, od ");
+    computer.release();
+    await working;
+    // Still within its idle time: the first agent keeps the computer.
+    expect(
+      (await second.call("tools/call", { name: "desktop_snapshot" })).error,
+    ).toBeDefined();
+    first.close();
+    await waitFor(() => audit.some((entry) => entry.event === "release"));
+    const taken = await second.call("tools/call", {
+      name: "desktop_snapshot",
+    });
+    expect(taken.result).toBeDefined();
+    second.close();
+  }));
+
+test("an idle agent's lease passes to the next one", () =>
   withBroker({ idleLeaseMs: 50 }, async ({ path }) => {
     const first = await agent(path, "executor");
     const second = await agent(path, "claude-code");
@@ -403,45 +412,41 @@ test.skipIf(!posix)("an idle agent's lease passes to the next one", () =>
     ).toBeDefined();
     first.close();
     second.close();
-  }),
-);
+  }));
 
-test.skipIf(!posix)(
-  "refuses a second session and ends cleanly when the computer leaves",
-  () =>
-    withBroker({}, async ({ home, path, audit, computer, done }) => {
-      const other = fakeComputer();
-      const refused = await runBroker({
-        home,
-        uid: process.getuid?.(),
-        device: "alex-macbook",
-        name: "Alex MacBook",
-        version: "test",
-        transport: lineTransport(other),
-        stderr: () => undefined,
-        audit: async () => undefined,
-        saveTools: async () => undefined,
-        stillAllowed: async () => true,
-      });
-      expect(refused).toBe(2);
-      // The second session never reached the computer.
-      expect(other.received).toEqual([]);
-      computer.remote.end();
-      expect(await done).toBe(0);
-      expect(
-        await stat(path).then(
-          () => true,
-          () => false,
-        ),
-      ).toBe(false);
-      expect(audit.at(-1)).toMatchObject({
-        event: "disconnected",
-        reason: "session-closed",
-      });
-    }),
-);
+test("refuses a second session and ends cleanly when the computer leaves", () =>
+  withBroker({}, async ({ home, path, audit, computer, done }) => {
+    const other = fakeComputer();
+    const refused = await runBroker({
+      home,
+      uid: process.getuid?.(),
+      device: "alex-macbook",
+      name: "Alex MacBook",
+      version: "test",
+      transport: lineTransport(other),
+      stderr: () => undefined,
+      audit: async () => undefined,
+      saveTools: async () => undefined,
+      stillAllowed: async () => true,
+    });
+    expect(refused).toBe(2);
+    // The second session never reached the computer.
+    expect(other.received).toEqual([]);
+    computer.remote.end();
+    expect(await done).toBe(0);
+    expect(
+      await stat(path).then(
+        () => true,
+        () => false,
+      ),
+    ).toBe(false);
+    expect(audit.at(-1)).toMatchObject({
+      event: "disconnected",
+      reason: "session-closed",
+    });
+  }));
 
-test.skipIf(!posix)("a removed computer's session ends at the next ping", () =>
+test("a removed computer's session ends at the next ping", () =>
   withBroker(
     { checkMs: 20, stillAllowed: async () => false },
     async ({ audit, done }) => {
@@ -451,8 +456,7 @@ test.skipIf(!posix)("a removed computer's session ends at the next ping", () =>
         reason: "removed",
       });
     },
-  ),
-);
+  ));
 
 /** The agents' MCP server on its own stdio, as a harness or Executor runs
  * it. */
@@ -505,125 +509,21 @@ async function closingBroker(path: string, closeOn: string) {
 }
 
 for (const updating of [false, true])
-  test.skipIf(!posix)(
-    `a call the closing session took with it is answered as a call to an away computer (updating: ${updating})`,
-    async () => {
-      const home = await mkdtemp(join(socketHomeParent(), "lzc-"));
-      const path = join(home, "broker.sock");
-      const broker = await closingBroker(path, "tools/call");
-      try {
-        const server = entry(
-          path,
-          [{ name: "desktop_snapshot" }],
-          async () => updating,
-        );
-        server.send({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "initialize",
-          params: {},
-        });
-        await server.answer(1);
-        server.send({ jsonrpc: "2.0", method: "notifications/initialized" });
-        server.send({
-          jsonrpc: "2.0",
-          id: 2,
-          method: "tools/call",
-          params: { name: "desktop_snapshot", arguments: {} },
-        });
-        const lost = await server.answer(2);
-        // The same shape as a call to a computer that is already away.
-        expect(lost.error).toBeUndefined();
-        const result = lost.result as {
-          isError: boolean;
-          content: { text: string }[];
-        };
-        expect(result.isError).toBe(true);
-        expect(result.content[0]?.text).toContain(
-          updating ? "se aktualizuje. Zkuste to za chvíli" : "není připojený",
-        );
-        server.input.end();
-        expect(await server.done).toBe(0);
-      } finally {
-        broker.close();
-        await rm(home, { recursive: true, force: true });
-      }
-    },
-  );
-
-test.skipIf(!posix)(
-  "a tool list the closing session took with it is answered from the cache",
-  async () => {
+  test(`a call the closing session took with it is answered as a call to an away computer (updating: ${updating})`, async () => {
     const home = await mkdtemp(join(socketHomeParent(), "lzc-"));
     const path = join(home, "broker.sock");
-    const broker = await closingBroker(path, "tools/list");
+    const broker = await closingBroker(path, "tools/call");
     try {
-      const server = entry(path, [{ name: "desktop_snapshot" }]);
-      server.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
-      await server.answer(1);
-      server.send({ jsonrpc: "2.0", method: "notifications/initialized" });
-      server.send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
-      expect((await server.answer(2)).result).toEqual({
-        tools: [{ name: "desktop_snapshot" }],
-      });
-      server.input.end();
-      expect(await server.done).toBe(0);
-    } finally {
-      broker.close();
-      await rm(home, { recursive: true, force: true });
-    }
-  },
-);
-
-test.skipIf(!posix)(
-  "the agents' server answers plainly while the computer is away",
-  async () => {
-    const home = await mkdtemp(join(socketHomeParent(), "lzc-"));
-    try {
-      const server = entry(socketPath(home, "alex-macbook"), [
-        { name: "desktop_snapshot" },
-      ]);
-      server.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
-      const init = (await server.answer(1)).result as Record<string, unknown>;
-      expect(init.capabilities).toEqual({ tools: { listChanged: true } });
-      expect(String(init.instructions)).toContain("Publikace");
-      server.send({ jsonrpc: "2.0", method: "notifications/initialized" });
-      server.send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
-      expect((await server.answer(2)).result).toEqual({
-        tools: [{ name: "desktop_snapshot" }],
-      });
-      server.send({
-        jsonrpc: "2.0",
-        id: 3,
-        method: "tools/call",
-        params: { name: "desktop_snapshot", arguments: {} },
-      });
-      const away = (await server.answer(3)).result as {
-        isError: boolean;
-        content: { text: string }[];
-      };
-      expect(away.isError).toBe(true);
-      expect(away.content[0]?.text).toContain(
-        "Počítač Alex MacBook není připojený: na počítači je ovládání vypnuté, počítač spí nebo je offline.",
+      const server = entry(
+        path,
+        [{ name: "desktop_snapshot" }],
+        async () => updating,
       );
-      server.input.end();
-      expect(await server.done).toBe(0);
-    } finally {
-      await rm(home, { recursive: true, force: true });
-    }
-  },
-);
-
-test.skipIf(!posix)(
-  "the agents' server reaches the computer once it attaches",
-  () =>
-    withBroker({}, async ({ path, audit }) => {
-      const server = entry(path, null);
       server.send({
         jsonrpc: "2.0",
         id: 1,
         method: "initialize",
-        params: { clientInfo: { name: "claude-code", version: "2" } },
+        params: {},
       });
       await server.answer(1);
       server.send({ jsonrpc: "2.0", method: "notifications/initialized" });
@@ -633,16 +533,108 @@ test.skipIf(!posix)(
         method: "tools/call",
         params: { name: "desktop_snapshot", arguments: {} },
       });
-      expect((await server.answer(2)).result).toEqual({
-        content: [{ type: "text", text: "done" }],
-      });
-      expect(audit.find((line) => line.event === "tool")?.agent).toBe(
-        "claude-code via claude",
+      const lost = await server.answer(2);
+      // The same shape as a call to a computer that is already away.
+      expect(lost.error).toBeUndefined();
+      const result = lost.result as {
+        isError: boolean;
+        content: { text: string }[];
+      };
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain(
+        updating ? "se aktualizuje. Zkuste to za chvíli" : "není připojený",
       );
       server.input.end();
-      await server.done;
-    }),
-);
+      expect(await server.done).toBe(0);
+    } finally {
+      broker.close();
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+test("a tool list the closing session took with it is answered from the cache", async () => {
+  const home = await mkdtemp(join(socketHomeParent(), "lzc-"));
+  const path = join(home, "broker.sock");
+  const broker = await closingBroker(path, "tools/list");
+  try {
+    const server = entry(path, [{ name: "desktop_snapshot" }]);
+    server.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+    await server.answer(1);
+    server.send({ jsonrpc: "2.0", method: "notifications/initialized" });
+    server.send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+    expect((await server.answer(2)).result).toEqual({
+      tools: [{ name: "desktop_snapshot" }],
+    });
+    server.input.end();
+    expect(await server.done).toBe(0);
+  } finally {
+    broker.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("the agents' server answers plainly while the computer is away", async () => {
+  const home = await mkdtemp(join(socketHomeParent(), "lzc-"));
+  try {
+    const server = entry(socketPath(home, "alex-macbook"), [
+      { name: "desktop_snapshot" },
+    ]);
+    server.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+    const init = (await server.answer(1)).result as Record<string, unknown>;
+    expect(init.capabilities).toEqual({ tools: { listChanged: true } });
+    expect(String(init.instructions)).toContain("Publikace");
+    server.send({ jsonrpc: "2.0", method: "notifications/initialized" });
+    server.send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+    expect((await server.answer(2)).result).toEqual({
+      tools: [{ name: "desktop_snapshot" }],
+    });
+    server.send({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: { name: "desktop_snapshot", arguments: {} },
+    });
+    const away = (await server.answer(3)).result as {
+      isError: boolean;
+      content: { text: string }[];
+    };
+    expect(away.isError).toBe(true);
+    expect(away.content[0]?.text).toContain(
+      "Počítač Alex MacBook není připojený: na počítači je ovládání vypnuté, počítač spí nebo je offline.",
+    );
+    server.input.end();
+    expect(await server.done).toBe(0);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("the agents' server reaches the computer once it attaches", () =>
+  withBroker({}, async ({ path, audit }) => {
+    const server = entry(path, null);
+    server.send({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { clientInfo: { name: "claude-code", version: "2" } },
+    });
+    await server.answer(1);
+    server.send({ jsonrpc: "2.0", method: "notifications/initialized" });
+    server.send({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: "desktop_snapshot", arguments: {} },
+    });
+    expect((await server.answer(2)).result).toEqual({
+      content: [{ type: "text", text: "done" }],
+    });
+    expect(audit.find((line) => line.event === "tool")?.agent).toBe(
+      "claude-code via claude",
+    );
+    server.input.end();
+    await server.done;
+  }));
 
 test("the application says its version in _meta, never through its engine's serverInfo", async () => {
   const { appOf } = await import("../src/computers/state");
@@ -688,7 +680,7 @@ test("the application says its version in _meta, never through its engine's serv
   expect(appOf(null)).toEqual({});
 });
 
-test.skipIf(!posix)("the history file is owner-only JSON lines", async () => {
+test("the history file is owner-only JSON lines", async () => {
   const home = await mkdtemp(join(socketHomeParent(), "lzc-"));
   try {
     const { appendAudit, auditPath, lastActivity } = await import(
@@ -747,109 +739,22 @@ test.skipIf(!posix)("the history file is owner-only JSON lines", async () => {
   }
 });
 
-for (const mode of ["answer", "drop"] as const)
-  test.skipIf(!posix)(
-    `an update the application starts (${mode}) is expected: the computer is away and agents hear it updates`,
-    async () => {
-      const home = await mkdtemp(join(socketHomeParent(), "lzc-"));
-      const state = await import("../src/computers/state");
-      const uid = process.getuid?.();
-      const computer = fakeComputer(mode);
-      const audit: AuditEntry[] = [];
-      const done = runBroker({
-        home,
-        uid,
-        device: "alex-macbook",
-        name: "Alex MacBook",
-        version: "test",
-        transport: lineTransport(computer),
-        stderr: () => undefined,
-        audit: async (entry) => {
-          audit.push({
-            ts: new Date().toISOString(),
-            device: "alex-macbook",
-            ...entry,
-          });
-        },
-        saveTools: async () => undefined,
-        stillAllowed: async () => true,
-        updating: {
-          mark: () =>
-            state.markUpdating(home, uid, "alex-macbook", Date.now() + 60_000),
-          clear: () => state.clearUpdating(home, "alex-macbook"),
-          active: () => state.isUpdating(home, "alex-macbook"),
-        },
-      });
-      try {
-        const path = socketPath(home, "alex-macbook");
-        await waitFor(() =>
-          stat(path).then(
-            () => true,
-            () => false,
-          ),
-        );
-        const server = entry(path, null, () =>
-          state.isUpdating(home, "alex-macbook"),
-        );
-        server.send({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "initialize",
-          params: {},
-        });
-        await server.answer(1);
-        server.send({ jsonrpc: "2.0", method: "notifications/initialized" });
-        server.send({
-          jsonrpc: "2.0",
-          id: 2,
-          method: "tools/call",
-          params: { name: "lazurio_app_update", arguments: {} },
-        });
-        const started = await server.answer(2);
-        // Never an error for the agent that asked.
-        expect(started.error).toBeUndefined();
-        expect(
-          (started.result as { isError?: boolean }).isError,
-        ).toBeUndefined();
-        expect(await done).toBe(0);
-        expect(audit.map((line) => line.event)).toContain("updating");
-        // The agent's lease may be released after the disconnect is written,
-        // so the disconnect is in the history, not always its last line.
-        expect(audit).toContainEqual(
-          expect.objectContaining({
-            event: "disconnected",
-            reason: "updating",
-          }),
-        );
-        server.send({
-          jsonrpc: "2.0",
-          id: 3,
-          method: "tools/call",
-          params: { name: "desktop_snapshot", arguments: {} },
-        });
-        const later = (await server.answer(3)).result as {
-          content: { text: string }[];
-        };
-        expect(later.content[0]?.text).toContain(
-          "se aktualizuje. Zkuste to za chvíli",
-        );
-        server.input.end();
-        await server.done;
-      } finally {
-        computer.remote.end();
-        await done;
-        await rm(home, { recursive: true, force: true });
-      }
-    },
-  );
-
-test.skipIf(!posix)(
-  "an update the application refuses leaves no mark",
-  async () => {
+for (const [mode, lateMark] of [
+  ["answer", false],
+  ["drop", false],
+  // The mark lands only after the session ended (#1240).
+  ["drop", true],
+] as const)
+  test(`an update the application starts (${mode}${lateMark ? ", mark after the session ended" : ""}) is expected: the computer is away and agents hear it updates`, async () => {
     const home = await mkdtemp(join(socketHomeParent(), "lzc-"));
     const state = await import("../src/computers/state");
     const uid = process.getuid?.();
-    const computer = fakeComputer("refuse");
+    const computer = fakeComputer(mode);
+    const audit: AuditEntry[] = [];
+    let releaseMark: () => void = () => undefined;
+    const markGate = new Promise<void>((resolve) => {
+      releaseMark = resolve;
+    });
     const done = runBroker({
       home,
       uid,
@@ -858,12 +763,25 @@ test.skipIf(!posix)(
       version: "test",
       transport: lineTransport(computer),
       stderr: () => undefined,
-      audit: async () => undefined,
+      audit: async (entry) => {
+        audit.push({
+          ts: new Date().toISOString(),
+          device: "alex-macbook",
+          ...entry,
+        });
+      },
       saveTools: async () => undefined,
       stillAllowed: async () => true,
       updating: {
-        mark: () =>
-          state.markUpdating(home, uid, "alex-macbook", Date.now() + 60_000),
+        mark: async () => {
+          if (lateMark) await markGate;
+          await state.markUpdating(
+            home,
+            uid,
+            "alex-macbook",
+            Date.now() + 60_000,
+          );
+        },
         clear: () => state.clearUpdating(home, "alex-macbook"),
         active: () => state.isUpdating(home, "alex-macbook"),
       },
@@ -876,76 +794,163 @@ test.skipIf(!posix)(
           () => false,
         ),
       );
-      const first = await agent(path, "claude-code");
-      const refused = await first.call("tools/call", {
-        name: "lazurio_app_update",
-      });
-      expect((refused.result as { isError?: boolean }).isError).toBe(true);
-      await waitFor(
-        async () => !(await state.isUpdating(home, "alex-macbook")),
+      const server = entry(path, null, () =>
+        state.isUpdating(home, "alex-macbook"),
       );
-      first.close();
+      server.send({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {},
+      });
+      await server.answer(1);
+      server.send({ jsonrpc: "2.0", method: "notifications/initialized" });
+      server.send({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "lazurio_app_update", arguments: {} },
+      });
+      const started = await server.answer(2);
+      if (lateMark) {
+        // The session has ended once its socket is gone; only then the mark.
+        await waitFor(() =>
+          stat(path).then(
+            () => false,
+            () => true,
+          ),
+        );
+        releaseMark();
+      }
+      // Never an error for the agent that asked.
+      expect(started.error).toBeUndefined();
+      expect((started.result as { isError?: boolean }).isError).toBeUndefined();
+      expect(await done).toBe(0);
+      expect(audit.map((line) => line.event)).toContain("updating");
+      // The agent's lease may be released after the disconnect is written,
+      // so the disconnect is in the history, not always its last line.
+      expect(audit).toContainEqual(
+        expect.objectContaining({
+          event: "disconnected",
+          reason: "updating",
+        }),
+      );
+      server.send({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "desktop_snapshot", arguments: {} },
+      });
+      const later = (await server.answer(3)).result as {
+        content: { text: string }[];
+      };
+      expect(later.content[0]?.text).toContain(
+        "se aktualizuje. Zkuste to za chvíli",
+      );
+      server.input.end();
+      await server.done;
     } finally {
       computer.remote.end();
       await done;
       await rm(home, { recursive: true, force: true });
     }
-  },
-);
+  });
 
-test.skipIf(!posix)(
-  "the application's own lock is an ordinary failed call; of a shell command the history keeps its exit code, never the command or its output (review of #943)",
-  () =>
-    withBroker({}, async ({ path, audit }) => {
-      const first = await agent(path, "claude-code");
-      const locked = await first.call("tools/call", {
-        name: "locked",
-        arguments: {},
-      });
-      expect((locked.result as { isError?: boolean }).isError).toBe(true);
-      // The session stays: the next call works.
-      const shell = await first.call("tools/call", {
-        name: "lazurio_shell_run",
-        arguments: {
-          command: "mysql -u root -p'hunter2-secret' -e 'select 1'",
-          cwd: "~",
-        },
-      });
-      expect(shell.result).toBeDefined();
-      // The application's own answer carries the exit code in its JSON text.
-      const text = await first.call("tools/call", {
-        name: "lazurio_shell_run",
-        arguments: { command: "uname -a # token tok-0123456789" },
-      });
-      expect(text.result).toBeDefined();
-      await waitFor(
-        () => audit.filter((line) => line.event === "tool").length === 3,
-      );
-      const tools = audit.filter((line) => line.event === "tool");
-      expect(tools[0]).toMatchObject({ tool: "locked", ok: false });
-      expect(tools[1]).toMatchObject({
-        tool: "lazurio_shell_run",
-        exitCode: 3,
-      });
-      expect(tools[2]).toMatchObject({
-        tool: "lazurio_shell_run",
-        ok: true,
-        exitCode: 0,
-      });
-      for (const line of tools) expect(line).not.toHaveProperty("command");
-      const history = JSON.stringify(audit);
-      for (const secret of [
-        "secret output",
-        "hunter2-secret",
-        "tok-0123456789",
-        "mysql",
-        "uname",
-      ])
-        expect(history).not.toContain(secret);
-      expect(audit.map((line) => line.event)).not.toContain("disconnected");
-      first.close();
-    }),
-);
+test("an update the application refuses leaves no mark", async () => {
+  const home = await mkdtemp(join(socketHomeParent(), "lzc-"));
+  const state = await import("../src/computers/state");
+  const uid = process.getuid?.();
+  const computer = fakeComputer("refuse");
+  const done = runBroker({
+    home,
+    uid,
+    device: "alex-macbook",
+    name: "Alex MacBook",
+    version: "test",
+    transport: lineTransport(computer),
+    stderr: () => undefined,
+    audit: async () => undefined,
+    saveTools: async () => undefined,
+    stillAllowed: async () => true,
+    updating: {
+      mark: () =>
+        state.markUpdating(home, uid, "alex-macbook", Date.now() + 60_000),
+      clear: () => state.clearUpdating(home, "alex-macbook"),
+      active: () => state.isUpdating(home, "alex-macbook"),
+    },
+  });
+  try {
+    const path = socketPath(home, "alex-macbook");
+    await waitFor(() =>
+      stat(path).then(
+        () => true,
+        () => false,
+      ),
+    );
+    const first = await agent(path, "claude-code");
+    const refused = await first.call("tools/call", {
+      name: "lazurio_app_update",
+    });
+    expect((refused.result as { isError?: boolean }).isError).toBe(true);
+    await waitFor(async () => !(await state.isUpdating(home, "alex-macbook")));
+    first.close();
+  } finally {
+    computer.remote.end();
+    await done;
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("the application's own lock is an ordinary failed call; of a shell command the history keeps its exit code, never the command or its output (review of #943)", () =>
+  withBroker({}, async ({ path, audit }) => {
+    const first = await agent(path, "claude-code");
+    const locked = await first.call("tools/call", {
+      name: "locked",
+      arguments: {},
+    });
+    expect((locked.result as { isError?: boolean }).isError).toBe(true);
+    // The session stays: the next call works.
+    const shell = await first.call("tools/call", {
+      name: "lazurio_shell_run",
+      arguments: {
+        command: "mysql -u root -p'hunter2-secret' -e 'select 1'",
+        cwd: "~",
+      },
+    });
+    expect(shell.result).toBeDefined();
+    // The application's own answer carries the exit code in its JSON text.
+    const text = await first.call("tools/call", {
+      name: "lazurio_shell_run",
+      arguments: { command: "uname -a # token tok-0123456789" },
+    });
+    expect(text.result).toBeDefined();
+    await waitFor(
+      () => audit.filter((line) => line.event === "tool").length === 3,
+    );
+    const tools = audit.filter((line) => line.event === "tool");
+    expect(tools[0]).toMatchObject({ tool: "locked", ok: false });
+    expect(tools[1]).toMatchObject({
+      tool: "lazurio_shell_run",
+      exitCode: 3,
+    });
+    expect(tools[2]).toMatchObject({
+      tool: "lazurio_shell_run",
+      ok: true,
+      exitCode: 0,
+    });
+    for (const line of tools) expect(line).not.toHaveProperty("command");
+    const history = JSON.stringify(audit);
+    for (const secret of [
+      "secret output",
+      "hunter2-secret",
+      "tok-0123456789",
+      "mysql",
+      "uname",
+    ])
+      expect(history).not.toContain(secret);
+    expect(audit.map((line) => line.event)).not.toContain("disconnected");
+    first.close();
+  }));
 
 test("a shell command's exit code comes from structuredContent or the application's one JSON text, and from nothing else", () => {
   const text = (value: string) => ({ type: "text", text: value });
@@ -1024,105 +1029,91 @@ for (const lock of [
   "bad-version",
   "no-version",
 ] as const)
-  test.skipIf(!posix)(
-    `a computer that does not announce the device lock is refused before any agent reaches it (${lock})`,
-    async () => {
-      const session = await sessionWith(lock);
-      try {
-        expect(await session.done).toBe(brokerExit.refused);
-        expect(await session.transport.closed).toBe("no-device-lock");
-        expect(session.audit.at(-1)).toMatchObject({
-          event: "refused",
-          reason: "no-device-lock",
-        });
-        // No tool was asked for and no agent socket was placed.
-        expect(
-          session.computer.received.some(
-            (message) => message.method === "tools/list",
-          ),
-        ).toBe(false);
-        expect(
-          await stat(socketPath(session.home, "alex-macbook")).then(
-            () => true,
-            () => false,
-          ),
-        ).toBe(false);
-      } finally {
-        session.computer.remote.end();
-        await rm(session.home, { recursive: true, force: true });
-      }
-    },
-  );
-
-for (const lock of ["utility", "app"] as const)
-  test.skipIf(!posix)(
-    `a computer that announces the device lock is served (${lock})`,
-    async () => {
-      const session = await sessionWith(lock);
-      try {
-        await waitFor(() =>
-          stat(socketPath(session.home, "alex-macbook")).then(
-            () => true,
-            () => false,
-          ),
-        );
-        expect(
-          session.audit.some((entry) => entry.reason === "no-device-lock"),
-        ).toBe(false);
-      } finally {
-        session.computer.remote.end();
-        await session.done;
-        await rm(session.home, { recursive: true, force: true });
-      }
-    },
-  );
-
-test.skipIf(!posix)(
-  "a computer that talks about tools before its refused answer to initialize is asked for nothing and saves nothing (LZD-0018 task 854)",
-  async () => {
-    const session = await sessionWith("none", true);
+  test(`a computer that does not announce the device lock is refused before any agent reaches it (${lock})`, async () => {
+    const session = await sessionWith(lock);
     try {
       expect(await session.done).toBe(brokerExit.refused);
       expect(await session.transport.closed).toBe("no-device-lock");
-      // The broker sent `initialize` and nothing else: no `tools/list`
-      // after the early notification, no `tools/call`.
+      expect(session.audit.at(-1)).toMatchObject({
+        event: "refused",
+        reason: "no-device-lock",
+      });
+      // No tool was asked for and no agent socket was placed.
       expect(
-        session.computer.received.map((message) => message.method),
-      ).toEqual(["initialize"]);
-      // The unasked tool list of the refused session is not kept.
-      expect(session.saved).toEqual([]);
+        session.computer.received.some(
+          (message) => message.method === "tools/list",
+        ),
+      ).toBe(false);
+      expect(
+        await stat(socketPath(session.home, "alex-macbook")).then(
+          () => true,
+          () => false,
+        ),
+      ).toBe(false);
     } finally {
       session.computer.remote.end();
       await rm(session.home, { recursive: true, force: true });
     }
-  },
-);
+  });
 
-test.skipIf(!posix)(
-  "a computer that announces the lock and talks about tools before initialize gets its tools asked for once it is accepted",
-  async () => {
-    const session = await sessionWith("app", true);
+for (const lock of ["utility", "app"] as const)
+  test(`a computer that announces the device lock is served (${lock})`, async () => {
+    const session = await sessionWith(lock);
     try {
-      await waitFor(() => session.saved.length > 0);
-      // Only the tools the broker asked for after the check are kept.
-      expect(session.saved).toEqual([
-        [{ name: "desktop_snapshot", inputSchema: { type: "object" } }],
-      ]);
-      const methods = session.computer.received.map(
-        (message) => message.method,
+      await waitFor(() =>
+        stat(socketPath(session.home, "alex-macbook")).then(
+          () => true,
+          () => false,
+        ),
       );
-      expect(methods.slice(0, 3)).toEqual([
-        "initialize",
-        "notifications/initialized",
-        "tools/list",
-      ]);
+      expect(
+        session.audit.some((entry) => entry.reason === "no-device-lock"),
+      ).toBe(false);
     } finally {
       session.computer.remote.end();
       await session.done;
       await rm(session.home, { recursive: true, force: true });
     }
-  },
-);
+  });
+
+test("a computer that talks about tools before its refused answer to initialize is asked for nothing and saves nothing (LZD-0018 task 854)", async () => {
+  const session = await sessionWith("none", true);
+  try {
+    expect(await session.done).toBe(brokerExit.refused);
+    expect(await session.transport.closed).toBe("no-device-lock");
+    // The broker sent `initialize` and nothing else: no `tools/list`
+    // after the early notification, no `tools/call`.
+    expect(session.computer.received.map((message) => message.method)).toEqual([
+      "initialize",
+    ]);
+    // The unasked tool list of the refused session is not kept.
+    expect(session.saved).toEqual([]);
+  } finally {
+    session.computer.remote.end();
+    await rm(session.home, { recursive: true, force: true });
+  }
+});
+
+test("a computer that announces the lock and talks about tools before initialize gets its tools asked for once it is accepted", async () => {
+  const session = await sessionWith("app", true);
+  try {
+    await waitFor(() => session.saved.length > 0);
+    // Only the tools the broker asked for after the check are kept.
+    expect(session.saved).toEqual([
+      [{ name: "desktop_snapshot", inputSchema: { type: "object" } }],
+    ]);
+    const methods = session.computer.received.map((message) => message.method);
+    expect(methods.slice(0, 3)).toEqual([
+      "initialize",
+      "notifications/initialized",
+      "tools/list",
+    ]);
+  } finally {
+    session.computer.remote.end();
+    await session.done;
+    await rm(session.home, { recursive: true, force: true });
+  }
+});
 
 test("versions are ordered as semver orders them, pre-releases numerically", () => {
   expect(compareVersions("0.1.0-pilot.7", "0.1.0-pilot.8")).toBe(-1);

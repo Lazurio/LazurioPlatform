@@ -625,7 +625,7 @@ test("GitHub from the Tools reading of the profile shown", () => {
         { name: "composio", installed: true, signIn: { state: "signed-in" } },
       ],
     }),
-  ).toBe("connected");
+  ).toBe("checking");
   expect(
     composioFact({
       revision: 1,
@@ -637,7 +637,8 @@ test("GitHub from the Tools reading of the profile shown", () => {
   // Signed in, and what the organizations' reading says of the organization
   // of this Environment's Organization's name (the end-to-end test of
   // 2026-10-19): done only where it is the one Composio works in, or where
-  // the person chooses; not read yet, the sign-in says it.
+  // the person chooses. Not read yet it is being checked, and a reading that
+  // failed is unknown: the sign-in alone never says "Připojeno" (#1423).
   const signedIn = {
     revision: 1,
     sharedEnvironment: false,
@@ -651,7 +652,9 @@ test("GitHub from the Tools reading of the profile shown", () => {
   expect(composioFact(signedIn, { kind: "chosen", personal: true })).toBe(
     "connected",
   );
-  expect(composioFact(signedIn, null)).toBe("connected");
+  expect(composioFact(signedIn)).toBe("checking");
+  expect(composioFact(signedIn, "unread")).toBe("checking");
+  expect(composioFact(signedIn, "failed")).toBe("unknown");
   for (const state of ["missing", "ambiguous", "elsewhere"] as const)
     expect(composioFact(signedIn, named(state))).toBe("unfinished");
   expect(composioFact(signedIn, { kind: "unverified" })).toBe("unfinished");
@@ -1194,7 +1197,7 @@ test("Začínáme's organizations reading follows a Composio sign-in that change
   await Promise.resolve();
   await Promise.resolve();
   // A's answer is A's: B has no answer yet, and B is being read.
-  expect(reader.rule()).toBeNull();
+  expect(reader.rule()).toBe("unread");
   expect(asked).toEqual(["A", "B"]);
   pending.shift()?.(missing);
   await first;
@@ -1203,17 +1206,35 @@ test("Začínáme's organizations reading follows a Composio sign-in that change
   // Unchanged sign-in, no new read unless asked again.
   await reader.read(false);
   expect(asked).toEqual(["A", "B"]);
-  // A failed read keeps nothing.
+  // A failed read is said as failed, never as connected (#1423), and the
+  // next ask reads again even for the same sign-in.
   const again = reader.read(true);
   pending.shift()?.(Promise.reject(new Error("down")) as never);
   await again;
   expect(asked).toEqual(["A", "B", "B"]);
-  expect(reader.rule()).toBeNull();
+  expect(reader.rule()).toBe("failed");
+  const retried = reader.read(false);
+  expect(asked).toEqual(["A", "B", "B", "B"]);
+  pending.shift()?.(matches);
+  await retried;
+  expect(reader.rule()).toEqual(matches);
+  // Asked again while a read for the same sign-in runs (Composio's dialog
+  // found it connected): its answer may be older, so one more read follows.
+  const running = reader.read(true);
+  await reader.read(true);
+  expect(asked).toEqual(["A", "B", "B", "B", "B"]);
+  pending.shift()?.(missing);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(asked).toEqual(["A", "B", "B", "B", "B", "B"]);
+  pending.shift()?.(matches);
+  await running;
+  expect(reader.rule()).toEqual(matches);
   // Signed out: nothing is read and nothing counts.
   signIn = null;
   await reader.read(true);
-  expect(asked).toEqual(["A", "B", "B"]);
-  expect(reader.rule()).toBeNull();
+  expect(asked).toEqual(["A", "B", "B", "B", "B", "B"]);
+  expect(reader.rule()).toBe("unread");
 });
 
 // #515 (F19's addendum of 2026-10-19): gh signed in while this Environment
@@ -1342,4 +1363,33 @@ test("an Organization here whose root resolves conflict keeps the basics done an
       cs,
     ),
   ).toBeNull();
+});
+
+test("both GitHub prompts keep Finish later and offer the Environment's Chat", () => {
+  const apps = { chat: true, automate: false };
+  for (const firstChat of [
+    "https://chat.example.org",
+    "https://other.example.org",
+  ]) {
+    const work = fresh("hosted-organization-personal", {
+      ai: "organization",
+      firstChat,
+    });
+    for (const step of ["gear", "github"] as const) {
+      const stop = tourStop(step, work, apps, en);
+      expect(stop.chat).toEqual({
+        label: "Start your first task in Chat",
+        href: firstChat,
+      });
+      expect(stop.later).toBe(true);
+      expect(stop.next).toBeNull();
+      expect(
+        tourStop(step, { ...work, firstChat: null }, apps, en).chat,
+      ).toBeUndefined();
+    }
+    expect(
+      tourStop("gear", { ...work, github: "connected" }, apps, en).chat,
+    ).toBeUndefined();
+    expect(tourStop("settings-start", work, apps, en).chat).toBeUndefined();
+  }
 });

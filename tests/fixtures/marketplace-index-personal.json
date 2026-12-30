@@ -1,0 +1,629 @@
+{
+  "schemaVersion": "lazurio.marketplace.index.v1",
+  "offers": [
+    {
+      "schemaVersion": "lazurio.marketplace.offer.v1",
+      "id": "deals",
+      "section": "app-templates",
+      "title": "Deals",
+      "module": "deals",
+      "repository": "LazurioTemplates/deals",
+      "publisher": "LazurioTemplates",
+      "license": "MIT",
+      "stone": "deal",
+      "pricing": "free",
+      "summary": {
+        "cs": "Obchodní případy ve vašich fázích, cenové nabídky s ceníkem, forecast jako plán plateb vyhraných případů a statistiky po obchodnících.",
+        "en": "Deals in your stages, quotes with a price list, a forecast that is the payment plan of won deals, and statistics by salesperson."
+      },
+      "features": [
+        {
+          "title": {
+            "cs": "Pipeline podle vás",
+            "en": "Your own pipeline"
+          },
+          "text": {
+            "cs": "Fáze, typy zakázek a obchodníky nastavíte sami. Případy vidíte v seznamu s vlastními sloupci nebo na boardu, kde je přetáhnete do jiné fáze. Firmy doplníte z ARES a data převezmete z CSV, i z exportu jiného CRM.",
+            "en": "You set the stages, the deal types and the salespeople. Deals show in a list with your own columns or on a board where you drag them to another stage. Companies are filled in from ARES, and data comes in from a CSV, an export of another CRM included."
+          }
+        },
+        {
+          "title": {
+            "cs": "Cenové nabídky",
+            "en": "Quotes"
+          },
+          "text": {
+            "cs": "Nabídka k případu se sekcemi, položkami z ceníku, slevami, DPH, přenesenou daňovou povinností a rezervou na změny. Má revize a stavy, tiskne se jako PDF a hodnota případu se řídí hlavní nabídkou.",
+            "en": "A quote of a deal with sections, lines from the price list, discounts, VAT, reverse charge and a reserve for changes. It has revisions and statuses, prints as a PDF, and the deal's value follows its primary quote."
+          }
+        },
+        {
+          "title": {
+            "cs": "Forecast a statistiky",
+            "en": "Forecast and statistics"
+          },
+          "text": {
+            "cs": "Vyhraný případ rozdělíte na platby po měsících; sloupcový graf forecastu ukazuje, co je zaplacené, vyfakturované, po splatnosti a jen plánované, po obchodnících, typech zakázek a fakturačních firmách. Statistiky srovnávají období s předchozím.",
+            "en": "A won deal is split into payments by month; the forecast's column chart shows what is paid, invoiced, overdue and only planned, by salesperson, deal type and billing entity. The statistics compare a period with the one before."
+          }
+        },
+        {
+          "title": {
+            "cs": "Práce s agentem",
+            "en": "Work with your agent"
+          },
+          "text": {
+            "cs": "Agent založí případ ze zprávy, připraví nabídku z ceníku, týdenní přehled a uzavře případ s plánem plateb. Každá změna je nejdřív koncept; zveřejní se jen to, co jste viděli a schválili.",
+            "en": "Your agent creates a deal from a message, prepares a quote from the price list and the week's review, and closes a deal with its payment plan. Every change is a draft first; only what you saw and approved is published."
+          }
+        }
+      ],
+      "seeds": {
+        "empty": {
+          "label": {
+            "cs": "Bez případů",
+            "en": "No deals"
+          },
+          "brief": {
+            "cs": "prázdnými daty a výchozím nastavením fází (ukázkové firmy, kontakty a případy nepřenášej)",
+            "en": "empty data and the default stages (do not carry the example companies, contacts and deals over)"
+          }
+        },
+        "sample": {
+          "label": {
+            "cs": "S ukázkovými případy",
+            "en": "With example deals"
+          },
+          "brief": {
+            "cs": "ukázkovými obchodníky, firmami, kontakty, případy, aktivitami, ceníkem, nabídkami a plány plateb z vydání v mém jazyce",
+            "en": "the example salespeople, companies, contacts, deals, activities, price list, quotes and payment plans from the release, in my language"
+          }
+        }
+      },
+      "screenshots": [
+        {
+          "path": "docs/screenshots/cs/overview.webp",
+          "alt": {
+            "cs": "Přehled: forecast tohoto měsíce, co je na cestě a po splatnosti, otevřená pipeline podle fáze",
+            "en": "The overview: this month's forecast, what is on the way and overdue, the open pipeline by stage"
+          }
+        },
+        {
+          "path": "docs/screenshots/cs/deals.webp",
+          "alt": {
+            "cs": "Všechny obchodní případy s dlaždicemi, filtry a fázemi jako barevnými štítky",
+            "en": "All deals with tiles, filters and the stages as tinted pills"
+          }
+        },
+        {
+          "path": "docs/screenshots/cs/deal.webp",
+          "alt": {
+            "cs": "Vyhraný případ s plánem plateb a schválenou nabídkou",
+            "en": "A won deal with its payment plan and approved quote"
+          }
+        },
+        {
+          "path": "docs/screenshots/cs/quote.webp",
+          "alt": {
+            "cs": "Editor cenové nabídky se souhrnem a DPH",
+            "en": "The quote editor with its summary and VAT"
+          }
+        },
+        {
+          "path": "docs/screenshots/cs/forecast.webp",
+          "alt": {
+            "cs": "Forecast plánu plateb jako sloupcový graf po měsících a kvartálech",
+            "en": "The forecast of payment plans as a column chart by month and quarter"
+          }
+        },
+        {
+          "path": "docs/screenshots/cs/stats.webp",
+          "alt": {
+            "cs": "Statistiky se srovnáním s předchozím obdobím a žebříčkem obchodníků",
+            "en": "Statistics against the previous period with the salesperson leaderboard"
+          }
+        }
+      ],
+      "releases": [
+        {
+          "version": "0.7.0",
+          "tag": "v0.7.0",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2027.04",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "fd9cf9ee74ae7b203e28f0733a0ade6aaaa4cb4c",
+          "artifactDigest": null
+        },
+        {
+          "version": "0.6.0",
+          "tag": "v0.6.0",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2027.04",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "62df03cc1450e4849c0095830375c6a2373c4e98",
+          "artifactDigest": null
+        },
+        {
+          "version": "0.5.0",
+          "tag": "v0.5.0",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2027.04",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "d4a56f231343e8ed3fb3bd12ba279f97ef0d7e88",
+          "artifactDigest": null
+        },
+        {
+          "version": "0.4.0",
+          "tag": "v0.4.0",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2027.04",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "d4e3d98dd5692ba4f4ed7309e72923522541c451",
+          "artifactDigest": null
+        },
+        {
+          "version": "0.3.0",
+          "tag": "v0.3.0",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2027.03",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "f33c6cdf5f0cc189527832cc13baf1520b941a33",
+          "artifactDigest": null
+        },
+        {
+          "version": "0.2.0",
+          "tag": "v0.2.0",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2027.03",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "9fbae1d2344a5df86aa86646dd8d612f242f67b6",
+          "artifactDigest": null
+        },
+        {
+          "version": "0.1.2",
+          "tag": "v0.1.2",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2027.03",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "37d72dd38a6a4103e509366ea13c4547a9f35fd3",
+          "artifactDigest": null
+        },
+        {
+          "version": "0.1.1",
+          "tag": "v0.1.1",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2027.03",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "72dba6a36d52282158e3067e3811b6d2c15f0d94",
+          "artifactDigest": null
+        },
+        {
+          "version": "0.1.0",
+          "tag": "v0.1.0",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2027.03",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "eacace7e597f317dd559d366a40b15516db3fb94",
+          "artifactDigest": null
+        }
+      ]
+    },
+    {
+      "schemaVersion": "lazurio.marketplace.offer.v1",
+      "id": "design-system",
+      "section": "app-templates",
+      "title": "Design System",
+      "module": "design-system",
+      "repository": "LazurioTemplates/design-system",
+      "publisher": "LazurioTemplates",
+      "license": "MIT",
+      "stone": "palette",
+      "pricing": "free",
+      "summary": {
+        "cs": "Barvy, písmo, komponenty a pravidla vaší Organizace na jednom místě, pro Astro i React, česky i anglicky.",
+        "en": "Your Organization's colours, type, components and rules in one place, for Astro and React, in Czech and English."
+      },
+      "features": [
+        {
+          "title": {
+            "cs": "Značka a tokeny",
+            "en": "Brand and tokens"
+          },
+          "text": {
+            "cs": "Celá značka na jednom místě, paleta, písma, logo a ilustrace. Z ní vznikají barevné role pro světlý i tmavý režim a testy hlídají, že dvojice barev mají kontrast podle WCAG.",
+            "en": "The whole brand in one place, its palette, fonts, logo and illustrations. It gives the colour roles for light and dark mode, and tests check that colour pairs reach WCAG contrast."
+          }
+        },
+        {
+          "title": {
+            "cs": "Komponenty pro Astro i React",
+            "en": "Components for Astro and React"
+          },
+          "text": {
+            "cs": "Tlačítka, formulářové prvky, tabulky, dialogy, karty, navigace a další komponenty se stejnými vlastnostmi v Astru i Reactu. U každé je ukázka v obou režimech, stavy, použití a kód.",
+            "en": "Buttons, form fields, tables, dialogs, cards, navigation and more, with the same props in Astro and React. Each has an example in both modes, its states, its use and its code."
+          }
+        },
+        {
+          "title": {
+            "cs": "Jeden zdroj pro lidi i agenty",
+            "en": "One source for people and agents"
+          },
+          "text": {
+            "cs": "Agent ani kolega nevymýšlí barvy a rozvržení znovu, řídí se pravidly design systému. Další moduly přidají design system jako balíček na vydané verzi.",
+            "en": "Neither your agent nor a colleague invents colours and layouts again; they follow the rules of the design system. Other modules add the design system as a package at a released version."
+          }
+        }
+      ],
+      "seeds": {
+        "empty": {
+          "label": {
+            "cs": "Vlastní značkou",
+            "en": "Your own brand"
+          },
+          "brief": {
+            "cs": "značkou mé Organizace (ukázkovou značku Example v brand/ nahraď vlastní)",
+            "en": "my Organization's brand (replace the example brand Example in brand/ with its own)"
+          }
+        },
+        "sample": {
+          "label": {
+            "cs": "Ukázkovou značkou",
+            "en": "The example brand"
+          },
+          "brief": {
+            "cs": "ukázkovou značkou Example z vydání",
+            "en": "the example brand Example from the release"
+          }
+        }
+      },
+      "screenshots": [
+        {
+          "path": "docs/screenshots/cs/overview.webp",
+          "alt": {
+            "cs": "Přehled design systému s ukázkou ve světlém i tmavém režimu",
+            "en": "The overview of the design system with a sample in light and dark mode"
+          }
+        },
+        {
+          "path": "docs/screenshots/cs/colors.webp",
+          "alt": {
+            "cs": "Paleta značky a barevné role",
+            "en": "The brand's palette and colour roles"
+          }
+        },
+        {
+          "path": "docs/screenshots/cs/components-button.webp",
+          "alt": {
+            "cs": "Tlačítko se svými stavy ve světlém i tmavém režimu",
+            "en": "The button with its states in light and dark mode"
+          }
+        },
+        {
+          "path": "docs/screenshots/cs/components-form.webp",
+          "alt": {
+            "cs": "Formulářové prvky s nápovědou a chybou ve světlém i tmavém režimu",
+            "en": "Form fields with help text and an error in light and dark mode"
+          }
+        },
+        {
+          "path": "docs/screenshots/cs/app-screen.webp",
+          "alt": {
+            "cs": "Ukázková obrazovka aplikace postavená jen z komponent",
+            "en": "An example app screen built only from the components"
+          }
+        },
+        {
+          "path": "docs/screenshots/cs/app-screen-dark.webp",
+          "alt": {
+            "cs": "Stejná obrazovka aplikace v tmavém režimu",
+            "en": "The same app screen in dark mode"
+          }
+        }
+      ],
+      "releases": [
+        {
+          "version": "3.2.0",
+          "tag": "v3.2.0",
+          "generation": "app/v1",
+          "stackProfile": "content@2027.04",
+          "stack": "astro",
+          "bun": "1.4.4",
+          "commit": "860735b6f61375d89fe58e517637b1905d525822",
+          "artifactDigest": null
+        },
+        {
+          "version": "3.1.1",
+          "tag": "v3.1.1",
+          "generation": "app/v1",
+          "stackProfile": "content@2027.04",
+          "stack": "astro",
+          "bun": "1.4.4",
+          "commit": "215d3a156d60683d2acc0155f1e98eed5347728f",
+          "artifactDigest": null
+        },
+        {
+          "version": "3.1.0",
+          "tag": "v3.1.0",
+          "generation": "app/v1",
+          "stackProfile": "content@2027.04",
+          "stack": "astro",
+          "bun": "1.4.4",
+          "commit": "89e4b4d8ad46ecce7bc86f09c9987c461b3d3bc6",
+          "artifactDigest": null
+        },
+        {
+          "version": "3.0.0",
+          "tag": "v3.0.0",
+          "generation": "app/v1",
+          "stackProfile": "content@2027.04",
+          "stack": "astro",
+          "bun": "1.4.4",
+          "commit": "f75606893a9a07d06203f5c485945c8a463d23e7",
+          "artifactDigest": null
+        },
+        {
+          "version": "2.3.0",
+          "tag": "v2.3.0",
+          "generation": "app/v1",
+          "stackProfile": "content@2027.04",
+          "stack": "astro",
+          "bun": "1.4.4",
+          "commit": "216d566da670ccf77dd2a3032a794e0802123363",
+          "artifactDigest": null
+        },
+        {
+          "version": "2.2.0",
+          "tag": "v2.2.0",
+          "generation": "app/v1",
+          "stackProfile": "content@2027.02",
+          "stack": "astro",
+          "bun": "1.4.4",
+          "commit": "6a9141a90d5e6a23acdc7a83ef533cf269a57e25",
+          "artifactDigest": null
+        },
+        {
+          "version": "2.1.0",
+          "tag": "v2.1.0",
+          "generation": "app/v1",
+          "stackProfile": "content@2026.12",
+          "stack": "astro",
+          "bun": "1.4.4",
+          "commit": "435486ce6598bcede800409aba2855fbf555291b",
+          "artifactDigest": null
+        },
+        {
+          "version": "2.0.0",
+          "tag": "v2.0.0",
+          "generation": "app/v1",
+          "stackProfile": "content@2026.11",
+          "stack": "astro",
+          "bun": "1.4.4",
+          "commit": "05bc729581bd1aa1060b73fe8e03b3c38a56dcd3",
+          "artifactDigest": null
+        },
+        {
+          "version": "1.0.0",
+          "tag": "v1.0.0",
+          "generation": "app/v1",
+          "stackProfile": "content@2026.11",
+          "stack": "astro",
+          "bun": "1.4.4",
+          "commit": "fc64dc06b563587b215481c9d54b41f0d045aba8",
+          "artifactDigest": null
+        }
+      ]
+    },
+    {
+      "schemaVersion": "lazurio.marketplace.offer.v1",
+      "id": "mission-control",
+      "section": "app-templates",
+      "title": "Mission Control",
+      "module": "mission-control",
+      "repository": "LazurioTemplates/mission-control",
+      "publisher": "LazurioTemplates",
+      "license": "MIT",
+      "stone": "control",
+      "pricing": "free",
+      "summary": {
+        "cs": "Plánujte práci lidí a agentů na jednom místě: plány s cílem a kritérii přijetí, roadmapy v čase a změny, které schválíte jedním krokem.",
+        "en": "Plan the work of people and agents in one place: plans with a goal and acceptance criteria, roadmaps over time, and changes you approve in one step."
+      },
+      "features": [
+        {
+          "title": {
+            "cs": "Plány s cílem",
+            "en": "Plans with a goal"
+          },
+          "text": {
+            "cs": "Každý plán říká, co se má změnit a proč, pro koho a podle jakých kritérií přijetí poznáte, že je hotovo. Lidé i agenti pracují podle stejného zadání.",
+            "en": "Every plan says what should change and why, for whom, and by which acceptance criteria you know it is done, so people and agents work from the same brief."
+          }
+        },
+        {
+          "title": {
+            "cs": "Roadmapy a kdo na čem pracuje",
+            "en": "Roadmaps and who works on what"
+          },
+          "text": {
+            "cs": "Roadmapy řadí plány do kroků v čase a ukazují, co může začít teď. Plán má vlastníka, úkoly mají řešitele a u roadmapy vidíte, kteří agenti práci dělají a kdo ji kontroluje.",
+            "en": "Roadmaps order plans into steps over time and show what can start now. Plans have owners, tasks have assignees, and each roadmap names the agents doing the work and who reviews it."
+          }
+        },
+        {
+          "title": {
+            "cs": "Koncept a publikace",
+            "en": "Draft and publish"
+          },
+          "text": {
+            "cs": "Každá úprava je nejdřív koncept. Změněné záznamy zkontrolujete srozumitelně popsané a publikujete je jako jednu změnu, nebo je vrátíte. Data zůstávají v repozitáři vaší Organizace.",
+            "en": "Every edit is a draft first. You review the changed records in plain words and publish them as one change, or return them. The data stays in your Organization's repository."
+          }
+        }
+      ],
+      "seeds": {
+        "empty": {
+          "label": {
+            "cs": "Bez plánů",
+            "en": "No plans"
+          },
+          "brief": {
+            "cs": "prázdnými daty (ukázkové plány nepřenášej)",
+            "en": "empty data (do not carry the example plans over)"
+          }
+        },
+        "sample": {
+          "label": {
+            "cs": "S ukázkovými plány",
+            "en": "With example plans"
+          },
+          "brief": {
+            "cs": "ukázkovými plány z vydání v mém jazyce",
+            "en": "the example plans from the release, in my language"
+          }
+        }
+      },
+      "screenshots": [
+        {
+          "path": "docs/screenshots/cs/mission-control-overview.webp",
+          "alt": {
+            "cs": "Přehled: k čemu Mission Control je, plány podle stavu, hlavní roadmapa a její další kroky",
+            "en": "The overview: what Mission Control is for, plans by state, the main roadmap and its next steps"
+          }
+        },
+        {
+          "path": "docs/screenshots/cs/mission-control-roadmap.webp",
+          "alt": {
+            "cs": "Roadmapa s prioritami, s tím, kdo na ní pracuje, a s kroky podle období",
+            "en": "A roadmap with its priorities, who works on it and its steps grouped by period"
+          }
+        },
+        {
+          "path": "docs/screenshots/cs/mission-control-plan.webp",
+          "alt": {
+            "cs": "Detail plánu s kontextem, cílovým stavem, rozsahem a roadmapami, na kterých je",
+            "en": "A plan's detail with its context, target state, scope and the roadmaps it is on"
+          }
+        },
+        {
+          "path": "docs/screenshots/cs/mission-control-draft.webp",
+          "alt": {
+            "cs": "Koncept se změněnými záznamy před publikací",
+            "en": "A draft with the changed records before publishing"
+          }
+        }
+      ],
+      "releases": [
+        {
+          "version": "4.6.0",
+          "tag": "v4.6.0",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2027.05",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "7ddd514f4628b8d47d1425c2d20a6e97491cef60",
+          "artifactDigest": null
+        },
+        {
+          "version": "4.5.0",
+          "tag": "v4.5.0",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2027.05",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "c52d8278d8d58c852aac2d0e039202c64945c992",
+          "artifactDigest": null
+        },
+        {
+          "version": "4.4.0",
+          "tag": "v4.4.0",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2027.04",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "297bd5d8d27cee60dcb1ce88b88cdf88970ad8fc",
+          "artifactDigest": null
+        },
+        {
+          "version": "4.3.0",
+          "tag": "v4.3.0",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2027.03",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "5d9db52ca6bb3ba6aa74cea31e185207205396d5",
+          "artifactDigest": null
+        },
+        {
+          "version": "4.2.1",
+          "tag": "v4.2.1",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2026.12",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "79a38df68be77b5a2faa3a71a9ca8dc08e294388",
+          "artifactDigest": null
+        },
+        {
+          "version": "4.2.0",
+          "tag": "v4.2.0",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2026.12",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "31a33b523722e050e8d935a5c293804d904500bd",
+          "artifactDigest": null
+        },
+        {
+          "version": "4.1.2",
+          "tag": "v4.1.2",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2026.11",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "42141bbd3d59f05e1de950530f68119eecd6736e",
+          "artifactDigest": null
+        },
+        {
+          "version": "4.1.1",
+          "tag": "v4.1.1",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2026.11",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "fe5000722a308e6aa0f6786f1b93e4d508556038",
+          "artifactDigest": null
+        },
+        {
+          "version": "4.1.0",
+          "tag": "v4.1.0",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2026.11",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "38a7680a3e9f15516b67351e531538937f3a6a01",
+          "artifactDigest": null
+        },
+        {
+          "version": "4.0.0",
+          "tag": "v4.0.0",
+          "generation": "app/v3",
+          "stackProfile": "app-data@2026.11",
+          "stack": "vite-react",
+          "bun": "1.4.4",
+          "commit": "8d29a8deaa03694be4358dcf293c19945d302d3e",
+          "artifactDigest": null
+        }
+      ]
+    }
+  ]
+}

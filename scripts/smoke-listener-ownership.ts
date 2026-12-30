@@ -13,8 +13,7 @@ if (process.argv[2] === "--fixture") {
   });
   process.stdout.write(`${server.port}\n`);
 } else {
-  if (!["darwin", "linux"].includes(process.platform))
-    throw new Error("POSIX fixture only");
+  if (process.platform !== "linux") throw new Error("POSIX fixture only");
   const child = Bun.spawn([process.execPath, "--fixture"], {
     cwd: "/",
     env: {},

@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { browserSocketUrl, connectCdp } from "../src/browser/people/cdp";
+import { connectCdp } from "../src/browser/people/cdp";
+import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 
 // Buddy's frame and whether his window shows it, in a real browser (F60's
 // addendum of 2026-11-20). The frame stays alive inside a closed window
@@ -22,8 +22,6 @@ import { browserSocketUrl, connectCdp } from "../src/browser/people/cdp";
 const chrome: string | null = (() => {
   const named = process.env.LAZURIO_TEST_CHROME;
   if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
   for (const name of [
     "google-chrome",
     "google-chrome-stable",
@@ -35,10 +33,14 @@ const chrome: string | null = (() => {
   }
   return null;
 })();
-const posix = process.platform !== "win32";
 const uid = process.getuid?.() ?? -1;
 
 const buddyOrigin = "https://buddy.example.lazurio.io";
+// A one-pixel PNG for his picture.
+const pixel = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 // Buddy's frame: ready, then it asks for an explanation; every message from
 // its parent is told back to the parent.
@@ -100,19 +102,12 @@ async function headlessChrome(executable: string) {
       "--disable-features=IsolateOrigins,site-per-process",
       // The runners' Linux user namespaces refuse Chrome's own sandbox;
       // only this test's loopback page and its stand-in frame are opened.
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     { stdout: "ignore", stderr: "ignore" },
   );
-  const portFile = join(profile, "DevToolsActivePort");
-  const started = Date.now();
-  while (!existsSync(portFile)) {
-    if (Date.now() - started > 45_000) throw new Error("Chrome did not start");
-    await Bun.sleep(100);
-  }
-  const port = Number((await readFile(portFile, "utf8")).split("\n")[0]);
-  const cdp = await connectCdp(await browserSocketUrl(port));
+  const cdp = await connectCdp(await chromeDevToolsSocket(profile));
   const { targetId } = (await cdp.send("Target.createTarget", {
     url: "about:blank",
   })) as { targetId: string };
@@ -123,15 +118,26 @@ async function headlessChrome(executable: string) {
   cdp.onEvent((event) => {
     if (event.method !== "Fetch.requestPaused" || event.sessionId !== sessionId)
       return;
-    const { requestId } = event.params as { requestId: string };
+    const { requestId, request } = event.params as {
+      requestId: string;
+      request: { url: string };
+    };
+    // His picture, so that the bubble shows (F60's addendum of 2026-12-09);
+    // anything else is his page.
+    const picture = new URL(request.url).pathname === "/assets/avatar.webp";
     void cdp
       .send(
         "Fetch.fulfillRequest",
         {
           requestId,
           responseCode: 200,
-          responseHeaders: [{ name: "content-type", value: "text/html" }],
-          body: Buffer.from(framePage).toString("base64"),
+          responseHeaders: [
+            {
+              name: "content-type",
+              value: picture ? "image/png" : "text/html",
+            },
+          ],
+          body: (picture ? pixel : Buffer.from(framePage)).toString("base64"),
         },
         sessionId,
       )
@@ -181,7 +187,7 @@ const state = () =>
   `({ frames: buddyTest.frames(), received: [...buddyTest.received], playing: buddyTest.playing() })`;
 type State = { frames: number; received: string[]; playing: string | null };
 
-test.skipIf(chrome === null || !posix || uid === 0)(
+test.skipIf(chrome === null || uid === 0)(
   "the frame hears whether the window shows it, in order, and stays alive in a closed window",
   async () => {
     if (chrome === null) return;
@@ -193,6 +199,13 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       await until(
         () => browser.evaluate("typeof buddyTest === 'object'"),
         (ready) => ready === true,
+        15_000,
+      );
+      // His picture loaded: the launcher is there (F60's addendum of
+      // 2026-12-09).
+      await until(
+        () => browser.evaluate("buddyTest.bubble.model()?.shown === true"),
+        (shown) => shown === true,
         15_000,
       );
       // The person opens the window; the frame loads, hears it is shown,

@@ -30,10 +30,10 @@ import {
 
 // The brain onto the person's private vault in the Personalspace
 // (`personalspace/<login>_GEN3/gbrain`, the repository `personal.gen3.json`
-// declares as `gbrain.repository`), as Machines' `Vault` puts it there today
-// (HumanAndMachine-ai/Machines `workloads/workspace-vm/hermes-service.py`):
-// the same reading of what is there, the same decision and the same steps,
-// so a brain one of them connected is connected for the other.
+// declares as `gbrain.repository`), or a coordinator's onto the vault its
+// folder declares the same way (`./coordinator.ts`). It reads what is there,
+// decides one of these and takes its steps; a brain already connected stays
+// as it is.
 //   waits    nothing declared yet, no GitHub sign-in, no branch yet, or Buddy
 //            is working: the next run tries again
 //   stop     something a person decides (pages off the vault, a checkout
@@ -44,13 +44,15 @@ import {
 //            git durability and the refresh timer is switched on
 // Every result is a closed label; no page, path of the person's or key.
 
+/** `directory` holds the declaring file; the vault's checkout is its
+ * `gbrain`. */
 export type VaultDeclaration =
   | Readonly<{ state: "none" | "ambiguous" }>
   | Readonly<{
       state: "unreadable" | "unknown-shape" | "foreign-owner";
-      personalspace: string;
+      directory: string;
     }>
-  | Readonly<{ state: "declared"; personalspace: string; repo: string }>;
+  | Readonly<{ state: "declared"; directory: string; repo: string }>;
 
 const repoPattern =
   /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
@@ -68,6 +70,29 @@ const record = (value: unknown): Readonly<Record<string, unknown>> | null =>
     ? (value as Readonly<Record<string, unknown>>)
     : null;
 
+/** The vault that `document`, read from `directory`, declares as
+ * `gbrain.repository.github_repo`: a repository of the account `owner`, and
+ * not `own`, that account's Personalspace or root repository. */
+export function declaredVault(
+  directory: string,
+  document: unknown,
+  owner: string,
+  own: unknown,
+): VaultDeclaration {
+  if (document === null) return { state: "unreadable", directory };
+  const gbrain = record(record(document)?.gbrain);
+  if (gbrain === null || !("repository" in gbrain)) return { state: "none" };
+  const repo = record(gbrain.repository)?.github_repo;
+  if (typeof repo !== "string" || !repoPattern.test(repo))
+    return { state: "unknown-shape", directory };
+  if (
+    (repo.split("/")[0] as string).toLowerCase() !== owner.toLowerCase() ||
+    (typeof own === "string" && own.toLowerCase() === repo.toLowerCase())
+  )
+    return { state: "foreign-owner", directory };
+  return { state: "declared", directory, repo };
+}
+
 /** The vault one Personalspace declares; `manifests` holds each
  * `personalspace/<login>_GEN3` with its parsed `personal.gen3.json` (null
  * where it is not JSON). */
@@ -77,27 +102,18 @@ export function vaultDeclarationOf(
   if (manifests.length === 0) return { state: "none" };
   if (manifests.length > 1) return { state: "ambiguous" };
   const [personalspace, document] = manifests[0] as readonly [string, unknown];
-  if (document === null) return { state: "unreadable", personalspace };
   const doc = record(document);
-  const gbrain = record(doc?.gbrain);
-  if (gbrain === null || !("repository" in gbrain)) return { state: "none" };
-  const repository = record(gbrain.repository);
-  const repo = repository?.github_repo;
-  if (typeof repo !== "string" || !repoPattern.test(repo))
-    return { state: "unknown-shape", personalspace };
   // The vault belongs to the account that owns the Personalspace, and it is
   // not the Personalspace repository itself.
   const named = record(doc?.owner)?.github_username;
-  const owner =
+  return declaredVault(
+    personalspace,
+    document,
     typeof named === "string" && named !== ""
       ? named
-      : basename(personalspace).replace(/_GEN3$/, "");
-  if ((repo.split("/")[0] as string).toLowerCase() !== owner.toLowerCase())
-    return { state: "foreign-owner", personalspace };
-  const own = record(doc?.repository)?.github_repo;
-  if (typeof own === "string" && own.toLowerCase() === repo.toLowerCase())
-    return { state: "foreign-owner", personalspace };
-  return { state: "declared", personalspace, repo };
+      : basename(personalspace).replace(/_GEN3$/, ""),
+    record(doc?.repository)?.github_repo,
+  );
 }
 
 /** The one Personalspace manifest of the Folder `folder`. */
@@ -242,6 +258,9 @@ export type VaultHost = Readonly<{
   paths: BrainPaths;
   /** The Folder, `~/Lazurio`. */
   folder: string;
+  /** The vault of a coordinator's brain; without it the one the Folder's
+   * Personalspace declares. */
+  declaration?: VaultDeclaration | undefined;
   /** The gbrain command of the release the brain runs. */
   command: string;
   /** The person's gh, for git's credential in the vault only. */
@@ -399,7 +418,7 @@ export async function observeVault(
   host: VaultHost,
   state: BrainState,
 ): Promise<VaultObservation> {
-  const declaration = await vaultDeclaration(host.folder);
+  const declaration = host.declaration ?? (await vaultDeclaration(host.folder));
   const seen = {
     declaration,
     githubSignedIn: false,
@@ -421,7 +440,7 @@ export async function observeVault(
   };
   if (declaration.state !== "declared") return Object.freeze(seen);
   const { repo } = declaration;
-  const vaultPath = join(declaration.personalspace, "gbrain");
+  const vaultPath = join(declaration.directory, "gbrain");
   const vaultDir = await realpath(vaultPath).catch(() => vaultPath);
   seen.vaultDir = vaultDir;
   if (

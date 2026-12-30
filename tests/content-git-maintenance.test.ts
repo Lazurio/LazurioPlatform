@@ -22,8 +22,6 @@ import { runTool } from "../src/tools/status";
 // `workspace/` right after a refusal failed now and then. Real git, a private
 // home and a local bare remote; nothing of the machine's configuration.
 
-const supported = ["darwin", "linux"].includes(process.platform);
-const posixTest = test.skipIf(!supported);
 const identity = { name: "Test", email: "test@example.com" } as const;
 
 async function scratch() {
@@ -36,7 +34,6 @@ async function scratch() {
   const git = processContentGit({
     path: process.env.PATH,
     home,
-    platform: process.platform,
     run: runTool,
     // Git writes every command it runs, and each one it starts, here.
     env: { GIT_TRACE: trace },
@@ -44,38 +41,34 @@ async function scratch() {
   return { root, home, trace, git };
 }
 
-posixTest(
-  "a commit and a push of Lazurio start no background maintenance",
-  async () => {
-    const { root, trace, git } = await scratch();
-    try {
-      const checkout = join(root, "checkout");
-      await mkdir(checkout);
-      await writeFile(join(checkout, "README.md"), "x\n");
-      expect(await git.commitAll(checkout, "First", identity)).toEqual({
-        ok: true,
-      });
-      // The bare remote stands for GitHub: its own receive-pack's maintenance
-      // (`receive.autogc`, the server's side, which never runs on this
-      // machine with a real remote) is off, so the trace holds only what
-      // Lazurio runs.
-      const remote = join(root, "remote.git");
-      expect(
-        spawnSync("git", ["init", "--quiet", "--bare", remote]).status,
-      ).toBe(0);
-      expect(
-        spawnSync("git", ["-C", remote, "config", "receive.autogc", "false"])
-          .status,
-      ).toBe(0);
-      expect(await git.push(checkout, { url: remote })).toEqual({ ok: true });
-      const commands = await readFile(trace, "utf8");
-      // The writes ran, and nothing of git's maintenance did.
-      expect(commands).toContain("built-in: git commit");
-      expect(commands).toContain("built-in: git push");
-      expect(commands).not.toContain("maintenance run");
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-  30_000,
-);
+test("a commit and a push of Lazurio start no background maintenance", async () => {
+  const { root, trace, git } = await scratch();
+  try {
+    const checkout = join(root, "checkout");
+    await mkdir(checkout);
+    await writeFile(join(checkout, "README.md"), "x\n");
+    expect(await git.commitAll(checkout, "First", identity)).toEqual({
+      ok: true,
+    });
+    // The bare remote stands for GitHub: its own receive-pack's maintenance
+    // (`receive.autogc`, the server's side, which never runs on this
+    // machine with a real remote) is off, so the trace holds only what
+    // Lazurio runs.
+    const remote = join(root, "remote.git");
+    expect(spawnSync("git", ["init", "--quiet", "--bare", remote]).status).toBe(
+      0,
+    );
+    expect(
+      spawnSync("git", ["-C", remote, "config", "receive.autogc", "false"])
+        .status,
+    ).toBe(0);
+    expect(await git.push(checkout, { url: remote })).toEqual({ ok: true });
+    const commands = await readFile(trace, "utf8");
+    // The writes ran, and nothing of git's maintenance did.
+    expect(commands).toContain("built-in: git commit");
+    expect(commands).toContain("built-in: git push");
+    expect(commands).not.toContain("maintenance run");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 30_000);

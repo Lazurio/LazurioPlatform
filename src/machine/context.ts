@@ -13,13 +13,15 @@ import {
   parseAssignmentReceipt,
   resolveAssignedContext,
 } from "./assignment";
+import { projectHandoverServices } from "./handover-services";
 import schema from "./lazurio-machine.v1.schema.json";
 
-// Types describe the upstream wire contract; only the exact vendored schema
-// validates it. No coercion, defaults, reference downloads or extra properties.
+// The pinned schema validates the whole document after the read-only F32
+// projection. No coercion, defaults, reference downloads or extra properties.
 // Exactly one branch applies, distinguished by machine.kind: an Organization
-// workspace VM on a virtualization host, or the one hosted personal VM of a
-// person on a provider estate. Owner and host kinds never mix across branches.
+// workspace VM on a virtualization host or provider estate, or the one hosted
+// personal VM of a person on a provider estate. Ownership stays independent
+// of the Organization VM's placement (decision 0263).
 type MachineOperator = Readonly<{
   os_user: string;
   home: string;
@@ -83,37 +85,15 @@ export type OrganizationAssignment =
 // docs/server-services.md §2.1): each one's id and kind, its one
 // productionspace repository and the loopback port of its page. Only the
 // Organization branch carries it, and Machines writes it together with the
-// `services` assignment. The handover is read with it exactly as written.
+// `services` assignment. Only current services survive the F32 projection.
 // The catalog reads it, only where the assignment is `services`
 // (`serverServicesOf` in src/organizations/catalog.ts): Productionspace
-// lists the services that name a repository, and a service's page opens on
-// this Environment's loopback in its Environment browser (decision F32's
-// addendum of 2026-10-24). The page's path is not here: the Platform knows
-// it per kind (src/organizations/server-services.ts).
+// lists the services that name a repository.
 export type MachineService = Readonly<{
   id: string;
-  kind:
-    | "ai-pool"
-    | "ai-gateway"
-    | "http"
-    | "diagnostics"
-    | "public-entry"
-    | "dns01";
+  kind: "http" | "diagnostics" | "public-entry" | "dns01";
   repository?: string;
   page_port?: number;
-}>;
-// A Personal Environment's own AI pool (root decision 0181, addendum of
-// 2026-11-05; Machines workloads/workspace-vm/personal-ai-pool.ts): at most
-// one, the fork it runs and the loopback port of its Management Center, never
-// a hostname. Only the personal branch carries it, never on an auth-sourced
-// handover, and Machines writes it only for a Platform that reads it. The
-// catalog lists it in the Personalspace group (`serverServicesOf` in
-// src/organizations/catalog.ts, decision F32's addendum of 2026-11-05).
-export type PersonalMachineService = Readonly<{
-  id: "ai-pool";
-  kind: "ai-pool";
-  repository: "Lazurio/CLIProxyAPI";
-  page_port: number;
 }>;
 // How the Machine is entered through its workspace gateway, rendered by
 // Machines from the same route catalog as the gateway (Machines 0.12.93).
@@ -134,7 +114,10 @@ export type PersonalMachineService = Readonly<{
 // decision 0210, Machines #811, F61's addendum of 2026-10-22) only on a
 // personal VM that declares Buddy: the origin and loopback port of his own T3
 // Code, of the same base host as the Launchpad's origin; the work branch of
-// the schema forbids it.
+// the schema forbids it. `chat_panel` (Machines #2120, F36's addendum of
+// 2026-12-23) only on a work VM whose Deployment Repo permits Chat's own left
+// panel; the personal branch forbids it. The binding does not record it: the
+// shell document reads it here on every read (`readShellInputs`).
 export type MachineEntry = Readonly<{
   launchpad: Readonly<{
     external_origin: string;
@@ -153,17 +136,16 @@ export type MachineEntry = Readonly<{
   environment_relay?: Readonly<{ socket: string }>;
   sign_out?: Readonly<{ path: string }>;
   audience?: "public";
+  chat_panel?: true;
   // Buddy GEN4 (plan LZD-0033, Machines#1398): `generation: 4`, his folder
   // and profile, and his window's origin where kept, served by the shared
   // T3 Code; no port of his own.
-  buddy?:
-    | Readonly<{ external_origin: string; listen_port: number }>
-    | Readonly<{
-        generation: 4;
-        folder: string;
-        profile: "buddy" | "employee";
-        external_origin?: string;
-      }>;
+  buddy?: Readonly<{
+    generation: 4;
+    folder: string;
+    profile: "buddy";
+    external_origin?: string;
+  }>;
 }>;
 // This Environment's own vault (root decision 0198 point 1, DEV-6631 contract
 // C2): the network's Lazurio Vaultwarden, the technical account the network
@@ -191,13 +173,21 @@ type MachineInstalled = Readonly<{
   deployment_head: string;
   recorded_at: string;
 }>;
+type ProviderEstate = Readonly<{
+  kind: "provider-estate";
+  estate_id: string;
+  custody_repository: string;
+  record_path: string;
+}>;
 export type OrganizationWorkspaceContext = Readonly<{
   schema_version: "lazurio.machine.v1";
   machine: Readonly<{
     id: string;
     kind: "workspace-vm";
     name: string;
-    vmid: number;
+    // Required on Proxmox, absent on a standalone VM; the wire schema
+    // enforces the pair with host.kind.
+    vmid?: number;
   }>;
   owner: Readonly<{
     kind: "organization";
@@ -206,16 +196,19 @@ export type OrganizationWorkspaceContext = Readonly<{
     /** The GitHub Organization's immutable id (#1281), where Machines
      * writes it. */
     organization_id?: number;
+    root_repository?: Readonly<{ locator: string; repository_id: number }>;
     team?: string;
     assignment?: OrganizationAssignment;
   }>;
   operator: MachineOperator;
-  host: Readonly<{
-    kind: "virtualization-host";
-    machine_id: string;
-    custody_repository: string;
-    provider: string;
-  }>;
+  host:
+    | Readonly<{
+        kind: "virtualization-host";
+        machine_id: string;
+        custody_repository: string;
+        provider: string;
+      }>
+    | ProviderEstate;
   network?: MachineNetwork;
   relationships?: MachineRelationships<"work">;
   access_service?: MachineAccessService;
@@ -224,12 +217,16 @@ export type OrganizationWorkspaceContext = Readonly<{
   // helper's session proof and whose sessions it accepts. Machines writes it
   // only together with the attach route, for a Platform that reads it.
   computers?: MachineComputers;
+  // The type of the Environment (Machines plan LZD-0059): only a Sensitive
+  // Environment's handover carries it, and it never changes.
+  environment?: MachineEnvironmentType;
   entry?: MachineEntry;
   vault?: MachineVault;
   services?: readonly MachineService[];
   installed: MachineInstalled;
   account: null;
 }>;
+export type MachineEnvironmentType = Readonly<{ type: "sensitive" }>;
 export type MachineComputers = Readonly<{
   session_check_url: string;
   assigned_subject: string;
@@ -254,18 +251,12 @@ export type PersonalMachineContext = Readonly<{
       }>
     | Readonly<{ kind: "account" } & MachineAccount>;
   operator: MachineOperator;
-  host: Readonly<{
-    kind: "provider-estate";
-    estate_id: string;
-    custody_repository: string;
-    record_path: string;
-  }>;
+  host: ProviderEstate;
   network: MachineNetwork;
   relationships?: MachineRelationships<"personal">;
   access_service?: MachineAccessService;
   entry?: MachineEntry;
   vault?: MachineVault;
-  services?: readonly PersonalMachineService[];
   installed: MachineInstalled;
   account: null;
 }>;
@@ -343,10 +334,24 @@ function readHere(input: unknown): boolean {
 export function parseMachineHandover(bytes: Uint8Array): MachineHandover {
   try {
     if (bytes.byteLength > 1024 * 1024) throw new Error("Oversized context");
-    const input: unknown = parseUniqueJson(
+    const raw = parseUniqueJson(
       new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
     );
-    if (!validate(input)) throw new Error("Schema mismatch");
+    let input: MachineHandover;
+    if (validate(raw)) input = raw;
+    else {
+      const projected = projectHandoverServices(raw);
+      if (projected === raw || !validate(projected))
+        throw new Error("Schema mismatch");
+      input = projected;
+    }
+    if (
+      input.owner.kind === "organization" &&
+      input.owner.root_repository &&
+      input.owner.root_repository.locator.split("/")[0]?.toLowerCase() !==
+        input.owner.organization
+    )
+      throw new Error("Root belongs to another Organization");
     if (!readHere(input)) throw new Error("Not read by this Platform");
     freeze(input);
     return input;
@@ -426,7 +431,7 @@ export const productionMachineContextSource: MachineContextSource =
 
 // Read-only. A root-issued identity is descriptive context, never an access grant.
 // The production location/custodian cannot be overridden through CLI/env flags.
-// The handover as written, auth-sourced or not: what `machine inspect` prints.
+// Inspection returns the projected handover with the original file digest.
 export async function readMachineHandover(
   source: MachineContextSource = productionMachineContextSource,
 ) {

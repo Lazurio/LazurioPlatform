@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { initializeFolder } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import { instructionTemplateRevision } from "../src/folder/render";
+import { messages } from "../src/launchpad/messages";
+import { noMemory } from "../src/launchpad/update-notice";
 import {
   createUpdatePill,
   createUpdatePoller,
@@ -11,7 +13,7 @@ import {
   type PillInput,
   type PillStatus,
 } from "../src/launchpad/update-pill";
-import { pillVisible } from "../src/launchpad/update-view";
+import { updateCard } from "../src/launchpad/update-view";
 import { acquireFileLock } from "../src/platform/flock";
 import { type UpdateError, updateError } from "../src/update/errors";
 import { refreshFolderWhenBehind } from "../src/update/folder-refresh";
@@ -846,6 +848,7 @@ test("the pill runs the one check use case and applies only what it showed", asy
     checkedAt: null,
     action: null,
   });
+  expect(await pill.offered()).toBeNull();
   expect(world.origin.requests).toEqual([]);
   // A click for a version no check verified is refused and triggers a check.
   expect(await pill.apply("1.1.0")).toEqual({
@@ -864,10 +867,14 @@ test("the pill runs the one check use case and applies only what it showed", asy
     notesUrl: "https://github.com/Lazurio/LazurioPlatform/releases/tag/v1.1.0",
   });
   const requests = world.origin.requests.length;
-  // Status never touches the network.
+  // Status never touches the network, nor does what the shell announces.
   await pill.status();
+  expect(await pill.offered()).toBe("1.1.0");
   expect(world.origin.requests).toHaveLength(requests);
   expect(await pill.apply("1.0.0")).toMatchObject({ kind: "stale" });
+  // That click started a check, which hides nothing.
+  expect((await pill.status()).state).toBe("checking");
+  expect(await pill.offered()).toBe("1.1.0");
   await settled();
   expect(await pill.apply("not a version")).toMatchObject({
     kind: "error",
@@ -879,6 +886,7 @@ test("the pill runs the one check use case and applies only what it showed", asy
   });
   expect(activator.starts).toEqual(["1.1.0"]);
   expect((await pill.status()).state).toBe("downloading");
+  expect(await pill.offered()).toBeNull();
   // One at a time.
   expect(await pill.apply("1.1.0")).toMatchObject({
     kind: "error",
@@ -894,6 +902,7 @@ test("the pill runs the one check use case and applies only what it showed", asy
     action: "retry",
     error: { code: "self-check-failed" },
   });
+  expect(await pill.offered()).toBe("1.1.0");
   // The retry is the same click.
   expect(await pill.apply("1.1.0")).toEqual({
     kind: "started",
@@ -908,6 +917,7 @@ test("the pill runs the one check use case and applies only what it showed", asy
     action: null,
     stateInvalid: "update/pending.json",
   });
+  expect(await pill.offered()).toBeNull();
   expect(await pill.apply("1.1.0")).toMatchObject({
     kind: "error",
     code: "state-invalid",
@@ -916,75 +926,93 @@ test("the pill runs the one check use case and applies only what it showed", asy
   expect(activator.starts).toEqual(["1.1.0", "1.1.0"]);
 });
 
-test.skipIf(process.platform === "win32")(
-  "the pill never shows the Folder's refresh, and the Launchpad's update that finds nothing newer refreshes it",
-  async () => {
-    world = await createWorld();
-    await world.release("1.0.0");
-    const folder = join(world.root, "Lazurio");
-    await initializeFolder(folder, {
-      os: executionOs(process.platform),
-      access: "local",
-      purpose: "human",
-      locale: "en",
-      detail: "concise",
-      coordination: "direct",
-    });
-    await renderedBy(folder, "base-instructions-8");
-    const { run, calls } = refreshRunner(world.base);
-    const environment = world.environment("1.0.0", {
-      folder,
-      refreshFolder: (refreshed, product) =>
-        refreshFolderWhenBehind({
-          base: world.base,
-          folder: refreshed,
-          product,
-          env: {},
-          run,
-        }),
-    });
-    const pill = createUpdatePill({
-      environment,
-      activator: fakeActivator(),
-      poller: { startupDelayMs: 3_600_000, intervalMs: 3_600_000, jitterMs: 0 },
-      now: () => now,
-    });
-    // A Folder behind the product is nothing a person sees: no field, no
-    // pill, no line.
-    const shown = await pill.status();
-    expect(Object.keys(shown)).not.toContain("folderRefresh");
-    expect(pillVisible(shown)).toBe(false);
-    // Agents still read it.
-    expect((await readStatus(environment)).folderRefresh).toEqual({
-      folder,
-      recorded: "base-instructions-8",
-      product: instructionTemplateRevision,
-    });
-    // Nová karta's Aktualizovat: nothing newer, so the Folder's refresh runs
-    // as `lazurio update` would run it, and people read only "current".
-    expect(await pill.updateNow()).toEqual({
-      part: "product",
-      result: "current",
-      version: "1.0.0",
-    });
-    expect(calls.map((call) => call.command[0])).toEqual(["profile-update"]);
-    expect(
-      JSON.parse(
-        await readFile(join(folder, ".lazurio/instructions.json"), "utf8"),
-      ).templateRevision,
-    ).toBe(instructionTemplateRevision);
-    expect((await readStatus(environment)).folderRefresh).toBeNull();
-    // While another update holds the update lock, that one refreshes: the
-    // Launchpad leaves it alone.
-    await renderedBy(folder, "base-instructions-8");
-    const holder = await acquireFileLock(layout(world.base).lock, {
-      timeoutMs: 0,
-    });
-    try {
-      expect(await pill.updateNow()).toMatchObject({ result: "current" });
-    } finally {
-      await holder.release();
-    }
-    expect(calls).toHaveLength(1);
-  },
-);
+test("the pill never shows the Folder's refresh, and the Launchpad's update that finds nothing newer refreshes it", async () => {
+  world = await createWorld();
+  await world.release("1.0.0");
+  const folder = join(world.root, "Lazurio");
+  await initializeFolder(folder, {
+    os: executionOs(process.platform),
+    access: "local",
+    purpose: "human",
+    locale: "en",
+    detail: "concise",
+  });
+  await renderedBy(folder, "base-instructions-8");
+  const { run, calls } = refreshRunner(world.base);
+  const environment = world.environment("1.0.0", {
+    folder,
+    refreshFolder: (refreshed, product) =>
+      refreshFolderWhenBehind({
+        base: world.base,
+        folder: refreshed,
+        product,
+        env: {},
+        run,
+      }),
+  });
+  const pill = createUpdatePill({
+    environment,
+    activator: fakeActivator(),
+    poller: { startupDelayMs: 3_600_000, intervalMs: 3_600_000, jitterMs: 0 },
+    now: () => now,
+  });
+  // A Folder behind the product is nothing a person sees: no field, no
+  // pill, no line.
+  const shown = await pill.status();
+  expect(Object.keys(shown)).not.toContain("folderRefresh");
+  expect(
+    updateCard({
+      status: shown,
+      memory: noMemory,
+      refused: null,
+      copy: messages("en"),
+      now: now.getTime(),
+    }),
+  ).toBeNull();
+  // Agents still read it.
+  expect((await readStatus(environment)).folderRefresh).toEqual({
+    folder,
+    recorded: "base-instructions-8",
+    product: instructionTemplateRevision,
+  });
+  // Nová karta's Aktualizovat: nothing newer, so the Folder's refresh runs
+  // as `lazurio update` would run it, and people read only "current".
+  expect(await pill.updateNow()).toEqual({
+    part: "product",
+    result: "current",
+    version: "1.0.0",
+  });
+  expect(calls.map((call) => call.command[0])).toEqual(["profile-update"]);
+  expect(
+    JSON.parse(
+      await readFile(join(folder, ".lazurio/instructions.json"), "utf8"),
+    ).templateRevision,
+  ).toBe(instructionTemplateRevision);
+  expect((await readStatus(environment)).folderRefresh).toBeNull();
+  // While another update holds the update lock, that one refreshes: the
+  // Launchpad leaves it alone.
+  await renderedBy(folder, "base-instructions-8");
+  const holder = await acquireFileLock(layout(world.base).lock, {
+    timeoutMs: 0,
+  });
+  try {
+    expect(await pill.updateNow()).toMatchObject({ result: "current" });
+  } finally {
+    await holder.release();
+  }
+  expect(calls).toHaveLength(1);
+});
+
+test("the pill says where its error comes from: the update run or the check (#1530)", () => {
+  const network = updateError("network-unavailable");
+  const offered = { status: status({ lastCheck: check("1.1.0") }) };
+  expect(derive(offered).errorSource).toBeNull();
+  expect(derive({ ...offered, checkError: network }).errorSource).toBe("check");
+  expect(
+    derive({
+      ...offered,
+      checkError: network,
+      activation: { inFlight: false, failure: updateError("disk-full") },
+    }),
+  ).toMatchObject({ errorSource: "update", error: { code: "disk-full" } });
+});

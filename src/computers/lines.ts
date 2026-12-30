@@ -111,7 +111,7 @@ export const appUpdateTool = "lazurio_app_update";
 
 /** What an agent is told while the application updates itself. */
 export function updatingMessage(name: string): string {
-  return `Aplikace Lazurio Agent Desktop na počítači ${name} se aktualizuje. Zkuste to za chvíli, asi za minutu. (Lazurio Agent Desktop on computer ${name} is updating. Try again in about a minute.)`;
+  return `Lazurio App na počítači ${name} se aktualizuje. Zkuste to za chvíli, asi za minutu. (Lazurio App on computer ${name} is updating. Try again in about a minute.)`;
 }
 
 /** What the agent that asked for the update hears when the session ends

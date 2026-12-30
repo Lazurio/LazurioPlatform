@@ -1,5 +1,4 @@
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +11,7 @@ import { sweepCookies } from "../src/browser/people/cookies";
 import { browserLaunchFlags } from "../src/browser/units";
 
 // Proof for LazurioPlatform#504 (F39's addendum of 2026-10-18), run by hand on
-// macOS or Linux with a Chrome: `bun run scripts/proof-browser-loopback-entry.ts`
+// Linux with a Chrome: `bun run scripts/proof-browser-loopback-entry.ts`
 // (`CHROME=<path>` picks the binary). Nothing here touches the network: every
 // name the proof opens resolves to a stand-in for the gateway's loopback
 // entry, a TLS listener on 127.0.0.1 with a throwaway self-signed certificate
@@ -37,8 +36,6 @@ const seedHosts = ["auth.lazurio.ai", "dashboard.lazurio.ai", "github.com"];
 
 function chromeBinary(): string {
   if (process.env.CHROME) return process.env.CHROME;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
   const found = execFileSync(
     "sh",
     [

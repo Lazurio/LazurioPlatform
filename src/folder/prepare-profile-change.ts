@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   planChatgptAppsChange,
   planFolderChange,
+  planMessageApprovalChange,
   planOrganizationSettingsChange,
   planOwnInstructionsChange,
   planProfileChange,
@@ -13,13 +14,14 @@ import { inspectOutput } from "./inventory";
 import { withFolderOperationLock } from "./lock";
 import type { MachineBinding } from "./machine-binding";
 import {
+  changedOutputPaths,
   type OutputPath,
   outputFile,
-  outputPaths,
+  ownedOutputPaths,
+  recordedOutputEntries,
   stagedName,
 } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
-import { executionOs } from "./platform";
 import { derivePreset, type PresetName } from "./presets";
 import { readFolderState, readOwnedStateFile } from "./read-state";
 import {
@@ -109,6 +111,11 @@ export type FolderChangeRequest =
       expectedRevision: number;
       /** `{ text }`: the whole next text, or null to remove them. */
       edit: unknown;
+    }>
+  | Readonly<{
+      kind: "message-approval";
+      expectedRevision: number;
+      required: unknown;
     }>;
 
 function planRequestedChange(
@@ -146,6 +153,14 @@ function planRequestedChange(
       state.manifest,
       request.expectedRevision,
       request.allowed,
+      inspect,
+    );
+  if (request.kind === "message-approval")
+    return planMessageApprovalChange(
+      state.preferences,
+      state.manifest,
+      request.expectedRevision,
+      request.required,
       inspect,
     );
   if (request.kind === "own-instructions")
@@ -201,8 +216,6 @@ export async function prepareFolderChangeLocked(
   if (stateRoot.dev !== root.dev)
     throw new Error("Cross-filesystem preparation is unsupported");
   const state = await readFolderState(stateDirectory);
-  if (state.preferences.profile.os !== executionOs(process.platform))
-    throw new Error("Stored profile does not match execution Machine");
   const plan = await planRequestedChange(state, request, (path) =>
     inspectOutput(folder, path),
   );
@@ -218,7 +231,7 @@ export async function prepareFolderChangeLocked(
   // schema 2) is created: its previous identity is recorded as null, and the
   // planner has already required that nothing is at its path.
   const before: Partial<Record<OutputPath, FileIdentity | null>> = {};
-  for (const path of outputPaths) {
+  for (const path of ownedOutputPaths) {
     if (plan.previous[path] === undefined) {
       before[path] = null;
       continue;
@@ -262,16 +275,16 @@ export async function prepareFolderChangeLocked(
   );
   await checkpoint("manifest");
   const staged: Partial<Record<OutputPath, FileIdentity>> = {};
-  for (const path of outputPaths) {
+  for (const [path, output] of recordedOutputEntries(plan.desired)) {
     const stat = await writeNew(
       join(directory, stagedName(path)),
-      plan.desired[path].content,
+      output.content,
     );
     staged[path] = { dev: String(stat.dev), ino: String(stat.ino) };
     if (path === "AGENTS.md") await checkpoint("instructions");
   }
   await checkpoint("manual");
-  for (const path of outputPaths) {
+  for (const path of changedOutputPaths(plan.previous, plan.desired)) {
     const observed = await inspectOutput(folder, path);
     const previous = before[path];
     if (previous === null || previous === undefined) {
@@ -328,6 +341,9 @@ export async function prepareFolderChangeLocked(
     ...(plan.bindingRebound === undefined
       ? {}
       : { bindingRebound: plan.bindingRebound }),
+    ...(plan.personTextWithheld === true
+      ? { personTextWithheld: true as const }
+      : {}),
   };
 }
 

@@ -1,12 +1,12 @@
 // The units of the brain as the interim installer writes them (buddy-install.sh
-// 2026-10-30.7, GBrain v0.60.315.0-lazurio.1), byte for byte as they are on
-// a Personal Environment it installed. They hold no secret: the server reads
+// 2026-10-30.7, GBrain v0.60.315.0-lazurio.1), as they are on a Personal
+// Environment it installed: every directive byte for byte. They hold no secret: the server reads
 // its owner credential from its 0600 file at start.
 
 export const interimServerUnit = `[Unit]
 Description=gbrain MCP memory server (Streamable HTTP, loopback 127.0.0.1:3131)
 Documentation=https://github.com/Lazurio/gbrain/blob/v0.60.315.0-lazurio.1/docs/mcp/DEPLOY.md
-# One server holds the PGLite brain. Every client (Executor, Hermes) connects
+# One server holds the PGLite brain. Every client connects
 # here with its own bearer token; nothing spawns a stdio gbrain next to it.
 StartLimitIntervalSec=300
 StartLimitBurst=10

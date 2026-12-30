@@ -174,112 +174,103 @@ const recorded = async (folder: string) =>
     ),
   );
 
-test.skipIf(process.platform === "win32")(
-  "folder-init records the entry; a changed entry is refreshed and recorded even when the Folder renders the same bytes",
-  async () => {
-    const preset = "hosted-organization-personal";
-    await withFolder(async (folder) => {
-      await initializeHandoverFolder(folder, {
-        preset,
-        machine: bindings.organizationEntry,
-        profile: presetProfile(preset, executionOs(process.platform)),
-      });
-      expect((await recorded(folder)).machine?.entry).toEqual(entry);
-      const thisMachine = join(folder, "manual", "this-machine.md");
-      const rendered = await readFile(thisMachine, "utf8");
-      expect(rendered).toContain(
-        "- Entry: this Environment's Launchpad is reached at `https://launchpad.workspace.example.lazurio.io` through the Organization's gateway (decision F16)",
-      );
-      // The same handover again: nothing to record.
-      expect(await refreshFolder(folder, bindings.organizationEntry)).toEqual({
-        kind: "unchanged",
-      });
-      // Machines renders another T3 Code route: no rendered text names it, yet
-      // the declaration changed, so it is recorded (declaration, not identity).
-      const moved = binding({
-        ...organizationHandover,
-        entry: {
-          ...entries.organization,
-          t3code: {
-            external_origin: "https://code.workspace.example.lazurio.io",
-          },
+test("folder-init records the entry; a changed entry is refreshed and recorded even when the Folder renders the same bytes", async () => {
+  const preset = "hosted-organization-personal";
+  await withFolder(async (folder) => {
+    await initializeHandoverFolder(folder, {
+      preset,
+      machine: bindings.organizationEntry,
+      profile: presetProfile(preset, executionOs(process.platform)),
+    });
+    expect((await recorded(folder)).machine?.entry).toEqual(entry);
+    const thisMachine = join(folder, "manual", "this-machine.md");
+    const rendered = await readFile(thisMachine, "utf8");
+    expect(rendered).toContain(
+      "- Entry: this Environment's Launchpad is reached at `https://launchpad.workspace.example.lazurio.io` through the Organization's gateway (decision F16)",
+    );
+    // The same handover again: nothing to record.
+    expect(await refreshFolder(folder, bindings.organizationEntry)).toEqual({
+      kind: "unchanged",
+    });
+    // Machines renders another T3 Code route: no rendered text names it, yet
+    // the declaration changed, so it is recorded (declaration, not identity).
+    const moved = binding({
+      ...organizationHandover,
+      entry: {
+        ...entries.organization,
+        t3code: {
+          external_origin: "https://code.workspace.example.lazurio.io",
         },
-      });
-      expect(await refreshFolder(folder, moved)).toEqual({
-        kind: "refreshed",
-        revision: 2,
-      });
-      expect(await readFile(thisMachine, "utf8")).toBe(rendered);
-      expect((await recorded(folder)).machine?.entry?.t3codeOrigin).toBe(
-        "https://code.workspace.example.lazurio.io",
-      );
-      expect(await refreshFolder(folder, moved)).toEqual({ kind: "unchanged" });
+      },
     });
-  },
-);
+    expect(await refreshFolder(folder, moved)).toEqual({
+      kind: "refreshed",
+      revision: 2,
+    });
+    expect(await readFile(thisMachine, "utf8")).toBe(rendered);
+    expect((await recorded(folder)).machine?.entry?.t3codeOrigin).toBe(
+      "https://code.workspace.example.lazurio.io",
+    );
+    expect(await refreshFolder(folder, moved)).toEqual({ kind: "unchanged" });
+  });
+});
 
-test.skipIf(process.platform === "win32")(
-  "a handover that gains or loses the entry re-renders the Folder through folder-refresh and the manual shows it",
-  async () => {
-    const preset = "hosted-organization-personal";
-    await withFolder(async (folder) => {
-      await initializeHandoverFolder(folder, {
-        preset,
-        machine: bindings.organization,
-        profile: presetProfile(preset, executionOs(process.platform)),
-      });
-      const thisMachine = join(folder, "manual", "this-machine.md");
-      expect(await readFile(thisMachine, "utf8")).not.toContain("- Entry:");
-      // Machines re-applied with the entry: the same Machine, re-rendered.
-      expect(await refreshFolder(folder, bindings.organizationEntry)).toEqual({
-        kind: "refreshed",
-        revision: 2,
-      });
-      expect((await recorded(folder)).machine?.entry).toEqual(entry);
-      expect(await readFile(thisMachine, "utf8")).toContain(
-        "- Entry: this Environment's Launchpad is reached at `https://launchpad.workspace.example.lazurio.io`",
-      );
-      expect(await refreshFolder(folder, bindings.organizationEntry)).toEqual({
-        kind: "unchanged",
-      });
-      // Removed again: re-rendered and recorded without it.
-      expect(await refreshFolder(folder, bindings.organization)).toEqual({
-        kind: "refreshed",
-        revision: 3,
-      });
-      expect(await readFile(thisMachine, "utf8")).not.toContain("- Entry:");
-      expect(Object.keys((await recorded(folder)).machine ?? {})).not.toContain(
-        "entry",
-      );
+test("a handover that gains or loses the entry re-renders the Folder through folder-refresh and the manual shows it", async () => {
+  const preset = "hosted-organization-personal";
+  await withFolder(async (folder) => {
+    await initializeHandoverFolder(folder, {
+      preset,
+      machine: bindings.organization,
+      profile: presetProfile(preset, executionOs(process.platform)),
     });
-  },
-);
+    const thisMachine = join(folder, "manual", "this-machine.md");
+    expect(await readFile(thisMachine, "utf8")).not.toContain("- Entry:");
+    // Machines re-applied with the entry: the same Machine, re-rendered.
+    expect(await refreshFolder(folder, bindings.organizationEntry)).toEqual({
+      kind: "refreshed",
+      revision: 2,
+    });
+    expect((await recorded(folder)).machine?.entry).toEqual(entry);
+    expect(await readFile(thisMachine, "utf8")).toContain(
+      "- Entry: this Environment's Launchpad is reached at `https://launchpad.workspace.example.lazurio.io`",
+    );
+    expect(await refreshFolder(folder, bindings.organizationEntry)).toEqual({
+      kind: "unchanged",
+    });
+    // Removed again: re-rendered and recorded without it.
+    expect(await refreshFolder(folder, bindings.organization)).toEqual({
+      kind: "refreshed",
+      revision: 3,
+    });
+    expect(await readFile(thisMachine, "utf8")).not.toContain("- Entry:");
+    expect(Object.keys((await recorded(folder)).machine ?? {})).not.toContain(
+      "entry",
+    );
+  });
+});
 
-test.skipIf(process.platform === "win32")(
-  "a personal VM records its entry and the manual names its own gateway, not an Organization's",
-  async () => {
-    const preset = "hosted-personal";
-    await withFolder(async (folder) => {
-      await initializeHandoverFolder(folder, {
-        preset,
-        machine: bindings.personal,
-        profile: presetProfile(preset, executionOs(process.platform)),
-      });
-      expect(await refreshFolder(folder, bindings.personalEntry)).toEqual({
-        kind: "refreshed",
-        revision: 2,
-      });
-      expect((await recorded(folder)).machine?.entry).toEqual(
-        bindings.personalEntry.entry,
-      );
-      const rendered = await readFile(
-        join(folder, "manual", "this-machine.md"),
-        "utf8",
-      );
-      expect(rendered).toContain(
-        "- Entry: this Environment's Launchpad is reached at `https://launchpad.example.lazurio.io` through this Environment's gateway (decision F16)",
-      );
-      expect(rendered).not.toContain("Organization's gateway");
+test("a personal VM records its entry and the manual names its own gateway, not an Organization's", async () => {
+  const preset = "hosted-personal";
+  await withFolder(async (folder) => {
+    await initializeHandoverFolder(folder, {
+      preset,
+      machine: bindings.personal,
+      profile: presetProfile(preset, executionOs(process.platform)),
     });
-  },
-);
+    expect(await refreshFolder(folder, bindings.personalEntry)).toEqual({
+      kind: "refreshed",
+      revision: 2,
+    });
+    expect((await recorded(folder)).machine?.entry).toEqual(
+      bindings.personalEntry.entry,
+    );
+    const rendered = await readFile(
+      join(folder, "manual", "this-machine.md"),
+      "utf8",
+    );
+    expect(rendered).toContain(
+      "- Entry: this Environment's Launchpad is reached at `https://launchpad.example.lazurio.io` through this Environment's gateway (decision F16)",
+    );
+    expect(rendered).not.toContain("Organization's gateway");
+  });
+});

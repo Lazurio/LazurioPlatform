@@ -74,6 +74,8 @@ await run([
   "build",
   "src/cli.ts",
   "--compile",
+  // Leaves out the bun command line, which Lazurio never runs from itself.
+  "--trim",
   ...(target.bunTarget ? [`--target=${target.bunTarget}`] : []),
   "--no-compile-autoload-dotenv",
   "--no-compile-autoload-bunfig",

@@ -22,6 +22,19 @@ export type ShellCopy = Readonly<{
    * sign-out (F36's addendum of 2026-10-16). */
   accountSettings: string;
   signOut: string;
+  /** Chat's own panel (F36's addendum of 2026-12-23): its tools, named as
+   * the Launchpad names those pages, the profile and its entries. */
+  tools: string;
+  files: string;
+  integrations: string;
+  profile: string;
+  environments: string;
+  /** A newer Lazurio of the Environment (F36's addendum of 2026-12-29): what
+   * a press on the notice does, what puts it away, and what its dot at the
+   * profile says. */
+  updateOpen: string;
+  updateLater: string;
+  updateWaits: string;
   /** The name of an Environment without its own name, by kind: an
    * automated one is Pracovní, your own computer Váš počítač. */
   names: Readonly<Record<ShellEnvironmentKind, string>>;
@@ -65,6 +78,13 @@ export type ShellCopy = Readonly<{
   chat: string;
   apps: string;
   automate: string;
+  /** The products of the switch Lazurio Chat · Lazurio Bots
+   * (`<lazurio-product>`), the name of its button and of its menu, and of
+   * the name alone, which is the link home. */
+  products: Readonly<{ chat: string; automate: string }>;
+  productSwitch: string;
+  productMenu: string;
+  productHome: string;
   /** A missing app's title, with a token of `inKind`. */
   chatMissing: string;
   automateMissing: string;
@@ -121,16 +141,9 @@ export type ShellCopy = Readonly<{
   buddyNoticeFailed: string;
   buddyNoticeAnswered: string;
   buddyHello: string;
-  buddyNeedsSignIn: string;
   buddyNeedsMeeting: string;
-  buddySignIn: string;
   buddyMeet: string;
   buddyClose: string;
-  /** Buddy did not load here: no session at his origin, or no tailnet;
-   * the page cannot tell which (#1382). */
-  buddyUnreached: string;
-  /** The one step from there: his own page, where his gateway signs in. */
-  buddyOpen: string;
 }>;
 
 /** One word per kind of `lazurio.shell.v1`. */
@@ -142,6 +155,12 @@ function byKind(
   ) as Readonly<Record<ShellEnvironmentKind, string>>;
 }
 
+// Names, the same in both languages.
+const products = Object.freeze({
+  chat: "Lazurio Chat",
+  automate: "Lazurio Bots",
+});
+
 const en: ShellCopy = {
   rail: "Organizations",
   dashboard: "Dashboard",
@@ -151,6 +170,14 @@ const en: ShellCopy = {
   account: "Lazurio account",
   accountSettings: "Account settings",
   signOut: "Sign out",
+  tools: "Tools",
+  files: "Files",
+  integrations: "Integrations",
+  profile: "Profile",
+  environments: "Organizations and Environments",
+  updateOpen: "See the update",
+  updateLater: "Later",
+  updateWaits: "A new version is waiting: Lazurio {version}",
   names: byKind((kind) => kindShort(kind, "en")),
   kinds: byKind((kind) => kindShort(kind, "en")),
   kindLabels: byKind((kind) => kindLabel(kind, "en")),
@@ -179,6 +206,10 @@ const en: ShellCopy = {
   chat: "Chat",
   apps: "Apps",
   automate: "Automate",
+  products,
+  productSwitch: "{name}, switch",
+  productMenu: "Lazurio",
+  productHome: "{name} · Home",
   chatMissing: "Chat does not run {in this}",
   automateMissing: "Automate does not run {in this}",
   setupPrompt: "Finish setting up ({done} of {total})",
@@ -208,15 +239,10 @@ const en: ShellCopy = {
   buddyNoticeFailed: "Something went wrong. Have a look at Buddy.",
   buddyNoticeAnswered: "Buddy has answered.",
   buddyHello: "Hi, I'm your Buddy.",
-  buddyNeedsSignIn: "Sign me in to ChatGPT so I can answer you.",
   buddyNeedsMeeting:
     "Let's get to know each other, so I know what to call you.",
-  buddySignIn: "Sign Buddy in",
   buddyMeet: "Meet Buddy",
   buddyClose: "Close",
-  buddyUnreached:
-    "Buddy did not load here. You may not be signed in to Buddy, or your tailnet may be off.",
-  buddyOpen: "Open Buddy",
 };
 
 const cs: ShellCopy = {
@@ -228,6 +254,14 @@ const cs: ShellCopy = {
   account: "Lazurio účet",
   accountSettings: "Nastavení účtu",
   signOut: "Odhlásit",
+  tools: "Nástroje",
+  files: "Soubory",
+  integrations: "Napojení",
+  profile: "Profil",
+  environments: "Organizace a Prostředí",
+  updateOpen: "Zobrazit aktualizaci",
+  updateLater: "Později",
+  updateWaits: "Čeká nová verze: Lazurio {version}",
   // The personal Environment is Buddy in the rail and the picker (root
   // decision 0207 point 1); in a sentence its kind stays Osobní.
   names: byKind((kind) =>
@@ -256,6 +290,10 @@ const cs: ShellCopy = {
   chat: "Chat",
   apps: "Aplikace",
   automate: "Automatizace",
+  products,
+  productSwitch: "{name}, přepnout",
+  productMenu: "Lazurio",
+  productHome: "{name} · Domů",
   chatMissing: "Chat {v tomto} neběží",
   automateMissing: "Automatizace {v tomto} neběží",
   setupPrompt: "Dokončit nastavení ({done} ze {total})",
@@ -285,14 +323,9 @@ const cs: ShellCopy = {
   buddyNoticeFailed: "Něco se nepovedlo. Podívejte se k Buddymu.",
   buddyNoticeAnswered: "Buddy odpověděl.",
   buddyHello: "Ahoj, já jsem váš Buddy.",
-  buddyNeedsSignIn: "Abych vám mohl odpovídat, přihlaste mě k ChatGPT.",
   buddyNeedsMeeting: "Pojďme se seznámit, ať vím, jak vám mám říkat.",
-  buddySignIn: "Přihlásit Buddyho",
   buddyMeet: "Seznámit se",
   buddyClose: "Zavřít",
-  buddyUnreached:
-    "Buddy se tu nenačetl. Nejspíš nejste přihlášení u Buddyho, nebo nemáte zapnutý tailnet.",
-  buddyOpen: "Otevřít Buddyho",
 };
 
 export const shellMessages = (locale: KindLocale): ShellCopy =>

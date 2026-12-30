@@ -2,10 +2,17 @@ import { lstat, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { inspectGitCheckout } from "../providers/git-checkout";
+import { networkEnvironmentOf } from "../tools/network-environment";
 import type { ToolRunner } from "../tools/status";
 import { resolveOnPath } from "../tools/status";
 import { type CommitIdentity, identitySettings } from "./commit-identity";
 import { repositoryPattern } from "./model";
+import {
+  reachesSharedDestination,
+  type SharedConnection,
+  type SharedWay,
+  sharedConnection,
+} from "./ssh-connection";
 
 // Git for content installation: the operator's own `git` from the
 // operator's PATH, with the operator's home and Git configuration, because a
@@ -92,6 +99,11 @@ export type ContentGit = Readonly<{
     directory: string,
     gitDir: string,
   ): Promise<Readonly<{ dirty: boolean; operation: boolean }> | null>;
+  /** One SSH connection to GitHub for the `account` remotes of one
+   * synchronization, which gives it in `SyncRemote` and closes it; null
+   * where git is given its own SSH command. Nothing connects
+   * before the first command. */
+  shareConnection?(): SharedConnection | null;
   /** The commit `branch` has on the remote, by one `ls-remote` of that ref. */
   remoteHead(
     directory: string,
@@ -114,6 +126,10 @@ export type ContentGit = Readonly<{
     local: string,
     remote: string,
   ): Promise<"equal" | "behind" | "ahead" | "diverged" | null>;
+  /** Only a regular AGENTS.md tracked at this exact commit. */
+  rootRulesBlob?(directory: string, commit: string): Promise<string | null>;
+  /** The canonical declaration in a fetched commit, before moving HEAD. */
+  rootManifestAt?(directory: string, commit: string): Promise<string | null>;
   /** Fast-forwards the checked-out branch to `commit`; never a merge, a
    * stash, a hook or a reset. Whether `HEAD` is `commit` afterwards. */
   fastForward(directory: string, commit: string): Promise<boolean>;
@@ -149,7 +165,12 @@ export function rewrittenOrigin(
  * isolated from every configuration and credential (a public Environment). */
 export type SyncRemote =
   | Readonly<{ kind: "configured" }>
-  | Readonly<{ kind: "account"; credentialHelper?: string | undefined }>
+  | Readonly<{
+      kind: "account";
+      credentialHelper?: string | undefined;
+      /** The run's one SSH connection, for an `origin` on GitHub over SSH. */
+      connection?: SharedConnection | undefined;
+    }>
   | Readonly<{ kind: "anonymous"; repository: string }>;
 
 export type RemoteAnswer =
@@ -166,7 +187,6 @@ export type RemoteAnswer =
 export type GitEnvironment = Readonly<{
   path: string | undefined;
   home: string | undefined;
-  platform: string;
   run: ToolRunner;
   env: Readonly<Record<string, string>>;
   /** Test seam: the origin, exactly `http://127.0.0.1:<port>`, of a local
@@ -234,11 +254,13 @@ const testOrigin = /^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/;
 const passed =
   /^(SSH_AUTH_SOCK|GIT_SSH|GIT_SSH_COMMAND|GIT_CONFIG_GLOBAL|GIT_CONFIG_NOSYSTEM|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_[0-9]+|GIT_CONFIG_VALUE_[0-9]+|XDG_CONFIG_HOME)$/;
 
-/** The part of a process environment git is given. */
+/** The part of a process environment git is given: SSH, the injected
+ * configuration and the XDG configuration home, and the proxy and
+ * certificate variables (`networkEnvironmentOf`, #479). */
 export function gitEnvironmentOf(
   env: Readonly<Record<string, string | undefined>>,
 ): Record<string, string> {
-  const value: Record<string, string> = {};
+  const value: Record<string, string> = networkEnvironmentOf(env);
   for (const [name, entry] of Object.entries(env))
     if (entry !== undefined && passed.test(name)) value[name] = entry;
   return value;
@@ -288,7 +310,7 @@ const commitTimeoutMs = 60_000;
 export function processContentGit(environment: GitEnvironment): ContentGit {
   let located: Promise<string | undefined> | undefined;
   const git = () => {
-    located ??= resolveOnPath("git", environment.path, environment.platform);
+    located ??= resolveOnPath("git", environment.path);
     return located;
   };
   const env = () => ({
@@ -299,15 +321,18 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     GCM_INTERACTIVE: "never",
     LC_ALL: "C",
   });
-  const read = async (directory: string, args: readonly string[]) => {
+  const inspect = async (directory: string, args: readonly string[]) => {
     const executable = await git();
     if (executable === undefined) return null;
-    const result = await environment.run(
+    return environment.run(
       [executable, "-C", directory, ...args],
       inspectTimeoutMs,
       { ...env(), GIT_NO_LAZY_FETCH: "1" },
     );
-    return result !== "timeout" && result.exitCode === 0
+  };
+  const read = async (directory: string, args: readonly string[]) => {
+    const result = await inspect(directory, args);
+    return result !== null && result !== "timeout" && result.exitCode === 0
       ? result.stdout.replace(/\n$/, "")
       : null;
   };
@@ -443,20 +468,52 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     "-c",
     "merge.autoStash=false",
   ];
+  const plainSsh = "ssh -o BatchMode=yes";
+  // Where the master is gone or refuses a session, ssh would quietly connect
+  // and sign in by itself; `false` as its way to the server ends it instead,
+  // and the command is asked again below, counted and bounded.
+  const overMaster = (socket: string) =>
+    `${plainSsh} -o ControlMaster=no -o ControlPath=${socket} -o ProxyCommand=false`;
   const sshCommand = async (directory: string) => {
     if (environment.env.GIT_SSH_COMMAND !== undefined)
-      return `${environment.env.GIT_SSH_COMMAND} -o BatchMode=yes`;
-    const configured = await read(directory, [
+      return {
+        command: `${environment.env.GIT_SSH_COMMAND} -o BatchMode=yes`,
+        share: false,
+      };
+    const configured = await inspect(directory, [
       "config",
       "--get",
       "core.sshCommand",
     ]);
-    if (configured !== null && configured !== "")
-      return `${configured} -o BatchMode=yes`;
+    if (configured === null || configured === "timeout") return null;
+    // Only a missing setting permits sharing. Even an explicit "ssh"
+    // opts out, although it yields the same command as the default.
+    if (configured.exitCode === 0) {
+      const command = configured.stdout.replace(/\n$/, "");
+      return {
+        command: command ? `${command} -o BatchMode=yes` : plainSsh,
+        share: false,
+      };
+    }
+    if (configured.exitCode !== 1 || configured.stderr !== "") return null;
     // GIT_SSH names a program that may not take ssh's options.
     return environment.env.GIT_SSH !== undefined
-      ? undefined
-      : "ssh -o BatchMode=yes";
+      ? { command: undefined, share: false }
+      : { command: plainSsh, share: true };
+  };
+  // The run's shared connection, where this checkout's git would run plain
+  // `ssh git@github.com`.
+  const sharedWay = async (
+    directory: string,
+    connection: SharedConnection,
+    share: boolean,
+    timeoutMs: number,
+  ): Promise<SharedWay> => {
+    if (!share) return { kind: "own" };
+    const url = await read(directory, ["ls-remote", "--get-url", "origin"]);
+    return url !== null && reachesSharedDestination(url)
+      ? connection.way(directory, timeoutMs)
+      : { kind: "own" };
   };
   // One network command of a synchronization; its answer, classified.
   const network = async (
@@ -464,6 +521,8 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     remote: SyncRemote,
     args: (source: string) => readonly string[],
     timeoutMs: number,
+    // The part of that time a try over the shared connection may take.
+    sharedTimeoutMs = timeoutMs,
   ): Promise<
     | Readonly<{ kind: "ran"; exitCode: number; stdout: string }>
     | Exclude<RemoteAnswer, { kind: "commit" } | { kind: "missing" }>
@@ -474,6 +533,9 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     let argv: string[];
     let variables: Record<string, string>;
     let home: string | undefined;
+    let left = timeoutMs;
+    let connection: SharedConnection | undefined;
+    let throughShared = false;
     if (remote.kind === "anonymous") {
       const seam = environment.anonymousOrigin;
       if (
@@ -512,6 +574,7 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
       };
     } else {
       const ssh = await sshCommand(directory);
+      if (ssh === null) return { kind: "failed" };
       argv = [
         executable,
         "-C",
@@ -522,14 +585,64 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
       ];
       variables = {
         ...env(),
-        ...(ssh === undefined ? {} : { GIT_SSH_COMMAND: ssh }),
+        ...(ssh.command === undefined ? {} : { GIT_SSH_COMMAND: ssh.command }),
         GIT_ASKPASS: "",
         SSH_ASKPASS: "",
         GIT_OPTIONAL_LOCKS: "0",
       };
+      connection = remote.kind === "account" ? remote.connection : undefined;
+      if (connection !== undefined) {
+        const started = Date.now();
+        const remaining = () =>
+          Math.max(1_000, timeoutMs - (Date.now() - started));
+        const way = await sharedWay(
+          directory,
+          connection,
+          ssh.share,
+          timeoutMs,
+        );
+        if (way.kind === "ended")
+          return way.output === null
+            ? { kind: "unavailable" }
+            : classifyNetworkFailure(way.output);
+        if (way.kind === "session") {
+          const result = await environment
+            .run(argv, Math.min(sharedTimeoutMs, remaining()), {
+              ...variables,
+              GIT_SSH_COMMAND: overMaster(way.socket),
+            })
+            .catch(() => null);
+          if (
+            result !== null &&
+            result !== "timeout" &&
+            (result.exitCode === 0 || result.exitCode === 2)
+          )
+            return {
+              kind: "ran",
+              exitCode: result.exitCode,
+              stdout: result.stdout,
+            };
+          // The command whose sign-in the master was: GitHub's own refusal,
+          // or the loss of that connection, is what its own connection would
+          // have met, and is not worth a second sign-in.
+          if (way.opener && result !== null && result !== "timeout") {
+            if (/^ERROR: Repository not found\.$/m.test(result.stderr))
+              return { kind: "denied" };
+            if (await connection.lost()) return { kind: "unavailable" };
+          }
+          // Otherwise never an answer about the repository: a connection
+          // that broke fails every command on it alike. Asked again below,
+          // on its own.
+          throughShared = true;
+        }
+        left = remaining();
+      }
     }
     try {
-      const result = await environment.run(argv, timeoutMs, variables);
+      const ask = () => environment.run(argv, left, variables);
+      const result = await (connection?.alone(ask) ?? ask());
+      if (throughShared && result !== "timeout" && result.exitCode === 0)
+        connection?.distrust();
       if (result === "timeout") return { kind: "unavailable" };
       if (result.exitCode === 0 || result.exitCode === 2)
         return {
@@ -613,6 +726,17 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
         }
       return Object.freeze({ dirty: status.stdout !== "", operation });
     },
+    shareConnection() {
+      return !environment.home ||
+        environment.env.GIT_SSH !== undefined ||
+        environment.env.GIT_SSH_COMMAND !== undefined
+        ? null
+        : sharedConnection({
+            path: environment.path,
+            run: environment.run,
+            env: { ...env(), GIT_ASKPASS: "", SSH_ASKPASS: "" },
+          });
+    },
     async remoteHead(directory, remote, branch, timeoutMs) {
       if (!isBranchName(branch)) return { kind: "failed" };
       const answer = await network(
@@ -626,6 +750,9 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
           `refs/heads/${branch}`,
         ],
         timeoutMs,
+        // One line of an answer: a connection that hangs leaves time to ask
+        // again.
+        timeoutMs / 2,
       );
       if (answer.kind !== "ran") return answer;
       if (answer.exitCode === 2) return { kind: "missing" };
@@ -678,6 +805,27 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
       const ahead = await ancestor(directory, remote, local);
       if (ahead === null) return null;
       return ahead ? "ahead" : "diverged";
+    },
+    async rootRulesBlob(directory, commit) {
+      if (commitOf(commit) === null) return null;
+      const entry = await read(directory, [
+        "ls-tree",
+        commit,
+        "--",
+        "AGENTS.md",
+      ]);
+      return (
+        /^100(?:644|755) blob ([a-f0-9]{40})\tAGENTS\.md$/.exec(
+          entry ?? "",
+        )?.[1] ?? null
+      );
+    },
+    async rootManifestAt(directory, commit) {
+      if (commitOf(commit) === null) return null;
+      const path = "lazurio.organization.json";
+      const entry = await read(directory, ["ls-tree", commit, "--", path]);
+      if (!entry || !/^100(644|755) blob /.test(entry)) return null;
+      return read(directory, ["cat-file", "blob", `${commit}:${path}`]);
     },
     async fastForward(directory, commit) {
       if (commitOf(commit) === null) return false;

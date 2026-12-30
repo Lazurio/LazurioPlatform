@@ -163,6 +163,60 @@ export function createLimitRefresh(
   });
 }
 
+/** How long the page waits before it reads GitHub again while a reading
+ * left its state unknown (#1520): 3, 6, 12 and 24 s, then every 30 s; null
+ * after `githubRechecks` readings in a row (about five minutes), when
+ * "Zkontrolovat znovu" or the next page load is left to read it. */
+export const githubRechecks = 12;
+
+export function githubRecheckDelay(attempt: number): number | null {
+  if (attempt < 0 || attempt >= githubRechecks) return null;
+  return Math.min(3000 * 2 ** attempt, 30_000);
+}
+
+/** The page's own reading of GitHub while its state is unknown (#1520):
+ * after the sign-in on GitHub's device page Začínáme said "Ověřuji…" until
+ * the page was loaded again, because a reading right after it could not
+ * tell and nothing read the tools again. Each reading of the tools passes
+ * whether it left GitHub unsettled (`githubUnsettled`); one timer at most,
+ * kept while it waits, so the readings it asks for do not move it; a
+ * settled GitHub ends it and starts the count afresh. The reading it asks
+ * for is a fresh one: the Launchpad's reading of the last minute is the
+ * one that could not tell. */
+export function createGithubRecheck(
+  options: Readonly<{
+    refresh: () => void;
+    setTimer?: (run: () => void, ms: number) => unknown;
+    clearTimer?: (timer: unknown) => void;
+  }>,
+) {
+  const setTimer =
+    options.setTimer ?? ((run: () => void, ms: number) => setTimeout(run, ms));
+  const clearTimer =
+    options.clearTimer ??
+    ((timer: unknown) => clearTimeout(timer as ReturnType<typeof setTimeout>));
+  let timer: unknown = null;
+  let attempts = 0;
+  return Object.freeze({
+    observe(unsettled: boolean): void {
+      if (!unsettled) {
+        if (timer !== null) clearTimer(timer);
+        timer = null;
+        attempts = 0;
+        return;
+      }
+      if (timer !== null) return;
+      const wait = githubRecheckDelay(attempts);
+      if (wait === null) return;
+      attempts += 1;
+      timer = setTimer(() => {
+        timer = null;
+        options.refresh();
+      }, wait);
+    },
+  });
+}
+
 /** An ISO time as this page's clock reads it, hours and minutes ("21:34"),
  * for when GitHub's rate limit resets (#1223). */
 export function clockTime(iso: string, locale: string): string {
@@ -1291,6 +1345,7 @@ const loginFailures = [
   "unexpected-output",
   "tool-exit",
   "not-confirmed",
+  "revoked",
   "invalid-phone",
   "spawn-failed",
   "not-signed-in",
@@ -1838,6 +1893,7 @@ export function loginEndMessage(
       "unexpected-output": "toolsLoginFailureOutput",
       "tool-exit": "toolsLoginFailureExit",
       "not-confirmed": "toolsLoginFailureNotConfirmed",
+      revoked: "toolsLoginFailureRevoked",
       "invalid-phone": "toolsLoginPhoneInvalid",
       "spawn-failed": "toolsLoginFailureSpawn",
       "not-signed-in": "toolsLoginFailureNotSignedIn",
@@ -2167,60 +2223,73 @@ export type ComposioDialogView =
       choices: readonly OrganizationChoice[] | null;
     }>;
 
-/** The dialog's view of one answer of `/api/tools/composio/organizations`.
- * `account` is the signed-in account the sign-in named; the organization is
- * always the one the answer marks current, which is the one current after
- * the reading switched, never the one the sign-in named before it. */
-export function composioDialogView(
-  input: unknown,
-  account: string | null,
-  copy: Copy,
-): ComposioDialogView {
+/** Where the person's Composio account stands to the organization of this
+ * Environment, as one answer of `/api/tools/composio/organizations` says:
+ * what `ComposioDialogView` shows, a problem with its reason instead of its
+ * words. The organization is always the one the answer marks current, which
+ * is the one current after the reading switched. */
+export type ComposioStanding =
+  | Exclude<ComposioDialogView, { kind: "problem" } | { kind: "connected" }>
+  | Readonly<{ kind: "problem"; why: "unread" | "absent" | "unverified" }>
+  | Readonly<{ kind: "problem"; why: "elsewhere"; name: string }>
+  | Omit<Extract<ComposioDialogView, { kind: "connected" }>, "account">;
+
+export function composioStanding(input: unknown): ComposioStanding {
   const choices = organizationChoices(input);
-  if (choices === null)
-    return { kind: "problem", message: copy.toolsComposioOrgUnavailable };
+  if (choices === null) return { kind: "problem", why: "unread" };
   const rule = organizationRule(input);
   if (rule.kind === "unverified")
     return {
       kind: "problem",
-      message:
-        rule.absent === true
-          ? copy.toolsComposioHeld
-          : copy.toolsComposioOrgUnverified,
+      why: rule.absent === true ? "absent" : "unverified",
     };
   const current = choices.find((choice) => choice.current)?.label ?? null;
   if (rule.kind === "named") {
     // What the person sees in Composio: never a name it refuses.
     const name = composioOrganizationName(rule.name);
-    if (name === null)
-      return { kind: "problem", message: copy.toolsComposioOrgUnverified };
+    if (name === null) return { kind: "problem", why: "unverified" };
     if (rule.state === "missing") return { kind: "create", name };
     if (rule.state === "ambiguous") return { kind: "rename", name };
     if (rule.state === "elsewhere")
-      return {
-        kind: "problem",
-        message: fill(copy.toolsComposioOrgElsewhere, { name }),
-      };
+      return { kind: "problem", why: "elsewhere", name };
   }
   // The account's default organization, by the name Composio gives it.
   if (rule.kind === "default" && rule.state === "elsewhere")
-    return {
-      kind: "problem",
-      message: fill(copy.toolsComposioOrgElsewhere, { name: rule.name }),
-    };
+    return { kind: "problem", why: "elsewhere", name: rule.name };
   // Connected only with an organization current: an empty list or one with
   // none marked current is not connected, and the dialog reads again.
-  if (current === null)
-    return { kind: "problem", message: copy.toolsComposioOrgUnavailable };
+  if (current === null) return { kind: "problem", why: "unread" };
   // The rule decided the organization: nothing to choose, as the next
   // reading would make it current again.
   if (rule.kind === "named" || rule.kind === "default")
-    return { kind: "connected", account, organization: current, choices: null };
+    return { kind: "connected", organization: current, choices: null };
   return {
     kind: "connected",
-    account,
     organization: current,
     choices: choices.length > 1 ? choices : null,
+  };
+}
+
+/** The dialog's view of that answer. `account` is the signed-in account the
+ * sign-in named. */
+export function composioDialogView(
+  input: unknown,
+  account: string | null,
+  copy: Copy,
+): ComposioDialogView {
+  const standing = composioStanding(input);
+  if (standing.kind === "connected") return { ...standing, account };
+  if (standing.kind !== "problem") return standing;
+  return {
+    kind: "problem",
+    message:
+      standing.why === "elsewhere"
+        ? fill(copy.toolsComposioOrgElsewhere, { name: standing.name })
+        : standing.why === "absent"
+          ? copy.toolsComposioHeld
+          : standing.why === "unverified"
+            ? copy.toolsComposioOrgUnverified
+            : copy.toolsComposioOrgUnavailable,
   };
 }
 

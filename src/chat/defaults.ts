@@ -1,7 +1,8 @@
 import { realpath } from "node:fs/promises";
-import { join } from "node:path";
-import { type AiReading, aiState } from "../tools/ai";
+import { type AiProviderReading, type AiReading, aiState } from "../tools/ai";
 import {
+  aiProviderAllowed,
+  allowedAiDrivers,
   askCodex,
   type Converse,
   converse,
@@ -10,6 +11,7 @@ import {
 } from "../tools/ai-probe";
 import type { ToolsEnvironment } from "../tools/overview";
 import { resolveOnPath } from "../tools/status";
+import { chatServiceBaseDir } from "./service-home";
 
 // Product choice belongs here. T3 owns its settings and records its last
 // managed write; neither Machines nor this reader edits settings.json.
@@ -32,15 +34,17 @@ export const recommendedClaudeModel = Object.freeze({
 
 /** Whether the AI as read says Chat should run on Claude: Codex answered
  * that it cannot work (signed out or not installed) and Claude Code is
- * signed in. Codex provided by the Organization, signed in, or not known
+ * signed in or provided. Codex provided by the Organization, signed in, or not known
  * keeps Codex, as before. */
 export function claudeOnly(ai: AiReading): boolean {
   const state = (provider: string) =>
     ai.providers.find((reading) => reading.provider === provider)?.state;
   const codex = state("codex");
   return (
-    (codex === "signed-out" || codex === "not-installed") &&
-    state("claude") === "signed-in"
+    (codex === "signed-out" ||
+      codex === "not-installed" ||
+      codex === "restricted") &&
+    (state("claude") === "signed-in" || state("claude") === "provided")
   );
 }
 
@@ -107,21 +111,32 @@ export function configuredCodexModel(
     : undefined;
 }
 
-/** The AI as Chat's model needs it: Claude Code first, and Codex's sign-in
- * only where Claude is signed in, so the usual reading starts Codex once,
- * for its configuration. */
+/** The AI as Chat's model needs it: applies the same ManagedPolicy reading as
+ * `readAi`, then asks Claude Code first and Codex's sign-in only where Claude
+ * is signed in or provided, so the usual reading starts Codex once, for its
+ * configuration. */
 async function aiForChat(
   tools: ToolsEnvironment,
   talk: Converse,
 ): Promise<AiReading> {
-  const claude = await readClaude(tools, 10_000).catch(
-    () => ({ provider: "claude", state: "unknown" }) as const,
-  );
-  if (claude.state !== "signed-in")
-    return { state: aiState([claude]), providers: [claude] };
-  const codex = await readCodex(tools, talk, 10_000).catch(
-    () => ({ provider: "codex", state: "unknown" }) as const,
-  );
+  const allowed = await allowedAiDrivers(tools);
+  const codexRestricted = !aiProviderAllowed(allowed, "codex");
+  const claude: AiProviderReading = !aiProviderAllowed(allowed, "claude")
+    ? { provider: "claude", state: "restricted" }
+    : await readClaude(tools, 10_000).catch(
+        () => ({ provider: "claude", state: "unknown" }) as const,
+      );
+  if (claude.state !== "signed-in" && claude.state !== "provided") {
+    const providers: readonly AiProviderReading[] = codexRestricted
+      ? [{ provider: "codex", state: "restricted" }, claude]
+      : [claude];
+    return { state: aiState(providers), providers };
+  }
+  const codex: AiProviderReading = codexRestricted
+    ? { provider: "codex", state: "restricted" }
+    : await readCodex(tools, talk, 10_000).catch(
+        () => ({ provider: "codex", state: "unknown" }) as const,
+      );
   return { state: aiState([codex, claude]), providers: [codex, claude] };
 }
 
@@ -130,19 +145,25 @@ async function aiForChat(
  * layers (a system file Machines writes, the operator's own), never by
  * reading its files and never from an Organization setting; the Platform's
  * own when Codex answers that it pins none. Same effort either way.
- * Undefined when Codex could not be asked or gave no usable answer: the
- * model is then not known, and a gateway that admits only the pinned model
- * would refuse the Platform's own, so nothing may be written.
- * Where Codex cannot work and Claude Code is signed in (`claudeOnly`), the
- * model is Claude's (F51's addendum of 2026-11-24): a Chat on Codex would
- * not answer there. */
+ * Undefined when Codex could not be asked, is restricted by ManagedPolicy, or
+ * gave no usable answer: the model is then not known, and a gateway that admits
+ * only the pinned model would refuse the Platform's own, so nothing may be
+ * written. Where Codex cannot work and Claude Code is signed in or provided
+ * (`claudeOnly`), the model is Claude's (F51's addendum of 2026-11-24): a Chat
+ * on Codex would not answer there. */
 export async function recommendedChatSelection(
   tools: ToolsEnvironment,
   talk: Converse = converse,
   reading?: AiReading,
 ): Promise<Selection | undefined> {
-  if (claudeOnly(reading ?? (await aiForChat(tools, talk))))
-    return recommendedClaudeModel;
+  const ai = reading ?? (await aiForChat(tools, talk));
+  if (claudeOnly(ai)) return recommendedClaudeModel;
+  if (
+    ai.providers.some(
+      (entry) => entry.provider === "codex" && entry.state === "restricted",
+    )
+  )
+    return undefined;
   const answer = await askCodex(tools, talk, 10_000, "config/read", {
     includeLayers: false,
   }).catch(() => "no-answer" as const);
@@ -193,11 +214,13 @@ export async function chatDefaults(
     state: "unavailable",
     reason: "t3-defaults-unavailable",
   } as const;
-  const executable = await resolveOnPath("t3", tools.path, tools.platform);
+  const executable = await resolveOnPath("t3", tools.path);
   if (executable === undefined)
     return { ...unavailable, reason: "t3-launcher-missing" };
   if (!tools.home || (options.apply && !options.folder)) return unavailable;
   try {
+    const base = await chatServiceBaseDir(tools.home, tools);
+    if (!base) return unavailable;
     // Without Codex's answer T3 is neither asked nor changed.
     const recommended = await recommendedChatSelection(
       tools,
@@ -211,13 +234,7 @@ export async function chatDefaults(
         ? ("claude" as const)
         : ("codex" as const);
     const known = { ...unavailable, ai };
-    const command = [
-      executable,
-      "lazurio",
-      "model",
-      "--base-dir",
-      join(tools.home, ".t3"),
-    ];
+    const command = [executable, "lazurio", "model", "--base-dir", base];
     if (options.apply && options.folder)
       command.push(
         JSON.stringify({
@@ -237,9 +254,14 @@ export async function chatDefaults(
     if (
       body.version !== 1 ||
       !(body.current === null || selection(body.current)) ||
-      !(body.lastManaged === null || selection(body.lastManaged))
+      !(body.lastManaged === null || selection(body.lastManaged)) ||
+      (body.manual !== undefined && typeof body.manual !== "boolean")
     )
       return known;
+    // A person can clear the model or explicitly choose the recommendation.
+    // Only T3 can distinguish those choices from an unset or managed value.
+    if (body.manual === true)
+      return { kind: "chat-defaults", ai, state: "custom" };
     const current = body.current as Selection | null;
     const managed = body.lastManaged as Selection | null;
     return {

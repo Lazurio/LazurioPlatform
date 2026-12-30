@@ -37,7 +37,7 @@ records stood on 2026-09-28, and amending them is GEN3 work.
    repository and carries only structured fields after the deterministic gate; the
    journal tail and any free text stay on the Machine until the repair agent attaches
    them after reading them (Q4, decided 2026-09-28 by delegation; E.1, E.3).
-6. **Gates force quality.** Journeys on disposable Ubuntu and macOS runners against
+6. **Gates force quality.** Journeys on disposable Ubuntu runners against
    the real release candidate, a canary stage on every hosted Machine of the pilot
    Organization that ends in a recorded smoke test's green light (Q5, decided
    2026-09-28 as 8 hours; changed 2026-10-31, root decision 0166 addendum), and a
@@ -499,7 +499,7 @@ gateway's static page stands in.
    mark; a crash in between leaves the mark below the active version, which the floor
    already handles (`src/update/layout.ts:175-180`).
 4. Prune every version except the active one. A running old Launchpad keeps its
-   unlinked executable open (POSIX); Windows is unsupported (`docs/update.md:366-369`).
+   unlinked executable open.
 5. Supervised: restart the unit, poll health for at most 30 s. Healthy in normal mode
    → `updated`. Anything else → `activation-unhealthy`, exit 1, pointing to
    `recover`; the Launchpad is in Recovery mode (R1) or not running (R4). Nothing is
@@ -513,11 +513,8 @@ use. The gates in G exist for exactly these.
 
 ### G.1 What exists
 
-Pull requests run lint, typecheck, unit tests, the public guard and the proof smoke
-on `ubuntu-24.04`. The same check on `macos-15` runs on every push to `main` and on a
-manual run of `check.yml` (the way to see it on a branch before it merges); on a pull
-request the macOS job is skipped and reports as passed (`.github/workflows/check.yml`,
-`package.json:8`). A tag re-runs that check, builds each target on its own runner,
+Pull requests run lint, typecheck, unit tests, the public guard and the compiled CLI smoke test
+on `ubuntu-24.04` (`.github/workflows/check.yml`). A tag re-runs that check, builds each target on its own runner,
 attests, applies the ordering gate and waits for the `release` environment's reviewer
 (`.github/workflows/release.yml:61-120`). Native update qualification is a hand-run
 script for a disposable Linux VM with a fixture origin
@@ -531,8 +528,10 @@ canary.
 
 **Journeys against the real release candidate.** `qualify.yml` runs when a
 prerelease `vX.Y.Z-rc.N` is published, on GitHub-hosted runners (a fresh VM with
-`sudo` each run): `ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15`, through the real
-Release and Sigstore path, not the fixture origin.
+`sudo` each run): `ubuntu-24.04`, the `linux-x64` executable, through the real
+Release and Sigstore path, not the fixture origin. An
+`ubuntu-24.04-arm` runner is proposed but not in the gate: no journey runs on arm64, so
+a qualified candidate is no evidence for `linux-arm64`.
 
 **Linux means Ubuntu in the first phase** (Matěj, 2026-09-28). The journeys run
 on Ubuntu runners and on Ubuntu VMs of the release the fleet runs: Machines asserts
@@ -549,14 +548,14 @@ the owner's home, sign-ins and Buddy are carried over, so nothing is set up agai
 ([Launchpad parity](launchpad-parity.md), slice M6). Until a personal VM is rebuilt it is
 "unverified".
 
-| Journey | Ubuntu | macOS |
-| --- | --- | --- |
-| J1 First installation by `install.sh` with `LAZURIO_VERSION=<rc>` (`install.sh:5`), then `--version`, `self-check`, a Folder init | yes, with `--service systemd-user` and linger | yes |
-| J2 Update from the previous final release to the RC by `lazurio update --version <rc>`, including the pre-switch probe | yes, supervised | yes, unsupervised |
-| J3 Folder refresh: a Folder rendered by the previous release upgraded by the RC's template (`profile-update` / `machine folder-refresh` with a fixture handover) | yes | yes |
-| J4 Launchpad under the unit: start, `/health`, `kill -9` and automatic restart, `systemctl --user restart`, a restart loop that never reaches `failed` | yes | n/a (unsupervised start and stop) |
-| J5 Hosted trust behind a stand-in gateway (the setup of `docs/evidence/hosted-entry-linux-arm64-2026-09-26.md`, scripted) | yes | n/a |
-| J6 Recovery drill: induce R1 (unknown Folder key), R2 (unreadable `high-water`), R3 (a fixture candidate that passes the probe and dies under the unit), R4 (non-executable active binary); assert the page, the health answer, `recover --json`, and the canary-free issue body | yes | R1, R2, R5 |
+| Journey | Ubuntu |
+| --- | --- |
+| J1 First installation by `install.sh` with `LAZURIO_VERSION=<rc>` (`install.sh:5`), then `--version`, `self-check`, a Folder init | yes, with `--service systemd-user` and linger |
+| J2 Update from the previous final release to the RC by `lazurio update --version <rc>`, including the pre-switch probe | yes, supervised |
+| J3 Folder refresh: a Folder rendered by the previous release upgraded by the RC's template (`profile-update` / `machine folder-refresh` with a fixture handover) | yes |
+| J4 Launchpad under the unit: start, `/health`, `kill -9` and automatic restart, `systemctl --user restart`, a restart loop that never reaches `failed` | yes |
+| J5 Hosted trust behind a stand-in gateway (the setup of `docs/evidence/hosted-entry-linux-arm64-2026-09-26.md`, scripted) | yes |
+| J6 Recovery drill: induce R1 (unknown Folder key), R2 (unreadable `high-water`), R3 (a fixture candidate that passes the probe and dies under the unit), R4 (non-executable active binary); assert the page, the health answer, `recover --json`, and the canary-free issue body | yes |
 
 A real reboot stays in the manual VM qualification (a runner cannot reboot and
 continue).
@@ -909,7 +908,7 @@ proposed:
    `activation-unhealthy`, the F.1 unit, removal of A.1 rows 1–12, the migration of H,
    rewritten qualification and tests. Needs 2 and 3 released first, so a failure after
    the switch lands somewhere.
-5. **Quality gates.** `qualify.yml` J1–J6 on Ubuntu and macOS, the release-job
+5. **Quality gates.** `qualify.yml` J1–J6 on Ubuntu, the release-job
    lookup, templates, `tests/recovery/`, the canary stage's evidence file (G.3).
    Parallel to 2–4; active before the final tag of 4.
 6. **Machines.** Role texts of H, `activation-unhealthy` as a finding, the gateway's

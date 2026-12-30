@@ -5,10 +5,9 @@ import {
   probeApplicationMcp,
 } from "../src/launchpad/application-mcp-probe";
 
-// Apps offers "Připojit k agentům" only where the account states the
-// Application serves MCP and this probe finds the Application's host admitting
-// MCP sign-in for that origin (plan LZD-0037, AccountApplication.mcp). The
-// probe sees the gateway, never the App behind it. Example names only.
+// Unless the account explicitly says mcp: false, this probe may offer sign-in.
+// It sees the gateway, never the App behind it: only get_app_context from
+// the selected connection can prove a working Application connection.
 
 const origin = "https://deals.example.lazurio.app";
 const metadata = `${origin}/.well-known/oauth-protected-resource`;
@@ -179,12 +178,9 @@ test("answers are kept per origin for a while; an unreachable one is asked again
 });
 
 test("a known limit: the gateway in front of an App without MCP answers the same, and the probe admits it", async () => {
-  // Before sign-in only the gateway answers /mcp; whether the App behind it
-  // serves MCP is the account's statement (AccountApplication.mcp). Until the
-  // gateway answers /mcp only for a declaring Application
-  // (HumanAndMachine-ai/Machines#1382), a wrong statement shows after sign-in
-  // as a connection without tools. This test fixes the limit, so a change of
-  // the gateway shows here.
+  // Before sign-in only the gateway answers /mcp. The account may not know
+  // whether the App behind it serves MCP. Such a connection must stay
+  // unverified until get_app_context succeeds (application-integrations.test.ts).
   const appWithoutMcp = fakeFetch({
     [`${origin}/mcp`]: gateway,
     [metadata]: metadataOf(good),
@@ -192,4 +188,30 @@ test("a known limit: the gateway in front of an App without MCP answers the same
   expect(await probeApplicationMcp(origin, appWithoutMcp.fetcher)).toEqual({
     admits: true,
   });
+});
+
+test("transient challenge and metadata failures do not cache a refusal", async () => {
+  for (const status of [408, 429, 502, 503, 504]) {
+    for (const path of [origin + "/mcp", metadata]) {
+      let down = true;
+      const routes: Record<string, Route> = {
+        [origin + "/mcp"]: gateway,
+        [metadata]: metadataOf(good),
+      };
+      const healthy = routes[path];
+      if (!healthy) throw Error();
+      routes[path] = (init) =>
+        down ? new Response(null, { status }) : healthy(init);
+      const { fetcher } = fakeFetch(routes);
+      const probe = cachedMcpProbe((site) =>
+        probeApplicationMcp(site, fetcher),
+      );
+      expect(await probe(origin)).toEqual({
+        admits: false,
+        reason: "unreachable",
+      });
+      down = false;
+      expect(await probe(origin)).toEqual({ admits: true });
+    }
+  }
 });

@@ -1,13 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  browserSocketUrl,
-  type CdpConnection,
-  connectCdp,
-} from "../src/browser/people/cdp";
+import { type CdpConnection, connectCdp } from "../src/browser/people/cdp";
+import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 
 // The view's own field for a page's date (#970, the step base of the review
 // of #972), in a real browser: the view's picker module is built for the
@@ -20,8 +16,6 @@ import {
 const chrome: string | null = (() => {
   const named = process.env.LAZURIO_TEST_CHROME;
   if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
   for (const name of [
     "google-chrome",
     "google-chrome-stable",
@@ -55,22 +49,14 @@ async function headlessChrome(executable: string): Promise<Page> {
       "--disable-gpu",
       // The runners' Linux user namespaces refuse Chrome's own sandbox; the
       // tab only runs this test's own script on about:blank.
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     { stdout: "ignore", stderr: "ignore" },
   );
-  const portFile = join(profile, "DevToolsActivePort");
-  const started = Date.now();
-  // A cold Chrome on a Linux runner that runs four test files at once can
-  // take longer than 15 s to write its port (#1065's shards); 45 s, as in
-  // public-vault.test.ts and launchpad-app-click.test.ts.
-  while (!existsSync(portFile)) {
-    if (Date.now() - started > 45_000) throw new Error("Chrome did not start");
-    await Bun.sleep(100);
-  }
-  const port = Number((await readFile(portFile, "utf8")).split("\n")[0]);
-  const cdp: CdpConnection = await connectCdp(await browserSocketUrl(port));
+  const cdp: CdpConnection = await connectCdp(
+    await chromeDevToolsSocket(profile),
+  );
   const { targetId } = (await cdp.send("Target.createTarget", {
     url: "about:blank",
   })) as { targetId: string };

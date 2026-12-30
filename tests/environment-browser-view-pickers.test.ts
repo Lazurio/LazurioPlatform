@@ -1,8 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
-import { noHolds } from "../src/browser/contract/node";
+import { type Holds, noHolds } from "../src/browser/contract/node";
+import { chatStrip } from "../src/browser/contract/pure";
 import type { CdpConnection, CdpEvent } from "../src/browser/people/cdp";
-import { BrowserHub, type Viewer } from "../src/browser/people/hub";
+import {
+  BrowserHub,
+  type HubSeams,
+  type Viewer,
+} from "../src/browser/people/hub";
 import {
   controlRect,
   fieldAttributes,
@@ -518,7 +523,7 @@ async function until(check: () => boolean, ms = 2_000): Promise<void> {
   }
 }
 
-async function hubWith(peer: Peer) {
+async function hubWith(peer: Peer, seams: Partial<HubSeams> = {}) {
   const hub = new BrowserHub({
     connect: peer.connect,
     holds: async () => noHolds,
@@ -526,6 +531,7 @@ async function hubWith(peer: Peer) {
     screen: { width: 1920, height: 1080 },
     log: () => {},
     reconnectMs: 20,
+    ...seams,
   });
   hub.start();
   await until(() => hub.ready);
@@ -811,5 +817,110 @@ describe("the hub shows the view's picker for a person's input", () => {
         .filter((c) => String(c.params.functionDeclaration).includes('"gone"')),
     ).toHaveLength(0);
     hub.stop();
+  });
+
+  // F39's addendum of 2026-12-29: a tab the running Chat controls is only
+  // shown in the view.
+  const written = (peer: Peer) =>
+    peer
+      .called("Runtime.callFunctionOn")
+      .filter((c) => String(c.params.functionDeclaration).includes('"gone"'));
+  /** The guard's end, asked of the page. */
+  const disarmed = (peer: Peer) =>
+    peer
+      .called("Runtime.evaluate")
+      .filter((c) =>
+        String(c.params.expression).includes("__lazurioPickerGuards"),
+      );
+  /** A hub whose tab the Chat takes over when `takeOver` is called. */
+  async function withChat(peer: Peer) {
+    let holds: Holds = noHolds;
+    let changed = () => {};
+    const hub = await hubWith(peer, {
+      holds: async () => holds,
+      watchHolds: (callback) => {
+        changed = callback;
+        return { retry: () => {}, stop: () => {} };
+      },
+      serverRuns: () => true,
+    });
+    return {
+      hub,
+      takeOver: () => {
+        holds = {
+          ...noHolds,
+          holders: new Map([
+            [
+              page,
+              [
+                {
+                  strip: chatStrip,
+                  label: "Lazurio Chat",
+                  server: { pid: 4_711, start: 1 },
+                },
+              ],
+            ],
+          ]),
+        };
+        changed();
+      },
+    };
+  }
+
+  test("an open picker closes when the Chat takes the tab over, and its answer is not written", async () => {
+    const peer = new Peer();
+    const { hub, takeOver } = await withChat(peer);
+    const one = viewer(hub);
+    hub.attach(page, one.v);
+    await one.say(press(100, 50));
+    const token = one.of("picker")[0]?.token ?? "";
+    expect(disarmed(peer)).toHaveLength(0);
+    takeOver();
+    await until(() => one.of("control").length > 0);
+    expect(one.of("picker-closed")).toEqual([{ t: "picker-closed", token }]);
+    // The page's own list opens again for whoever presses it next.
+    expect(disarmed(peer)).toHaveLength(1);
+    await one.say({ t: "pick", token, index: 1 });
+    expect(written(peer)).toHaveLength(0);
+    hub.stop();
+  });
+
+  test("a control found only after the Chat took the tab over opens no picker, and its guard ends", async () => {
+    const began: Readonly<Record<string, () => ClientMessage>> = {
+      press: () => press(100, 50),
+      touch: () => ({
+        t: "touch",
+        type: "touchStart",
+        points: [{ x: 100, y: 50, id: 0 }],
+        modifiers: 0,
+      }),
+      key: () => key(" "),
+    };
+    for (const [name, message] of Object.entries(began)) {
+      const peer = new Peer();
+      peer.focused = "select";
+      const { hub, takeOver } = await withChat(peer);
+      const one = viewer(hub);
+      hub.attach(page, one.v);
+      let open!: () => void;
+      peer.gate = new Promise((resolve) => {
+        open = resolve;
+      });
+      const begun = one.say(message());
+      await settle(30);
+      takeOver();
+      await until(() => one.of("control").length > 0);
+      open();
+      await begun;
+      expect([name, one.of("picker").length, disarmed(peer).length]).toEqual([
+        name,
+        0,
+        1,
+      ]);
+      expect(
+        peer.calls.filter((c) => c.method.startsWith("Input.dispatch")),
+      ).toEqual([]);
+      hub.stop();
+    }
   });
 });

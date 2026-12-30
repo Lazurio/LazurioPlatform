@@ -49,8 +49,7 @@ export type ExecutorCliContext = CliContext &
   }>;
 
 const reasons: Readonly<Record<ExecutorUnsupportedReason, string>> = {
-  workstation:
-    "Lazurio sets Executor up only in a Remote Environment on Linux for now; on this computer it comes once its macOS service is verified",
+  workstation: "Lazurio sets Executor up only in a Remote Environment",
   "handover-unreadable": "the Machine handover cannot be read",
   "not-operator": "this account is not the Environment's declared operator",
 };

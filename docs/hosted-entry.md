@@ -121,7 +121,7 @@ WebSocket, and the auth endpoint being unavailable.
 Decision [F16](decisions.md#f16--one-network-per-organization-every-machine-is-reached-the-same-way-and-the-conglomerate-graph-is-the-truth-agents-move-along)
 makes the adapter the one way any Machine of an Organization — hosted VM or physical
 laptop — serves its Launchpad behind a gateway. Shaped against the real consumer
-(Spectoda `matej`, Machines v0.12.63 gateway) and the mechanism today's production
+(the first hosted canary, Machines v0.12.63 gateway) and the mechanism today's production
 Launchpad uses; nothing new on the wire.
 
 ### Where the gateway stands does not matter to the Launchpad
@@ -225,22 +225,14 @@ A Launchpad without a recorded entry has no such route (404).
 
 ### The T3 Code link: Chat
 
-The Launchpad's Chat entry (slice P7, [contract](launchpad-development.md#chat-entry))
-opens T3 Code at the recorded `t3codeOrigin`, never at a name derived from the
-Launchpad's own hostname. `GET /api/entry` hands the page the entry's public parts
-(Launchpad origin, T3 Code origin, module origin rule) read-only, behind this admission;
-the auth endpoint, cookie name and port are not among them. A click follows that
-origin as it is and asks the Launchpad for nothing on the way: T3 Code pairs the browser
-itself (below). Until the
-[addendum of 2026-10-31](decisions.md#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs)
-the click asked the server for a one-time pairing token (`POST /api/chat/pair`) and
-followed `<t3codeOrigin>/pair#token=…`, the resident's shape; that route is gone. A
-Launchpad without an entry has no link. T3 Code's own admission behind the gateway is
-unchanged (not in scope below). Lazurio MausBot is entered the same way when the entry
-records it ([contract](launchpad-development.md#lazurio-mausbot-entry)): `mausbotOrigin`
-is in the public parts, the loopback port is not, and a click follows the plain origin,
-where MausBot pairs itself as T3 Code does (since 2026-10-22, below); the click's
-`POST /api/mausbot/pair` is gone too.
+After admission, `GET /api/entry` returns the recorded Launchpad and Chat
+origins, module origin rule and optional app origins. The auth endpoint,
+cookie name and loopback ports stay on the server. Use `t3codeOrigin` for
+[Chat](launchpad-development.md#chat-entry) and, when recorded, `mausbotOrigin`
+for [MausBot](launchpad-development.md#lazurio-mausbot-entry). Without an
+entry there is no link. [F36](decisions.md#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs)
+requires links to use the recorded origins directly, without credentials.
+
 The Environment browser's users' view ([F38](decisions.md#f38--the-environment-browser-of-a-remote-environment-one-chromium-a-window-per-thread-a-view-behind-the-gateway),
 [F39](decisions.md#f39--the-peoples-view-of-the-environment-browser-one-tab-of-a-person-is-one-remote-tab))
 follows the same pattern: `browserOrigin` is in the public parts, the loopback port is
@@ -253,11 +245,9 @@ they open that session's window first, so a T3 thread's panel shows the thread's
 (F38, addendum 2026-10-06).
 
 **T3 Code pairs itself (decision of the Organization Admin, 2026-10-17,
-[contract](launchpad-development.md#chat-entry)).** The Environment pairs every browser
-this admission lets in, whichever way it enters; since the addendum of 2026-10-31 it is
-the only way a browser is paired. T3 Code's
-web client asks for `GET /.lazurio/chat/pairing` on its own origin whenever it has no
-session, or only a legacy one. The gateway forwards the request as it forwards every
+[contract](launchpad-development.md#chat-entry)).** After admission, a web
+client without a valid Chat session requests `GET /.lazurio/chat/pairing` on its
+own origin. The gateway forwards the request as it forwards every
 `/.lazurio/*` read of the forks' origins (Machines `workloads/workspace-vm/ingress.ts`,
 `shellRoute`):
 
@@ -283,38 +273,34 @@ whole-Environment admission: an app-only session
 ([decision 0245](environment-access.md#platform-consumer-qualification)) must be refused
 here. T3 Code's own pairing page and its sessions stay T3's.
 
-**Buddy's own T3 Code pairs itself the same way ([F61's addendum of
-2026-10-22](decisions.md#f61-addendum-of-2026-10-22-the-pairing-on-buddys-origin-his-own-runtime-a-final-wake-refusal)).**
-On an Osobní Prostředí whose entry records `buddyOrigin`, the gateway forwards the same
-path of Buddy's origin here, again with the Launchpad's own `Host`. What tells the two
-apart is the host the browser addressed, which the gateway's Caddy names in
-`X-Forwarded-Host` and its scheme in `X-Forwarded-Proto`. Caddy sets both from the
-request itself and never takes a browser's value, since the gateway trusts no proxy in
-front of it; Machines already count on every request behind the gateway carrying them
-(Lazurio MausBot, Machines `workloads/workspace-vm/README.md`). Only a request whose two
-values are exactly the recorded `buddyOrigin`'s is paired with Buddy's T3 Code; every
-other request pairs the Chat as before. This is not the request sniffing rejected
-above: no origin, admission or adapter comes from a header. The recorded entry names
-the origin, and the header only says which recorded origin a request came through.
-After admission it chooses which of the admitted person's two T3 Codes the credential
-is for, and a shell on the Machine can mint either.
+**Buddy GEN4 (0210).** On a Personal Environment with a recorded
+`buddyOrigin`, Buddy's window opens a separate thread in the same Chat
+service. The [pairing handler](../src/launchpad/server.ts) uses the same
+[`mintChatPairing`](../src/launchpad/chat.ts) and
+[Chat service directory](../src/chat/service-home.ts) for both origins
+([F61](decisions.md#f61--buddys-chat-is-a-thread-of-the-environments-shared-t3-code)).
+
+This browser flow is separate from [native client pairing](native-chat-pairing.md)
+and [server links](t3-links.md). See [Chat and shared views](launchpad-development.md#chat-and-shared-views)
+before changing an origin or return address.
 
 **Buddy's gate ([F60's addendum of
 2026-11-09](decisions.md#f60-addendum-of-2026-11-09-buddys-bubble-only-once-he-runs-his-address-leads-to-začínáme)).**
-`GET /.lazurio/buddy/gate` answers `204` while Buddy is open (his gateway runs and he is
-signed in, the person confirmed his names, and his T3 Code's unit is active) and `303` to
-`<Launchpad origin>/settings/start#lazurio-start=meet-buddy` otherwise, with
-`Cache-Control: no-store`; where the entry names no Buddy, `404`. It sits behind the
-whole-Environment admission like the rest of `/.lazurio/`, and a `HEAD` reads the same. On
+[`GET /.lazurio/buddy/gate`](../src/launchpad/buddy-gate.ts) answers `204` for
+Buddy GEN4 when the person has confirmed the names and the shared Chat
+service is active. Buddy needs no separate sign-in. Otherwise it sends `303` to
+`<Launchpad origin>/settings/start#lazurio-start=meet-buddy` with
+`Cache-Control: no-store`; where the entry names no Buddy or no origin of his window, `404`.
+It sits behind the whole-Environment admission like the rest of `/.lazurio/`, and a `HEAD` reads the same. On
 `buddy.<login>` the gateway asks it with Caddy's `forward_auth` for a top-level navigation
-(`Sec-Fetch-Dest: document`) before the request reaches Buddy's T3 Code, and Caddy hands its
-`303` to the browser as it is; a navigation whose T3 Code does not answer goes to the same
-Začínáme. That is the gateway's part, Machines'.
+(`Sec-Fetch-Dest: document`) before the request reaches the shared Chat service, and Caddy hands its
+`303` to the browser unchanged. If Chat does not answer, the gateway redirects
+the navigation to Getting started.
 
 **MausBot pairs itself the same way (addendum of 2026-10-22,
 [contract](launchpad-development.md#lazurio-mausbot-entry)).** MausBot's web client asks
 for `GET /.lazurio/mausbot/pairing` on its own origin whenever it has no session. The
-gateway forwards it exactly as above, so nothing of the gateway changes. The route has the
+gateway forwards it as above. The route has the
 same rule (only a page's own script fetch, behind the whole-Environment admission like the
 chat self-pairing) and answers `{"kind":"mausbot-pairing","code":"XXXX-XXXX-XXXX"}`
 with `Cache-Control: no-store`. The code rides only in that response body, and MausBot's
@@ -332,7 +318,8 @@ a link opened from a chat signs in and then downloads. The link carries no token
 is no public, anonymous or time-limited link, and it opens only for someone who may sign
 in to the Environment. An upload (`POST /api/files/upload`) is a state-changing request
 under the same-origin rule above. The routes read and write only the Documents folder of
-the account the Launchpad runs as; a Launchpad without an entry serves the same page
+the account the Launchpad runs as, and its Downloads folder under `/downloads/<path>`
+(F35's addendum of 2026-12-03); a Launchpad without an entry serves the same page
 locally, and its downloads ride the session token instead.
 
 ### The adapter

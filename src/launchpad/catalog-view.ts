@@ -80,16 +80,10 @@ const reasonKeys: Readonly<
   "preparation-applications-overlap": "preparationReasonApplicationsOverlap",
   "preparation-dependency-outside-owner": "preparationReasonDependencyOutside",
   "preparation-dependency-missing": "preparationReasonDependencyMissing",
-  "preparation-toolchain-mismatch": "preparationReasonToolchainMismatch",
   "preparation-install-failed": "preparationReasonInstallFailed",
   "preparation-script-failed": "preparationReasonScriptFailed",
   // Only a start or a build knows them (decision F62); the catalog never
   // fetches.
-  "runtime-unavailable": "moduleReasonRuntimeUnavailable",
-  "runtime-integrity-failed": "moduleReasonRuntimeIntegrity",
-  "runtime-version-unknown": "moduleReasonRuntimeVersionUnknown",
-  "runtime-disk-full": "moduleReasonRuntimeDiskFull",
-  "runtime-unsupported-platform": "moduleReasonRuntimeUnsupported",
   "runtime-secret-unavailable": "moduleReasonRuntimeSecretUnavailable",
 };
 
@@ -299,45 +293,24 @@ export function servicePageOf(catalog: Catalog, id: string): string | null {
 }
 
 const serviceKindKeys: Readonly<Record<ServiceKind, MessageKey>> = {
-  "ai-pool": "serviceKindAiPool",
-  "ai-gateway": "serviceKindAiGateway",
   http: "serviceKindHttp",
   diagnostics: "serviceKindDiagnostics",
   "public-entry": "serviceKindPublicEntry",
   dns01: "serviceKindDns01",
 };
 
-// A service listed in the Personalspace group is the person's own: a
-// Personal Environment's AI pool (root decision 0181, addendum of
-// 2026-11-05) is "Váš AI pool", never the Organization's.
-const personalServiceKindKeys: Readonly<
-  Partial<Record<ServiceKind, MessageKey>>
-> = { "ai-pool": "serviceKindAiPoolPersonal" };
-
-/** What a service is, in a person's words: "AI pool Organizace", or where
- * `personal` (it is listed in the Personalspace group) "Váš AI pool". */
-export const serviceKindText = (
-  service: CatalogService,
-  copy: Copy,
-  personal = false,
-): string =>
-  copy[
-    (personal ? personalServiceKindKeys[service.kind] : undefined) ??
-      serviceKindKeys[service.kind]
-  ];
+export const serviceKindText = (service: CatalogService, copy: Copy): string =>
+  copy[serviceKindKeys[service.kind]];
 
 /** A service repository's one line: what its services are, each kind once,
- * in their order ("Brána AI · AI pool Organizace"). */
+ * in their order. */
 export const servicesText = (
   services: readonly CatalogService[],
   copy: Copy,
-  personal = false,
 ): string =>
-  [
-    ...new Set(
-      services.map((service) => serviceKindText(service, copy, personal)),
-    ),
-  ].join(" · ");
+  [...new Set(services.map((service) => serviceKindText(service, copy)))].join(
+    " · ",
+  );
 
 /** What a catalog route shows; `ambiguous` when more than one candidate
  * declares the slug (their isolation, never one of them), `missing` when the
@@ -528,8 +501,8 @@ export type CatalogGroupEntry = Readonly<{
   /** An Organization's sections that have something in them, in the order
    * Workspace, Productionspace: every module in Workspace, every production
    * repository in Productionspace. Null for the Personalspace group, which
-   * stays one list (with a Personal Environment's own AI pool after its
-   * modules, root decision 0181's addendum of 2026-11-05). */
+   * stays one section, shown in its own
+   * tabs where it declares them (root decision 0261). */
   sections: readonly CatalogSection[] | null;
 }>;
 
@@ -676,7 +649,6 @@ export function repositoryFacts(
 }
 
 /** What a service's card says of it, "Služba": its name and what it is
- * (`personal` as for `serviceKindText`),
  * where it runs (`environment`, this Environment's name as the shell names
  * it, "Služby serveru"; null before the shell document is read) and the
  * address of its page where it has one, without the scheme. */
@@ -684,11 +656,10 @@ export function serviceFacts(
   service: CatalogService,
   environment: string | null,
   copy: Copy,
-  personal = false,
 ): readonly CatalogFact[] {
   return [
     [copy.appsServiceName, service.id],
-    [copy.appsServiceKind, serviceKindText(service, copy, personal)],
+    [copy.appsServiceKind, serviceKindText(service, copy)],
     ...(environment === null
       ? []
       : ([[copy.appsServiceRunsIn, environment]] as CatalogFact[])),

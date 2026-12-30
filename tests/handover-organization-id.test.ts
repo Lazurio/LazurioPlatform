@@ -89,7 +89,6 @@ const noChoices = {
   preset: undefined,
   locale: undefined,
   detail: undefined,
-  coordination: undefined,
 } as const;
 const { team: _team, ...operatorOwner } = organization.owner;
 const keyed = (login: string, key: string, id?: number) =>
@@ -115,54 +114,107 @@ async function folderOf(initial: MachineBinding) {
   return { parent, folder };
 }
 
-test.skipIf(process.platform === "win32")(
-  "a refresh takes a new login only after the Folder recorded the same id, never by the key alone",
-  async () => {
-    const { parent, folder } = await folderOf(keyed("example", "Example"));
-    try {
-      // A handover with an id and a new login whose key matches it: no
-      // recorded id proves it, so it is another Owner, and nothing changes.
+test("a refresh takes a new login only after the Folder recorded the same id, never by the key alone", async () => {
+  const { parent, folder } = await folderOf(keyed("example", "Example"));
+  try {
+    // A handover with an id and a new login whose key matches it: no
+    // recorded id proves it, so it is another Owner, and nothing changes.
+    await expect(
+      refreshMachineFolder(
+        folder,
+        keyed("renamed", "Renamed", 7001),
+        undefined,
+        "Renamed",
+      ),
+    ).rejects.toEqual(new FolderAdoptionError("binding-changed", ".lazurio"));
+    // The id under the unchanged login: recorded, the same Machine.
+    expect(
+      await refreshMachineFolder(
+        folder,
+        keyed("example", "Example", 7001),
+        undefined,
+        "Example",
+      ),
+    ).toMatchObject({ code: 0, result: { kind: "refreshed" } });
+    // Then the rename by the same id …
+    expect(
+      await refreshMachineFolder(
+        folder,
+        keyed("renamed", "Renamed", 7001),
+        undefined,
+        "Renamed",
+      ),
+    ).toMatchObject({
+      code: 0,
+      result: { kind: "refreshed", bindingCorrected: "owner-renamed" },
+    });
+    // … but never to another id or to none, whatever the key says.
+    for (const live of [keyed("other", "Other", 9009), keyed("other", "Other")])
       await expect(
-        refreshMachineFolder(
-          folder,
-          keyed("renamed", "Renamed", 7001),
-          undefined,
-          "Renamed",
-        ),
+        refreshMachineFolder(folder, live, undefined, "Other"),
       ).rejects.toEqual(new FolderAdoptionError("binding-changed", ".lazurio"));
-      // The id under the unchanged login: recorded, the same Machine.
-      expect(
-        await refreshMachineFolder(
-          folder,
-          keyed("example", "Example", 7001),
-          undefined,
-          "Example",
-        ),
-      ).toMatchObject({ code: 0, result: { kind: "refreshed" } });
-      // Then the rename by the same id …
-      expect(
-        await refreshMachineFolder(
-          folder,
-          keyed("renamed", "Renamed", 7001),
-          undefined,
-          "Renamed",
-        ),
-      ).toMatchObject({
-        code: 0,
-        result: { kind: "refreshed", bindingCorrected: "owner-renamed" },
-      });
-      // … but never to another id or to none, whatever the key says.
-      for (const live of [
-        keyed("other", "Other", 9009),
-        keyed("other", "Other"),
-      ])
-        await expect(
-          refreshMachineFolder(folder, live, undefined, "Other"),
-        ).rejects.toEqual(
-          new FolderAdoptionError("binding-changed", ".lazurio"),
-        );
-    } finally {
-      await rm(parent, { recursive: true, force: true });
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
+
+const moved = (
+  login = "example",
+  repositoryId = 42,
+  locator = `${login}/home`,
+) =>
+  binding({
+    ...organization,
+    owner: {
+      ...operatorOwner,
+      assignment: assignments.operator,
+      organization: login,
+      organization_id: 7001,
+      root_repository: { locator, repository_id: repositoryId },
+    },
+  });
+
+test("a converted handover carries the root only with its own Organization", () => {
+  expect(moved()?.owner).toMatchObject({
+    organizationId: 7001,
+    rootRepository: { locator: "example/home", repositoryId: 42 },
+  });
+  expect(() => moved("example", 42, "other/home")).toThrow();
+  expect(() => moved("example", 0)).toThrow();
+  expect(() =>
+    binding({
+      ...organization,
+      owner: {
+        ...organization.owner,
+        root_repository: { locator: "example/home", repository_id: 42 },
+      },
+    }),
+  ).toThrow();
+});
+
+test("a refresh can adopt a root once and follow a rename but cannot forget or replace its ID", async () => {
+  const { parent, folder } = await folderOf(keyed("example", "Example", 7001));
+  try {
+    expect(
+      await refreshMachineFolder(folder, moved(), undefined),
+    ).toMatchObject({ code: 0 });
+    for (const changed of [
+      keyed("example", "Example", 7001),
+      moved("example", 43),
+      moved("renamed", 43),
+      keyed("renamed", "Renamed", 7001),
+    ]) {
+      await expect(
+        refreshMachineFolder(folder, changed, undefined),
+      ).rejects.toEqual(new FolderAdoptionError("binding-changed", ".lazurio"));
     }
-  },
-);
+    expect(
+      await refreshMachineFolder(folder, moved("renamed"), undefined),
+    ).toMatchObject({
+      code: 0,
+      result: { bindingCorrected: "owner-renamed" },
+    });
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});

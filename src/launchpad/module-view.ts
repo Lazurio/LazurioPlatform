@@ -98,6 +98,7 @@ const reasonKeys: Readonly<Record<string, MessageKey>> = {
   "data-mount-occupied": "moduleReasonDataMountOccupied",
   "data-mount-unavailable": "moduleReasonDataMountUnavailable",
   "data-mount-clone-failed": "moduleReasonDataMountCloneFailed",
+  "data-mount-foreign": "moduleReasonDataMountForeign",
   "runtime-secret-unavailable": "moduleReasonRuntimeSecretUnavailable",
   "coordination-busy": "appCoordinationBusy",
   "service-unrecognized": "appServiceUnrecognized",
@@ -125,15 +126,9 @@ const reasonKeys: Readonly<Record<string, MessageKey>> = {
   "preparation-applications-overlap": "preparationReasonApplicationsOverlap",
   "preparation-dependency-outside-owner": "preparationReasonDependencyOutside",
   "preparation-dependency-missing": "preparationReasonDependencyMissing",
-  "preparation-toolchain-mismatch": "preparationReasonToolchainMismatch",
   "preparation-install-failed": "preparationReasonInstallFailed",
   "preparation-script-failed": "preparationReasonScriptFailed",
   // The Bun the app pins could not be had (decision F62).
-  "runtime-unavailable": "moduleReasonRuntimeUnavailable",
-  "runtime-integrity-failed": "moduleReasonRuntimeIntegrity",
-  "runtime-version-unknown": "moduleReasonRuntimeVersionUnknown",
-  "runtime-disk-full": "moduleReasonRuntimeDiskFull",
-  "runtime-unsupported-platform": "moduleReasonRuntimeUnsupported",
   // A build that gave nothing to serve, in plain words whatever its cause
   // (decision F58): the cause and the log are for the CLI, `status` and the
   // agent, never the page.

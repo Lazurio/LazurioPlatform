@@ -10,7 +10,6 @@ import {
   isEntryAudience,
 } from "../launchpad/public-environment";
 import { environmentIdOf, isShellBuddyOrigin } from "../shell/contract";
-import type { BuddyProfile } from "./buddy-gen4";
 import { ownDataValue, stateFields } from "./state-fields";
 
 // The handover part of a hosted Folder: a projection of the root-issued
@@ -28,12 +27,9 @@ import { ownDataValue, stateFields } from "./state-fields";
 // of decision 0169: the work VM of the Organization's Henry, with the one
 // responsible operator (an Organization Owner or Organization Admin) named exactly
 // like `operator`; the handover carries it since Machines #277. `services` is
-// the services Environment of a Proxmox server, Služby serveru (root decision
-// 0209, Machines docs/server-services.md §2): a work Environment of the
-// Organization that only its Organization Admins enter (root decision 0228)
-// and that, like `team`,
-// names nobody. Any other kind fails closed. A free work Environment's
-// operator (root decision 0216) is named by their Lazurio account
+// the binding for Server services (0209). Only Organization Admins enter
+// (0228). Like `team`, it names nobody. Any other kind fails closed.
+// A free work Environment's operator (0216) is named by their Lazurio account
 // (`MachineAccount`), which needs no GitHub account (root decision 0192).
 export type MachineAssignment =
   | Readonly<{
@@ -55,8 +51,8 @@ export function unknownAssignment(_assignment: never): never {
 /** The person an assignment names, with their immutable GitHub id: the
  * assigned operator, or the responsible operator of a Henry
  * Environment; a free work Environment's operator only by the GitHub
- * account the receipt verified for them, if any. A Team Environment and the
- * services Environment of a server name nobody, and neither does a handover
+ * account the receipt verified for them, if any. A Team Environment and
+ * Server services name nobody, and neither does a handover
  * without an assignment. */
 export function assignedPerson(
   assignment: MachineAssignment | undefined,
@@ -80,10 +76,8 @@ export function assignedPerson(
   }
 }
 
-/** Whether the binding is the services Environment of a Proxmox server,
- * Služby serveru (root decision 0209): on GitHub it is the Organization's
- * brokered identity, as a Team Environment is, and to people it is a work
- * Environment by that name (0207: no fourth kind). */
+/** The existing binding for Server services. They belong to the server
+ * and take no Environment slot (0207, 0209). */
 export const isServerServices = (
   machine: Readonly<{ owner: MachineOwner }> | null | undefined,
 ): boolean =>
@@ -123,6 +117,7 @@ export type MachineOwner =
        * refresh records it, and it is what proves a renamed Organization is
        * the same one (`ownerOrganizationCorrection`, #1281). */
       organizationId?: number;
+      rootRepository?: Readonly<{ locator: string; repositoryId: number }>;
     }>;
 
 // This Machine's tailnet peers from its own point of view, as Machines derives
@@ -254,8 +249,8 @@ function assignedPeersOf(
 // Machines #560). The origin of Buddy's frame (`buddyOrigin`, root decision
 // 0210, decision F60) is recorded only on a personal VM whose gateway routes
 // it, `https://buddy.<slug>.lazurio.io` of the same base host as its
-// Launchpad; the Launchpad names it in its shell document and pairs Buddy's
-// own T3 Code on it (F61's addendum of 2026-10-22). It is projected from the
+// Launchpad; the Launchpad names it in its shell document and pairs the
+// shared T3 Code on it (F61's addendum of 2026-10-22). It is projected from the
 // handover's `entry.buddy.external_origin` (Machines v0.12.191, #811), which
 // Machines write only for a Platform that reads it.
 export type MachineEntry = HostedEntry &
@@ -270,26 +265,31 @@ export type MachineEntry = HostedEntry &
     signOutPath?: string;
     audience?: EntryAudience;
     buddyOrigin?: string;
-    // Buddy GEN4 (plan LZD-0033, Machines#1398): the person is converted,
+    // Buddy GEN4 (plan LZD-0033, Machines#1398):
     // Buddy is a thread of the shared T3 Code in this folder (`<home>/Buddy`)
-    // in this profile, and the Folder writes his instructions there. Both or
-    // neither, from the handover's `entry.buddy.generation: 4`.
+    // and the Folder writes his instructions there. The profile is the one the
+    // handover names, always `buddy`. Both or neither, from the handover's
+    // `entry.buddy.generation: 4`.
     buddyFolder?: string;
-    buddyProfile?: BuddyProfile;
+    buddyProfile?: "buddy";
   }>;
 
 /** Which Buddy an entry names (plan LZD-0033): 4 where it records Buddy
  * GEN4's folder (`buddyFolder`, the handover's `entry.buddy.generation: 4`),
- * 3 where it records only Buddy's origin (`buddyOrigin`), and undefined where
- * it names no Buddy. The one rule every reader branches on: the gate, the
- * pairing, onboarding and `lazurio buddy chat`. */
+ * and undefined where it names no Buddy. The one rule every reader branches on: the gate,
+ * onboarding, the persona's apply and the brain's idle check. */
 export function buddyGeneration(
-  entry: MachineEntry | undefined,
-): 3 | 4 | undefined {
-  if (entry?.buddyFolder !== undefined) return 4;
-  if (entry?.buddyOrigin !== undefined) return 3;
-  return undefined;
+  entry: Pick<MachineEntry, "buddyFolder"> | undefined,
+): 4 | undefined {
+  return entry?.buddyFolder === undefined ? undefined : 4;
 }
+
+/** The origin of Buddy's window, where the entry names Buddy and the gateway
+ * routes it; an origin recorded without Buddy names nobody. */
+export const buddyWindowOrigin = (
+  entry: Pick<MachineEntry, "buddyFolder" | "buddyOrigin"> | undefined,
+): string | undefined =>
+  buddyGeneration(entry) === 4 ? entry?.buddyOrigin : undefined;
 
 /** Buddy GEN4's folder as the binding records it: an absolute, normalized
  * path ending in `/Buddy`. The handover's schema holds it to
@@ -302,9 +302,6 @@ export const isBuddyFolder = (value: unknown): value is string =>
   posix.normalize(value) === value &&
   posix.basename(value) === "Buddy" &&
   !value.endsWith("/");
-
-const isBuddyProfile = (value: unknown): value is BuddyProfile =>
-  value === "buddy" || value === "employee";
 
 /** The socket of the Environment's relay, by the wire schema's rule: one
  * directory under `/run` and a `.sock` file, at most 100 characters. */
@@ -343,7 +340,20 @@ export type MachineBinding = Readonly<{
    * proof on loopback and the one subject whose sessions are accepted;
    * declaration, not identity. Only on a workspace VM. */
   computers?: MachineComputers;
+  /** The type of the Environment, exactly as the handover's `environment`
+   * states it (Machines plan LZD-0059): only a Sensitive Environment carries
+   * it, only on a workspace VM assigned to one person, and it never changes.
+   * Absent: today's Environment. */
+  environment?: MachineEnvironment;
 }>;
+export type MachineEnvironment = Readonly<{ type: "sensitive" }>;
+/** `environment` by the wire schema's rules and nothing looser. */
+export function parseMachineEnvironment(input: unknown): MachineEnvironment {
+  const value = stateFields(input, ["type"]);
+  if (value.type !== "sensitive")
+    throw new Error("Invalid Machine environment type");
+  return Object.freeze({ type: "sensitive" });
+}
 export type MachineComputers = Readonly<{
   sessionCheckUrl: string;
   assignedSubject: string;
@@ -554,6 +564,7 @@ function owner(input: unknown): MachineOwner {
       githubId: value.githubId,
     });
   }
+  const pinned = ownDataValue(input, "rootRepository") !== undefined;
   const assigned = ownDataValue(input, "assignment") !== undefined;
   const identified = ownDataValue(input, "organizationId") !== undefined;
   const value = stateFields(input, [
@@ -562,6 +573,7 @@ function owner(input: unknown): MachineOwner {
     "team",
     ...(assigned ? ["assignment"] : []),
     ...(identified ? ["organizationId"] : []),
+    ...(pinned ? ["rootRepository"] : []),
   ]);
   if (
     value.kind !== "organization" ||
@@ -570,6 +582,26 @@ function owner(input: unknown): MachineOwner {
     (identified && !isGithubId(value.organizationId))
   )
     throw new Error("Invalid Machine owner");
+  const root = pinned
+    ? stateFields(value.rootRepository, ["locator", "repositoryId"])
+    : undefined;
+  let rootRepository: OrganizationOwner["rootRepository"];
+  if (root) {
+    if (
+      !identified ||
+      !isGithubId(root.repositoryId) ||
+      typeof root.locator !== "string" ||
+      !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/(?![.]{1,2}$)(?!.*[.]git$)[A-Za-z0-9._-]{1,100}$/i.test(
+        root.locator,
+      ) ||
+      root.locator.split("/")[0]?.toLowerCase() !== value.organization
+    )
+      throw new Error("Invalid Machine root");
+    rootRepository = Object.freeze({
+      locator: root.locator,
+      repositoryId: root.repositoryId,
+    });
+  }
   const bound = {
     kind: "organization" as const,
     organization: value.organization,
@@ -580,6 +612,7 @@ function owner(input: unknown): MachineOwner {
     ...bound,
     ...(assigned ? { assignment: assignment(value.assignment) } : {}),
     ...(identified ? { organizationId: value.organizationId as number } : {}),
+    ...(rootRepository ? { rootRepository } : {}),
   });
 }
 
@@ -781,7 +814,7 @@ export function parseMachineEntry(input: unknown): MachineEntry {
   if (withBuddyFolder) {
     if (!isBuddyFolder(buddyFolder))
       throw new Error("Invalid hosted entry Buddy folder");
-    if (!isBuddyProfile(buddyProfile))
+    if (buddyProfile !== "buddy")
       throw new Error("Invalid hosted entry Buddy profile");
     entry = { ...entry, buddyFolder, buddyProfile };
   }
@@ -794,12 +827,14 @@ export function parseMachineBinding(input: unknown): MachineBinding | null {
   const withEntry = ownDataValue(input, "entry") !== undefined;
   const withAccessService = ownDataValue(input, "accessService") !== undefined;
   const withComputers = ownDataValue(input, "computers") !== undefined;
+  const withEnvironment = ownDataValue(input, "environment") !== undefined;
   const value = stateFields(input, [
     ...keys,
     ...(withRelationships ? ["relationships" as const] : []),
     ...(withEntry ? ["entry" as const] : []),
     ...(withAccessService ? ["accessService" as const] : []),
     ...(withComputers ? ["computers" as const] : []),
+    ...(withEnvironment ? ["environment" as const] : []),
   ]);
   const tailnet =
     value.network === null
@@ -817,14 +852,25 @@ export function parseMachineBinding(input: unknown): MachineBinding | null {
   )
     throw new Error("Invalid Machine binding");
   const bound = owner(value.owner);
-  // The two upstream branches never mix: a personal VM belongs to a person on
-  // a provider estate; a workspace VM to an Organization on a virtualization host.
+  // Ownership stays bound to the Environment kind. A personal VM lives on
+  // a provider estate; an Organization VM can also be standalone (0263).
   const personalVm = value.kind === "personal-vm";
   if (
     (bound.kind !== "organization") !== personalVm ||
-    (host.kind === "provider-estate") !== personalVm
+    (personalVm && host.kind !== "provider-estate")
   )
     throw new Error("Machine binding mixes handover branches");
+  if (
+    bound.kind === "organization" &&
+    host.kind === "provider-estate" &&
+    (bound.assignment === undefined ||
+      (bound.assignment.kind !== "operator" &&
+        bound.assignment.kind !== "team") ||
+      (bound.assignment.kind === "operator" && "account" in bound.assignment))
+  )
+    throw new Error(
+      "Standalone Organization Machine binding requires an operator or team assignment",
+    );
   if (personalVm && tailnet === null)
     throw new Error("Personal Machine binding requires its tailnet identity");
   const binding: MachineBinding = {
@@ -851,6 +897,19 @@ export function parseMachineBinding(input: unknown): MachineBinding | null {
   // The device channel exists only on an Organization's work VM.
   if (computers !== undefined && personalVm)
     throw new Error("Only a workspace Machine binding has a device channel");
+  const environment = withEnvironment
+    ? parseMachineEnvironment(value.environment)
+    : undefined;
+  // A Sensitive Environment is an Organization's work VM for one person.
+  if (
+    environment !== undefined &&
+    (personalVm ||
+      bound.kind !== "organization" ||
+      bound.assignment?.kind !== "operator")
+  )
+    throw new Error(
+      "Only a workspace Machine binding assigned to one person is sensitive",
+    );
   const related = withRelationships
     ? relationships(value.relationships)
     : undefined;
@@ -865,6 +924,7 @@ export function parseMachineBinding(input: unknown): MachineBinding | null {
     ...(entry === undefined ? {} : { entry }),
     ...(accessService === undefined ? {} : { accessService }),
     ...(computers === undefined ? {} : { computers }),
+    ...(environment === undefined ? {} : { environment }),
   });
 }
 
@@ -893,9 +953,14 @@ export function machineIdentity(machine: MachineBinding | null) {
   const {
     assignment: _,
     organizationId: __,
+    rootRepository: ___,
     ...named
   } = machine.owner as MachineBinding["owner"] &
-    Readonly<{ assignment?: unknown; organizationId?: unknown }>;
+    Readonly<{
+      assignment?: unknown;
+      organizationId?: unknown;
+      rootRepository?: unknown;
+    }>;
   const owner =
     named.kind === "account"
       ? { kind: named.kind, username: named.username, subject: named.subject }
@@ -923,14 +988,24 @@ export function sameMachine(
     JSON.stringify(machineIdentity(live))
   )
     return false;
-  const recordedId =
-    recorded?.owner.kind === "organization"
-      ? recorded.owner.organizationId
-      : undefined;
-  if (recordedId === undefined) return true;
+  if (recorded?.owner.kind !== "organization") return true;
   return (
     live?.owner.kind === "organization" &&
-    live.owner.organizationId === recordedId
+    keepsOwnerIds(recorded.owner, live.owner)
+  );
+}
+
+type OrganizationOwner = Extract<MachineOwner, { kind: "organization" }>;
+
+// A handover can introduce either ID. Once recorded, both survive even
+// the owner-rename correction. A locator can follow the same repository.
+function keepsOwnerIds(recorded: OrganizationOwner, live: OrganizationOwner) {
+  return (
+    (recorded.organizationId === undefined ||
+      recorded.organizationId === live.organizationId) &&
+    (!recorded.rootRepository ||
+      recorded.rootRepository.repositoryId ===
+        live.rootRepository?.repositoryId)
   );
 }
 
@@ -974,7 +1049,7 @@ export function ownerOrganizationCorrection(
   const recordedOwner = recorded.owner;
   const liveOwner = live.owner;
   const recordedId = recordedOwner.organizationId;
-  if (recordedId === undefined || recordedId !== liveOwner.organizationId)
+  if (recordedId === undefined || !keepsOwnerIds(recordedOwner, liveOwner))
     return null;
   return JSON.stringify(
     machineIdentity({

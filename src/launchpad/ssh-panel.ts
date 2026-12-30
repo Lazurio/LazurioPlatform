@@ -1,17 +1,20 @@
 import type { SshAccessOverview } from "../ssh-access/access";
 import type { ComputerAnswer } from "../ssh-access/host";
 import type { ListedKey } from "../ssh-access/keys";
+import { element } from "./elements";
 import type { MessageKey } from "./messages";
 import {
   addRefusal,
+  computerPrompt,
+  deviceAdded,
+  deviceRemoved,
   keyGroups,
   keyView,
   missingTexts,
-  parseComputer,
   parseSshOverview,
   problemText,
   removeRefusal,
-  sshPrompt,
+  sshPlace,
 } from "./ssh-view";
 import { fill } from "./update-view";
 
@@ -79,16 +82,6 @@ export function createSshPanel(
   let removedNote: string | null = null;
   let reading = 0;
 
-  const element = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className = "",
-    content?: string,
-  ) => {
-    const created = document.createElement(tag);
-    if (className) created.className = className;
-    if (content !== undefined) created.textContent = content;
-    return created;
-  };
   const button = (label: string, className: string, action: () => void) => {
     const node = element("button", className, label);
     node.type = "button";
@@ -120,13 +113,9 @@ export function createSshPanel(
     prompt.textContent =
       settings === null
         ? ""
-        : sshPrompt(
-            {
-              url: `${options.origin()}/settings/ssh`,
-              alias: settings.alias,
-              keyPath: settings.keyPath,
-              ...(settings.codex ? { desktopLink: settings.codex.url } : {}),
-            },
+        : computerPrompt(
+            settings,
+            { url: `${options.origin()}/settings/ssh`, place: sshPlace },
             copy,
           );
     prompt.hidden = settings === null;
@@ -281,24 +270,20 @@ export function createSshPanel(
         publicKey: publicKey.value,
         ...(login === null ? {} : { addedBy: login }),
       });
-      const answer = value as Record<string, unknown> | null;
-      if (ok && answer?.kind === "ssh-key-added") {
-        const computer = parseComputer(answer.computer);
-        const key = answer.key as ListedKey | undefined;
-        const name =
-          key?.origin === "launchpad" ? key.device : device.value.trim();
-        addedNote =
-          answer.outcome === "already-present"
-            ? copy.sshAlreadyPresent
-            : fill(copy.sshAdded, { device: name });
+      const done = deviceAdded(ok, value, device.value, copy);
+      if (done !== null) {
+        addedNote = done.text;
         publicKey.value = "";
-        if (computer !== null && overview !== null)
-          overview = { ...overview, computer };
+        if (done.computer !== null && overview !== null)
+          overview = { ...overview, computer: done.computer };
         await refresh();
         added.scrollIntoView({ block: "nearest" });
         return;
       }
-      const refusal = addRefusal(answer?.reason, copy);
+      const refusal = addRefusal(
+        (value as Record<string, unknown> | null)?.reason,
+        copy,
+      );
       const target =
         refusal.field === "device"
           ? deviceError
@@ -329,22 +314,21 @@ export function createSshPanel(
       const { value, ok } = await options.post("/api/ssh/remove", {
         fingerprint,
       });
-      const answer = value as Record<string, unknown> | null;
-      if (ok && answer?.kind === "ssh-key-removed") {
-        const key = answer.key as ListedKey | undefined;
-        const name = key?.origin === "launchpad" ? key.device : fingerprint;
-        removedNote = fill(
-          answer.stillAllowed === true
-            ? copy.sshRemovedStillAllowed
-            : copy.sshRemoved,
-          { device: name },
-        );
+      const done = deviceRemoved(ok, value, fingerprint, copy);
+      if (done !== null) {
+        removedNote = done;
         confirming = null;
         removing = null;
         await refresh();
         return;
       }
-      removeNote = { fingerprint, text: removeRefusal(answer?.reason, copy) };
+      removeNote = {
+        fingerprint,
+        text: removeRefusal(
+          (value as Record<string, unknown> | null)?.reason,
+          copy,
+        ),
+      };
     } catch {
       removeNote = { fingerprint, text: copy.sshRemoveFailed };
     } finally {

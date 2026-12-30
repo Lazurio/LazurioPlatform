@@ -1,6 +1,4 @@
-import { realpath as fsRealpath } from "node:fs/promises";
 import type { CdpConnection } from "./people/cdp";
-import { browserExtensionIdOf } from "./people/extension";
 import type { EnvironmentBrowserObservation } from "./units";
 
 /** Whether Chrome's saving and filling of payment cards is really off in the
@@ -17,18 +15,23 @@ import type { EnvironmentBrowserObservation } from "./units";
  * everything else is a warning, never `ok`, and never `fail`: an Environment
  * works without its browser, and the Machines preflight stops on any `fail`.
  *
- * Read only: no tab or window is opened or closed and nothing is set. Chrome
- * stops an idle extension worker after about 30 s; doctor then starts it
- * (`ServiceWorker.startWorker`) from a session on one of Chrome's own
- * interface targets, or on a page when there is none, as a new tab starts it.
- * A worker that starts runs as on every start, so it asks Chrome for the
- * setting again; doctor waits for that (`lazurioPaymentCards`) and then reads
- * Chrome's answer itself. Nothing is retried and nothing is repaired. */
+ * Read only: no tab or window is opened or closed and nothing is set. The
+ * worker is asked only once Chrome reports it as installed and running. While
+ * Chrome still installs it, at the first start with a new version, a question
+ * about the setting hangs and the worker's installation fails with it: the
+ * extension then runs no worker until the browser starts again (measured on
+ * 159, #978). Chrome also stops an idle worker after about 30 s; doctor then
+ * starts it (`ServiceWorker.startWorker`). Both go through a session on one of
+ * Chrome's own interface targets, or on a page when there is none. A worker
+ * that starts runs as on every start, so it asks Chrome for the setting again;
+ * doctor waits for that (`lazurioPaymentCards`) and then reads Chrome's answer
+ * itself. Nothing is retried and nothing is repaired. */
 
 export const paymentCardsReasons = [
   "payment-cards-unprotected",
   "payment-cards-not-held",
   "payment-cards-unverified",
+  "browser-extension-outdated",
   "browser-not-running",
 ] as const;
 
@@ -98,28 +101,32 @@ const notRunning = new Set([
 const readExpression = `(async () => {
   try { await globalThis.lazurioPaymentCards; } catch {}
   const setting = await chrome.privacy.services.autofillCreditCardEnabled.get({});
-  return { value: setting.value, levelOfControl: setting.levelOfControl };
+  return {
+    value: setting.value,
+    levelOfControl: setting.levelOfControl,
+    version: chrome.runtime.getManifest().version,
+  };
 })()`;
 
-type Target = Readonly<{ targetId: string; type: string; url: string }>;
+type Target = Readonly<{ targetId: string; type: string }>;
 
-const workerOf = (targets: readonly Target[], id: string) =>
-  targets.find(
-    (target) =>
-      target.type === "service_worker" &&
-      target.url.startsWith(`chrome-extension://${id}/`) &&
-      /\/background(?:-[0-9a-f]{12})?\.js$/.test(target.url),
-  );
+/** A worker as `ServiceWorker.workerVersionUpdated` reports it. */
+type Worker = Readonly<{
+  versionId: string;
+  scriptURL: string;
+  status: string;
+  runningStatus: string;
+  targetId?: string;
+}>;
 
 export async function observePaymentCards(
   input: Readonly<{
     /** The `environment-browser` check of the same run. */
     browser: EnvironmentBrowserObservation;
-    /** The extension's directory (`browserExtensionDirectory(home)`). */
-    directory: string;
+    /** The Lazurio extension this browser should run (`environmentExtension`). */
+    extension: Readonly<{ id: string; version: string | null }>;
     /** A DevTools connection to the Environment browser on loopback. */
     connect: () => Promise<CdpConnection>;
-    realpath?: (path: string) => Promise<string>;
     sleep?: (ms: number) => Promise<void>;
   }>,
 ): Promise<PaymentCardsObservation> {
@@ -133,10 +140,7 @@ export async function observePaymentCards(
     notRunning.has(input.browser.reason ?? "")
   )
     return Object.freeze({ outcome: "skipped", reason: "browser-not-running" });
-  const directory = await (input.realpath ?? fsRealpath)(input.directory).catch(
-    () => input.directory,
-  );
-  const id = browserExtensionIdOf(directory);
+  const { id, version } = input.extension;
   const sleep =
     input.sleep ??
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -147,74 +151,78 @@ export async function observePaymentCards(
     return unverified("browser-unreachable");
   }
   try {
-    const targets = async () =>
-      ((await cdp.send("Target.getTargets")).targetInfos ?? []) as Target[];
     const attach = async (targetId: string) =>
       String(
         (await cdp.send("Target.attachToTarget", { targetId, flatten: true }))
           .sessionId,
       );
-    let worker: Target | undefined;
+    const workers = new Map<string, Worker>();
+    cdp.onEvent(({ method, params }) => {
+      if (method === "ServiceWorker.workerVersionUpdated")
+        for (const worker of params.versions as Worker[])
+          workers.set(worker.versionId, worker);
+    });
+    const installed = () =>
+      [...workers.values()].find(
+        ({ scriptURL, status }) =>
+          status === "activated" &&
+          scriptURL.startsWith(`chrome-extension://${id}/`),
+      );
+    let running: string | undefined;
     try {
-      const listed = await targets();
-      worker = workerOf(listed, id);
-      if (worker === undefined) {
-        // Started from Chrome's own interface, never a person's tab, unless
-        // there is no such target.
-        const from =
-          listed.find((target) => target.type === "browser_ui") ??
-          listed.find((target) => target.type === "page");
-        if (from === undefined) return unverified("extension-not-running");
-        const session = await attach(from.targetId);
-        try {
-          await cdp.send("ServiceWorker.enable", {}, session);
+      const targets = ((await cdp.send("Target.getTargets")).targetInfos ??
+        []) as Target[];
+      // Chrome's own interface, a person's tab only when there is none.
+      const from =
+        targets.find((target) => target.type === "browser_ui") ??
+        targets.find((target) => target.type === "page");
+      if (from === undefined) return unverified("extension-not-running");
+      const session = await attach(from.targetId);
+      await cdp.send("ServiceWorker.enable", {}, session);
+      let started = false;
+      for (let attempt = 0; attempt < 10 && running === undefined; attempt++) {
+        if (attempt > 0) await sleep(300);
+        const worker = installed();
+        if (worker?.runningStatus === "running") running = worker.targetId;
+        else if (worker?.runningStatus === "stopped" && !started) {
+          started = true;
           await cdp.send(
             "ServiceWorker.startWorker",
             { scopeURL: `chrome-extension://${id}/` },
             session,
           );
-          await cdp.send("ServiceWorker.disable", {}, session).catch(() => {});
-        } finally {
-          await cdp
-            .send("Target.detachFromTarget", { sessionId: session })
-            .catch(() => {});
         }
-        // Chrome answers startWorker at once, also for an extension it does
-        // not run; the worker is there once it lists it.
-        for (let attempt = 0; attempt < 10 && worker === undefined; attempt++) {
-          if (attempt > 0) await sleep(300);
-          worker = workerOf(await targets(), id);
-        }
-        if (worker === undefined) return unverified("extension-not-running");
       }
     } catch {
       return unverified("browser-unreachable");
     }
-    let session: string;
-    try {
-      session = await attach(worker.targetId);
-    } catch {
-      return unverified("worker-unreadable");
-    }
+    if (running === undefined) return unverified("extension-not-running");
     try {
       const answer = await cdp.send(
         "Runtime.evaluate",
         { expression: readExpression, awaitPromise: true, returnByValue: true },
-        session,
+        await attach(running),
       );
       if (answer.exceptionDetails !== undefined)
         return unverified("worker-unreadable");
-      return paymentCardsVerdict(
-        (answer.result as { value?: unknown } | undefined)?.value,
-      );
+      const read = (answer.result as { value?: unknown } | undefined)?.value;
+      const verdict = paymentCardsVerdict(read);
+      // The setting holds, but the browser runs another version than the one
+      // Lazurio put next to its profile: the ordinary Chrome did not take the
+      // new package after its start (`people/extension-package.ts`).
+      return verdict.outcome === "ok" &&
+        version !== null &&
+        (read as { version?: unknown }).version !== version
+        ? Object.freeze({
+            outcome: "warn",
+            reason: "browser-extension-outdated",
+          })
+        : verdict;
     } catch {
       return unverified("worker-unreadable");
-    } finally {
-      await cdp
-        .send("Target.detachFromTarget", { sessionId: session })
-        .catch(() => {});
     }
   } finally {
+    // Closing the connection ends its sessions too.
     cdp.close();
   }
 }

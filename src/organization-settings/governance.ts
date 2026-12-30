@@ -6,6 +6,7 @@ import {
 } from "../integrations/policy";
 import type { OrganizationSettingsValues } from "../organizations/organization-settings";
 import type { ToolNotes } from "../tools/catalog";
+import { defaultIdleDays } from "../workshop/model";
 
 // What an Organization's settings govern on an Environment (root decision
 // 0194 point 5, decision F45), as pure rules over the settings the Folder
@@ -65,6 +66,29 @@ export function effectiveNotes(
           Object.entries(notes).filter(([name]) => !forbidden.includes(name)),
         ),
       );
+}
+
+/** The clean-up of the workshop on this Environment (root decision 0242,
+ * F77): whether it may run, after how many days without a change, and which
+ * of the two the Organization said. Absent values are Lazurio's own. */
+export type WorkshopCleanUp = Readonly<{
+  on: boolean;
+  idleDays: number;
+  organization: readonly ("on" | "idleDays")[];
+}>;
+export function workshopCleanUpOf(
+  preset: PresetName,
+  settings: OrganizationSettingsValues,
+): WorkshopCleanUp {
+  const set = organizationGoverns(preset) ? settings.workshop : undefined;
+  return Object.freeze({
+    on: set?.clean_up ?? true,
+    idleDays: set?.idle_days ?? defaultIdleDays,
+    organization: Object.freeze([
+      ...(set?.clean_up === undefined ? [] : (["on"] as const)),
+      ...(set?.idle_days === undefined ? [] : (["idleDays"] as const)),
+    ]),
+  });
 }
 
 /** The one representation of a settings section: keys sorted at every

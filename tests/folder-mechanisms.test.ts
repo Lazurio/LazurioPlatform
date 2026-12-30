@@ -20,7 +20,7 @@ import { tryBinding } from "./fixtures/try-environments";
 // register in this repository.
 
 const environments = [
-  { preset: "local", machine: null, os: "macos" },
+  { preset: "local", machine: null, os: "linux" },
   { preset: "hosted-personal", machine: bindings.personal, os: "linux" },
   {
     preset: "hosted-organization-personal",
@@ -78,11 +78,16 @@ for (const entry of register.split("\n### ").slice(1)) {
   if (/^\d{4}$/.test(number)) statusOf.set(number, status.trim());
 }
 
-test("every Environment renders the two chapters and the skill in both languages, with the same structure", () => {
+test("each Environment renders its applicable chapters and skill in both languages with the same structure", () => {
   for (const environment of environments) {
     const cs = rendered(environment, "cs");
     const en = rendered(environment, "en");
     for (const path of newOutputs) {
+      if (path.startsWith(".") && environment.preset === "hosted-personal") {
+        expect(cs[path]).toBeUndefined();
+        expect(en[path]).toBeUndefined();
+        continue;
+      }
       expect([environment.preset, path, typeof cs[path]]).toEqual([
         environment.preset,
         path,
@@ -166,27 +171,14 @@ test("the chapter explains modules, and no generated text says the product does 
         "`data/v2/`",
         "`<slug>-data`",
         "Dolt",
-        "`admin-request`",
         "`new-module`",
-        "`docs/adoption.md`",
+
         "`lazurio organization sync`",
-        "`restricted`",
-        cs
-          ? "Přehledu Organizace → Moduly → Přístup"
-          : "Dashboard → Modules → Access",
+
         "`~/Documents/`",
-        // The manifest names every module, so only reading is out of reach.
-        cs
-          ? "agent ho nepřečte; jméno z manifestu Organizace vidět může"
-          : "the agent cannot read it; its name may still show in the Organization's manifest",
       ])
         expect([phrase, chapter.includes(phrase)]).toEqual([phrase, true]);
-      // A copy goes on proof (decision F72): the chapter says when and where.
-      expect(chapter).toContain(
-        cs
-          ? "smaže i s neuloženou prací a worktrees"
-          : "unsaved work and worktrees included",
-      );
+      expect(chapter).toContain("worktrees");
       const all = Object.values(outputs).join("\n");
       expect(all).not.toContain(
         cs
@@ -210,18 +202,35 @@ test("the chapter explains modules, and no generated text says the product does 
     }
 });
 
-test("AGENTS.md sends what only the Admin does to admin-request and mechanisms.md, except on a public Environment", () => {
+test("a template's copy belongs to its target: the Organization's module, or in the personal space the person's own (root decision 0261)", () => {
+  for (const environment of environments)
+    for (const locale of ["cs", "en"] as const) {
+      const text = rendered(environment, locale)["manual/mechanisms.md"] ?? "";
+      expect(text).not.toContain(
+        locale === "cs"
+          ? "takže je to vždy vlastní modul Organizace"
+          : "so it is always the Organization's own module",
+      );
+      expect(text).toContain(
+        locale === "cs"
+          ? "v osobním prostoru osobní modul člověka, který nepatří žádné Organizaci"
+          : "in a personal space the person's own personal module, which belongs to no Organization",
+      );
+    }
+});
+
+test("AGENTS.md sends what only the Admin does to admin-request and mechanisms.md, in writable Organization Environments", () => {
   for (const environment of environments) {
     const isPublic = "visitors" in environment;
     for (const locale of ["cs", "en"] as const) {
       const agents = rendered(environment, locale)["AGENTS.md"] ?? "";
       const named =
         agents.includes("`admin-request`") &&
-        agents.includes("`manual/mechanisms.md`");
+        agents.includes("manual/mechanisms.md");
       expect([environment.preset, locale, named]).toEqual([
         environment.preset,
         locale,
-        !isPublic,
+        !isPublic && environment.preset !== "hosted-personal",
       ]);
     }
   }

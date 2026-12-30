@@ -1,6 +1,8 @@
 import { Buffer } from "node:buffer";
 import { argon2, createHash, webcrypto } from "node:crypto";
 import { vaultEndpoint } from "./endpoints";
+import { bitwardenPin } from "./pin";
+import { type TokenAnswer, tokenAnswerOf } from "./token-answer";
 
 // The technical account of an Environment in its network's vault (decisions
 // F43 and F53): created here and signed in by its API key, so the stock
@@ -507,6 +509,9 @@ export class VaultwardenError extends Error {
      * (`invalid_request`, `invalid_grant`, an `access_denied`, another 4xx)
      * is not that, and nothing is concluded from it but the refusal. */
     readonly unknownClient = false,
+    /** For a refused token request: its OAuth error and sign as far as they
+     * may be told (`tokenAnswerOf`); null for any other failure. */
+    readonly token: TokenAnswer | null = null,
   ) {
     super(reason);
     this.name = "VaultwardenError";
@@ -568,7 +573,24 @@ export async function vaultRequest(
     throw new VaultwardenError("unreachable");
   const url = vaultEndpoint(serverUrl, path);
   if (url === null) throw new VaultwardenError("unexpected");
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    // The client headers the official Bitwarden CLI sends with every request,
+    // the token request included (bitwarden/clients cli-v2026.7.0,
+    // 82186c3d92c0da14aa86c848b781d949a8a6202a,
+    // `libs/common/src/services/api.service.ts`: `applyPlatformHeaders` in
+    // `fetch`, and `Device-Type` in `postIdentityToken` and the API's
+    // requests). The Bitwarden cloud's Identity refuses a token request
+    // without a client version once the API key is accepted
+    // (`version_header_missing`, bitwarden/server's `ClientVersionValidator`
+    // since 2026-02). The name and the version are those of the bw this
+    // Platform pins, whose requests the core's own stand beside; the device
+    // type is the one the token request's form names (`DEVICE_TYPE_SDK`).
+    // Vaultwarden ignores them.
+    "Bitwarden-Client-Name": "cli",
+    "Bitwarden-Client-Version": bitwardenPin.version,
+    "Device-Type": String(DEVICE_TYPE_SDK),
+  };
   let body: string | undefined;
   if (options.json !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -623,15 +645,16 @@ export async function vaultRequest(
       throw new VaultwardenError("sso-required", response.status);
     if (/only be an admin of one free organization/i.test(message))
       throw new VaultwardenError("free-organization-limit", response.status);
+    const tokenRequest = path === "/identity/connect/token";
     if (
-      path === "/identity/connect/token" ||
+      tokenRequest ||
       /username or password is incorrect|invalid_grant/i.test(message)
     )
       throw new VaultwardenError(
         "invalid-credentials",
         response.status,
-        path === "/identity/connect/token" &&
-          unknownClientAnswer(response.status, data),
+        tokenRequest && unknownClientAnswer(response.status, data),
+        tokenRequest ? tokenAnswerOf(data) : null,
       );
     throw new VaultwardenError("unexpected", response.status);
   }

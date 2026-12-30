@@ -16,12 +16,12 @@ import { streamRedacted } from "./redact";
  * the lines of one candidate are one JSON Lines file, the artifact
  * `qualification-<tag>` that the release job of the final tag requires.
  *
- *   evidence.ts run --candidate <dir> --target <target> --runner <label> --journey <J1…J6> --proof <executable|source> --out <file> -- <command…>
+ *   evidence.ts run --candidate <dir> --target <target> --runner <label> --journey <J1…J7> --proof <executable|source> --out <file> -- <command…>
  *   evidence.ts check --manifest <manifest.json> <evidence file…>
  *
  * `run` runs the command, appends its line and exits with the command's
- * status. `check` refuses unless every journey is `ok` exactly once on every
- * required target, for exactly the bytes and the source commit the
+ * status. `check` refuses unless every journey is `ok` exactly once
+ * on every qualified target, for exactly the bytes and the source commit the
  * candidate's manifest names.
  */
 export const qualificationSchema = "lazurio.qualification.v1";
@@ -29,12 +29,13 @@ export const qualificationSchema = "lazurio.qualification.v1";
 /** J1 first installation by install.sh, J2 update from the previous final
  * release, J3 the pre-switch probe refusing, J4 Recovery mode and `lazurio
  * recover`, J5 the migration from a layout with rollback, J6 a kill at every
- * activation step. */
-export const journeys = ["J1", "J2", "J3", "J4", "J5", "J6"] as const;
+ * activation step, J7 the device kit's remote lines over a non-interactive
+ * SSH session of a hosted account. */
+export const journeys = ["J1", "J2", "J3", "J4", "J5", "J6", "J7"] as const;
 export type Journey = (typeof journeys)[number];
 
-/** The targets qualified on runners of their own: `ubuntu-24.04`, `macos-15`. */
-export const qualifiedTargets = ["linux-x64", "darwin-arm64"] as const;
+/** The targets qualified on runners of their own: `ubuntu-24.04`. */
+export const qualifiedTargets = ["linux-x64"] as const;
 
 /** `executable`: the journey ran the candidate's release executable.
  * `source`: it ran the candidate's source at its commit (a behavioural suite
@@ -53,6 +54,7 @@ export const failureDetails = [
   "wait-timeout",
   "no-user-manager",
   "installation-present",
+  "no-kit-account",
   "candidate-unverified",
   "internal",
   "exit",
@@ -257,7 +259,7 @@ async function check(args: string[]): Promise<number> {
     return 1;
   }
   console.log(
-    `v${manifest.version} is qualified: ${journeys.join(" ")} ok on ${qualifiedTargets.join(" and ")}.`,
+    `v${manifest.version} is qualified: ${qualifiedTargets.map((target) => `${journeys.join(" ")} ok on ${target}`).join(", ")}.`,
   );
   return 0;
 }

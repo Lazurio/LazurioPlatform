@@ -6,11 +6,12 @@ import {
   type AiProvider,
   type AiServices,
   aiProviders,
+  aiSignInMs,
   codexDeviceCode,
   codexDevicePage,
   isAiProvider,
 } from "./ai";
-import { converse, readCodex } from "./ai-probe";
+import { converse, readClaude, readCodex } from "./ai-probe";
 import { activatableTools, findTool, type ToolEntry } from "./catalog";
 import { challengeUrl } from "./challenge-url";
 import { ghStatus } from "./gh-status";
@@ -114,8 +115,8 @@ export type LoginState =
   | Readonly<{ kind: "failed"; tool: string; reason: LoginFailure }>
   /** codex and claude, refused before anything ran: a Remote Environment
    * without its Environment browser, where the page could not return to the
-   * CLI; or an Organization that provides the AI here (Codex's provider
-   * needs no sign-in, root decision 0201 points 4 and 6). */
+   * CLI; or an Organization that provides this particular CLI
+   * (root decisions 0201 and 0229). */
   | Readonly<{
       kind: "blocked";
       tool: string;
@@ -141,6 +142,9 @@ export type LoginFailure =
   | "unexpected-output"
   | "tool-exit"
   | "not-confirmed"
+  /** wacli: WhatsApp refused or ended the link (`logged_out`) after a QR
+   * or pairing code was shown, so the pairing did not hold (#1457). */
+  | "revoked"
   | "invalid-phone"
   | "spawn-failed"
   | "not-signed-in"
@@ -238,6 +242,8 @@ export type LoginEnvironment = Readonly<{
   home: string | undefined;
   xdg?: Readonly<Record<string, string>> | undefined;
   platform: string;
+  /** System configuration root for isolated probes (defaults to /etc). */
+  systemConfigDir?: string;
   run: ToolRunner;
   /** codex and claude: where the sign-in page opens. Absent: the
    * computer's own browser. */
@@ -303,9 +309,9 @@ const defaultLifetimes = {
   gh: 15 * 60_000,
   composio: 10 * 60_000,
   wacli: 5 * 60_000,
-  codex: 10 * 60_000,
-  claude: 10 * 60_000,
-  "codex-device": 15 * 60_000,
+  codex: aiSignInMs.browser,
+  claude: aiSignInMs.browser,
+  "codex-device": aiSignInMs.device,
 };
 // A tool that shows nothing to act on for a minute is not starting its
 // sign-in: gh prints its code and composio its link at once, and wacli's
@@ -319,8 +325,8 @@ const probeTimeoutMs = 10_000;
 const sshLinkMs = 5 * 60_000;
 // The services after an AI sign-in: a unit restart and T3 Code's refresh,
 // whose own bound is a minute.
-const servicesMs = 3 * 60_000;
-// Codex's `account/read` before codex signs in, bounded as GET /api/ai is.
+const servicesMs = aiSignInMs.services;
+// Fresh CLI status before sign-in, bounded as GET /api/ai is.
 const providerReadMs = 10_000;
 const defaultPageGraceMs = 3_000;
 const maxCollected = 1024 * 1024;
@@ -371,12 +377,12 @@ function spawnGroup(
   const child = spawn(executable, args, {
     env: { ...env },
     stdio: [input ? "pipe" : "ignore", "pipe", "pipe"],
-    detached: process.platform !== "win32",
+    detached: true,
     windowsHide: true,
   });
   const kill = () => {
     if (child.exitCode !== null || child.signalCode !== null) return;
-    if (process.platform !== "win32" && child.pid) {
+    if (child.pid) {
       try {
         process.kill(-child.pid, "SIGKILL");
         return;
@@ -527,7 +533,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
     return env;
   };
   const locate = (entry: ToolEntry) =>
-    resolveOnPath(entry.command, environment.path, environment.platform);
+    resolveOnPath(entry.command, environment.path);
 
   async function probe(entry: ToolEntry, path: string): Promise<ToolSignIn> {
     const signInProbe = entry.signInProbe;
@@ -674,9 +680,12 @@ export function createLoginSessions(environment: LoginEnvironment) {
     entry: ToolEntry,
     path: string,
     keep?: Streamed,
+    /** False once the caller no longer owns the session's outcome (a wacli
+     * run handed over to the next one): its probe then decides nothing. */
+    owned: () => boolean = () => true,
   ): Promise<"signed-in" | "not-yet" | "gone"> {
     const signIn = await probe(entry, path);
-    if (!current(session)) return "gone";
+    if (!current(session) || !owned()) return "gone";
     if (signIn.state !== "signed-in") return "not-yet";
     finish(
       session,
@@ -779,8 +788,8 @@ export function createLoginSessions(environment: LoginEnvironment) {
 
   async function sshContext(session: Session, gh: string): Promise<SshContext> {
     const [keygen, ssh] = await Promise.all([
-      resolveOnPath("ssh-keygen", environment.path, environment.platform),
-      resolveOnPath("ssh", environment.path, environment.platform),
+      resolveOnPath("ssh-keygen", environment.path),
+      resolveOnPath("ssh", environment.path),
     ]);
     return {
       home: environment.home ?? "",
@@ -826,7 +835,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
     // 2026-10-14), whatever became of the key: commits need it either way.
     // It asks the Team rule again right before it writes.
     const gitIdentity = await ensureGitIdentity({
-      git: await resolveOnPath("git", environment.path, environment.platform),
+      git: await resolveOnPath("git", environment.path),
       gh,
       account: signedIn.account,
       run: sessionRunner(session),
@@ -978,9 +987,17 @@ export function createLoginSessions(environment: LoginEnvironment) {
     entry: ToolEntry,
     path: string,
     phone: string | undefined,
-  ) {
+    restarted = false,
+  ): Promise<void> {
     let sequence = 0;
     let signedIn = false;
+    // WhatsApp refused the session: wacli reports `logged_out`, stops with
+    // `reason: logged_out` and still exits 0 (#1457).
+    let loggedOut = false;
+    // Set when this run hands the session to the next one: its timers, its
+    // checks and any probe still in flight decide nothing from then on, so
+    // only the new run's process can be confirmed and kept (#1458 review).
+    let superseded = false;
     // `--events` gives NDJSON on stderr with the raw QR payload and the
     // pairing code; after pairing the same process runs the bootstrap sync
     // until it is idle for 30 s.
@@ -1047,12 +1064,14 @@ export function createLoginSessions(environment: LoginEnvironment) {
               session,
               environment.connectedMs ?? defaultConnectedMs,
               () => {
-                if (current(session) && !session.challenged)
+                if (current(session) && !session.challenged && !superseded)
                   fail(session, "not-confirmed");
               },
             );
           session.connected = true;
           void check();
+        } else if (name === "logged_out") {
+          loggedOut = true;
         }
       }),
     );
@@ -1060,17 +1079,20 @@ export function createLoginSessions(environment: LoginEnvironment) {
     // Paired means: the read-only status probe says authenticated. It runs
     // while a challenge is shown or after `connected`, one at a time.
     const check = async () => {
-      if (session.probing || !current(session) || signedIn) return;
+      if (session.probing || !current(session) || signedIn || superseded)
+        return;
       session.probing = true;
       try {
-        signedIn = (await confirm(session, entry, path, child)) === "signed-in";
+        signedIn =
+          (await confirm(session, entry, path, child, () => !superseded)) ===
+          "signed-in";
       } finally {
         session.probing = false;
       }
       if (signedIn) handOff();
     };
     const tick = () => {
-      if (!current(session)) return;
+      if (!current(session) || superseded) return;
       if (session.challenge !== undefined || session.connected === true)
         void check();
       later(session, environment.probeIntervalMs ?? 2_000, tick);
@@ -1093,8 +1115,18 @@ export function createLoginSessions(environment: LoginEnvironment) {
     if (!current(session) || signedIn) return;
     // The process ended before a probe saw the pairing: ask once more.
     if ((await confirm(session, entry, path)) !== "not-yet") return;
-    if (current(session))
-      fail(session, exitCode === 0 ? "not-confirmed" : "tool-exit");
+    if (!current(session)) return;
+    if (loggedOut && !session.challenged && !restarted) {
+      // A session from before that WhatsApp no longer accepts (the device
+      // was removed on the phone): wacli deleted it on the way out, so one
+      // more run pairs afresh and shows its code in this same dialog.
+      superseded = true;
+      session.processes.delete(child);
+      delete session.connected;
+      return startWacli(session, entry, path, phone, true);
+    }
+    if (loggedOut) return fail(session, "revoked");
+    fail(session, exitCode === 0 ? "not-confirmed" : "tool-exit");
   }
 
   // The AI CLIs signed in now: `tool`, which its status just confirmed, and
@@ -1389,22 +1421,15 @@ export function createLoginSessions(environment: LoginEnvironment) {
         // Environment browser.
         if (!byCode && environment.signInPage?.kind === "none")
           return blocked("no-environment-browser");
-        // Codex's own `account/read`, asked now, right before its CLI, never
-        // from a reading kept for the page (root decision 0201 points 4 and
-        // 6): a provider of the Organization that needs no OpenAI sign-in
-        // refuses it. An answer that cannot be read starts nothing either
-        // (fail closed): whether the sign-in would bypass the Organization's
-        // provider is not known. Claude has no such source.
-        if (name === "codex") {
-          const codex = await readCodex(
-            environment,
-            converse,
-            providerReadMs,
-          ).catch(() => ({ state: "unknown" }) as const);
-          if (codex.state === "provided")
-            return blocked("organization-provided");
-          if (codex.state === "unknown") return refused("provider-unknown");
-        }
+        // Ask only the requested CLI, afresh. A cached page or the other
+        // provider's pool binding cannot decide this sign-in (0201, 0229).
+        const reading = await (name === "codex"
+          ? readCodex(environment, converse, providerReadMs)
+          : readClaude(environment, providerReadMs)
+        ).catch(() => ({ state: "unknown" }) as const);
+        if (reading.state === "provided")
+          return blocked("organization-provided");
+        if (reading.state === "unknown") return refused("provider-unknown");
       }
       cancelRunning(name);
       // A gh sign-in or link may change the account or the key: what the

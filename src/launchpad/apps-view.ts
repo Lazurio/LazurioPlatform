@@ -35,6 +35,7 @@ import {
   repositoryRoute,
   servicePages,
   servicesText,
+  workspaceTabs,
 } from "./catalog-view";
 import type { PublicEntry } from "./chat";
 import type { ContentList } from "./content-client";
@@ -45,12 +46,7 @@ import {
 } from "./favorites";
 import { moduleOrigin } from "./hosted-entry";
 import type { MessageKey } from "./messages";
-import {
-  customServerPath,
-  integrationsPath,
-  type PageRoute,
-  servicePath,
-} from "./routes";
+import { integrationsPath, type PageRoute, servicePath } from "./routes";
 
 type Copy = Readonly<Record<MessageKey, string>>;
 
@@ -151,7 +147,7 @@ export function tileTarget(
       return { kind: "overview", href: overview };
     }
   }
-  const base = `/api/modules/${encodeURIComponent(key)}/${encodeURIComponent(module.module)}`;
+  const base = moduleOperations(key, module.module);
   return {
     kind: "start",
     start: `${base}/start`,
@@ -159,6 +155,15 @@ export function tileTarget(
     overview,
   };
 }
+
+/** Where the Launchpad answers for a module's app: `/start`, `/stop` and
+ * `/status` under it. `organization` is the Organization's key
+ * (`catalogOrganizationKey`). */
+export const moduleOperations = (
+  organization: string,
+  module: string,
+): string =>
+  `/api/modules/${encodeURIComponent(organization)}/${encodeURIComponent(module)}`;
 
 /** The name a module is shown under: its default app's title without a
  * trailing version (the root Launchpad's `appBaseTitle`), otherwise its id. */
@@ -207,6 +212,10 @@ const descriptionKeys: Readonly<Record<StoneKey, MessageKey>> = {
   website: "appsDescriptionWebsite",
   examples: "appsDescriptionExamples",
   database: "appsDescriptionDatabase",
+  calendar: "appsDescriptionCalendar",
+  time: "appsDescriptionTime",
+  project: "appsDescriptionProject",
+  cash: "appsDescriptionCash",
   app: "appsDescriptionApp",
   system: "appsDescriptionSystem",
 };
@@ -256,6 +265,16 @@ export type TileAction =
 
 export type AppsTile =
   | Readonly<{
+      kind: "application";
+      key: string;
+      name: string;
+      description: string;
+      stone: ReturnType<typeof slugStone>;
+      action: TileAction;
+      info: null;
+      favorite: false;
+    }>
+  | Readonly<{
       kind: "module";
       /** Its favourite key (`m:<id>`). */
       key: string;
@@ -276,12 +295,6 @@ export type AppsTile =
         TileTarget,
         { kind: "hosted" } | { kind: "start" }
       > | null;
-      /** Where the account says the Module's Application offers its MCP
-       * server (`mcp`, plan LZD-0037): its origin, which Apps probes before it
-       * offers anything, and the page of Integrace that connects it to this
-       * Environment's agents, filled in, which the person confirms by signing
-       * in ("Připojit k agentům"). Null without the hint. */
-      agents: Readonly<{ origin: string; path: string }> | null;
     }>
   /** A production repository: read-only, no app, no page of its own
    * (decision F32's final addendum); its menu leads to its GitHub page. A
@@ -315,7 +328,7 @@ export type AppsTile =
     }>;
 
 export type AppsSection = Readonly<{
-  kind: CatalogSectionKind | "personal";
+  kind: CatalogSectionKind | "personal" | "applications";
   title: string;
   /** A quiet badge beside the flag with its explanation as a tooltip: the
    * guest section's "nasdílený" (decision F67's addenda of 2026-11-01 and
@@ -324,11 +337,12 @@ export type AppsSection = Readonly<{
   count: string;
   tiles: readonly AppsTile[];
   /** Workspace's tabs, each with its tiles, favourites first (decision F32's
-   * addendum of 2026-10-16); null where the Organization shows none. */
+   * addendum of 2026-10-16), an Organization's or the personal space's
+   * (root decision 0261); null where it shows none. */
   tabs: readonly AppsTab[] | null;
 }>;
 
-/** One tab of an Organization's Workspace, as Apps draws it. */
+/** One tab of a Workspace, as Apps draws it. */
 export type AppsTab = Readonly<{ name: string; tiles: readonly AppsTile[] }>;
 
 /** A section's head as Apps draws it, in order (decision F32's addenda of
@@ -402,35 +416,6 @@ export function moduleApplication(
   );
 }
 
-/** At most this many characters of a custom server's name (Integrace). */
-const customNameMax = 64;
-
-/** The page of Integrace that connects an Application's MCP server to this
- * Environment's agents, filled in with its name and `<url>/mcp`; null where
- * the account does not say the Application offers one. Nothing is connected
- * until the person confirms and signs in there. */
-export function connectAgentsPath(
-  application: AccountApplication | null,
-): string | null {
-  if (application === null || application.mcp !== true) return null;
-  const query = new URLSearchParams({
-    name: Array.from(application.name).slice(0, customNameMax).join(""),
-    url: `${application.url}/mcp`,
-  });
-  return `${customServerPath(null)}?${query}`;
-}
-
-/** The tile's offer to connect an Application's MCP server, to be probed
- * before it is shown; null without the account's hint. */
-export function agentsOf(
-  application: AccountApplication | null,
-): Readonly<{ origin: string; path: string }> | null {
-  const path = connectAgentsPath(application);
-  return application === null || path === null
-    ? null
-    : { origin: application.url, path };
-}
-
 /** What a click on a module's tile does. */
 export function moduleAction(
   target: TileTarget,
@@ -448,11 +433,83 @@ export function moduleAction(
   };
 }
 
+/** Production Applications not already opened by a visible Module.
+ * Also usable before the Organization has a checkout in the Folder. */
+export function applicationSection(
+  applications: TileApplications | undefined,
+  modules: readonly CatalogModuleEntry[],
+  copy: Copy,
+): AppsSection | null {
+  // Only visible Modules take the place of an Application. An absent
+  // checkout is neither a reason to hide it nor a route to its source.
+  const visible = new Set(modules.map((item) => item.module.module));
+  const standalone: AppsTile[] = [];
+  if (applications?.slug) {
+    for (const app of applications.list) {
+      if (
+        app.organization.toLowerCase() !== applications.slug ||
+        visible.has(app.module)
+      )
+        continue;
+      standalone.push({
+        kind: "application",
+        key: app.url,
+        name: app.name,
+        description:
+          app.role === "admin" ? copy.appsRoleAdmin : copy.appsRoleUser,
+        stone: slugStone(app.module),
+        action: {
+          kind: "open",
+          target: { kind: "application", href: `${app.url}/` },
+        },
+        info: null,
+        favorite: false,
+      });
+    }
+  }
+  return standalone.length === 0
+    ? null
+    : {
+        kind: "applications",
+        title: copy.appsApplicationsTitle,
+        badge: null,
+        count: copy[pluralKey(standalone.length, sharedCountKeys)].replace(
+          "{count}",
+          String(standalone.length),
+        ),
+        tiles: standalone,
+        tabs: null,
+      };
+}
+
+/** What Apps offers before the first checkout, when the Folder has no
+ * Organization yet: the production Applications of the one this Environment
+ * belongs to, which the shell document names first (`here`). Never one
+ * chosen from the person's account list. Null where there is none to offer. */
+export function ownerApplications(
+  here: Pick<ShellEnvironment, "kind" | "organizations"> | null,
+  applications: readonly AccountApplication[] | null,
+  dashboard: (slug: string) => string | null,
+  copy: Copy,
+): Readonly<{ organization: string; section: AppsSection }> | null {
+  const organization =
+    here?.kind === "work" || here?.kind === "team"
+      ? here.organizations[0]
+      : undefined;
+  if (!organization || applications === null) return null;
+  const section = applicationSection(
+    {
+      slug: applicationOrganization(organization, dashboard),
+      list: applications,
+    },
+    [],
+    copy,
+  );
+  return section === null ? null : { organization, section };
+}
+
 /** Every tile of one group, in the catalog's order: its modules, then its
- * production repositories. The Personalspace group's only repositories are
- * those that carry this Environment's services: a Personal Environment's own
- * AI pool (root decision 0181, addendum of 2026-11-05), shown as Služby
- * serveru's are. */
+ * production repositories. Personalspace lists only modules. */
 export function appsTiles(
   catalog: Catalog,
   group: CatalogGroupEntry,
@@ -495,7 +552,6 @@ export function appsTiles(
         (target.kind === "hosted" || target.kind === "start")
           ? target
           : null,
-      agents: agentsOf(application),
     };
   };
   const modules =
@@ -504,12 +560,9 @@ export function appsTiles(
       : group.sections.flatMap((section) =>
           section.kind === "workspace" ? section.modules : [],
         );
-  const personal = group.sections === null;
   const repositories =
     group.sections === null
-      ? group.organization.repositories.flatMap((repository) =>
-          repository.services === undefined ? [] : [{ repository }],
-        )
+      ? []
       : group.sections.flatMap((section) =>
           section.kind === "productionspace" ? section.repositories : [],
         );
@@ -526,7 +579,7 @@ export function appsTiles(
         description:
           services === undefined
             ? (repository.path ?? "")
-            : servicesText(services, copy, personal),
+            : servicesText(services, copy),
         action: repositoryAction(catalog, group, repository, copy),
         // A service repository's own page; any other's GitHub page.
         info:
@@ -647,9 +700,7 @@ export function repositoryAction(
  * sections are left out. The Personalspace group is one section,
  * "Workspace", which stays without a module where `owner` says its verified
  * holder is this Environment's GitHub account (root decision 0185's
- * addendum of 2026-10-13) or where it carries a Personal Environment's own
- * AI pool, whose repository tile follows its modules (root decision 0181,
- * addendum of 2026-11-05). An
+ * addendum of 2026-10-13). An
  * Organization's Workspace stays, even without a module, where `owner` is
  * GitHub's live answer that this Environment's identity is an
  * Organization Owner (false until it comes), or an Organization Member's
@@ -674,13 +725,28 @@ export function appsSections(
           "{count}",
           String(length),
         );
+  // Modules in each Workspace tab, favourites first.
+  const tabTiles = (
+    tabs: ReturnType<typeof workspaceTabs>,
+  ): readonly AppsTab[] | null =>
+    tabs === null
+      ? null
+      : tabs.map((tab) => ({
+          name: tab.name,
+          tiles: favoritesFirst(
+            tiles.modules.filter(
+              (tile) =>
+                tile.kind === "module" && tab.modules.includes(tile.entry),
+            ),
+            favorites,
+          ),
+        }));
   // The personal space's one section is its Workspace (the wireframe,
   // root decision 0185's addendum of 2026-10-13); `owner` here is its
-  // verified holder, for whom it stays without a module.
+  // verified holder, for whom it stays without a module. Its tabs are an
+  // Organization's (root decision 0261), declared in its own root.
   if (group.sections === null)
-    return tiles.modules.length === 0 &&
-      tiles.repositories.length === 0 &&
-      !owner
+    return tiles.modules.length === 0 && !owner
       ? []
       : [
           {
@@ -688,11 +754,10 @@ export function appsSections(
             title: copy.catalogSectionWorkspace,
             badge: null,
             count: count(tiles.modules.length, "modules"),
-            tiles: favoritesFirst(
-              [...tiles.modules, ...tiles.repositories],
-              favorites,
+            tiles: favoritesFirst(tiles.modules, favorites),
+            tabs: tabTiles(
+              workspaceTabs(group.organization.workspaceTabs, group.modules),
             ),
-            tabs: null,
           },
         ];
   const sections: readonly CatalogSection[] =
@@ -707,7 +772,7 @@ export function appsSections(
           ...group.sections,
         ]
       : group.sections;
-  return sections.map(
+  const result = sections.map(
     (section): AppsSection =>
       section.kind === "guest"
         ? {
@@ -727,20 +792,7 @@ export function appsSections(
               badge: null,
               count: count(tiles.modules.length, "modules"),
               tiles: favoritesFirst(tiles.modules, favorites),
-              tabs:
-                section.tabs === null
-                  ? null
-                  : section.tabs.map((tab) => ({
-                      name: tab.name,
-                      tiles: favoritesFirst(
-                        tiles.modules.filter(
-                          (tile) =>
-                            tile.kind === "module" &&
-                            tab.modules.includes(tile.entry),
-                        ),
-                        favorites,
-                      ),
-                    })),
+              tabs: tabTiles(section.tabs),
             }
           : {
               kind: section.kind,
@@ -751,6 +803,9 @@ export function appsSections(
               tabs: null,
             },
   );
+  const own = applicationSection(applications, group.modules, copy);
+  if (own) result.unshift(own);
+  return result;
 }
 
 /** One way into what the personal Environment does, in the app that owns it
@@ -904,7 +959,9 @@ export function appsHomeParts(
   const waiting =
     offer?.variant === "member" &&
     !sections.some(
-      (section) => section.kind === "workspace" && section.tiles.length > 0,
+      (section) =>
+        (section.kind === "workspace" || section.kind === "applications") &&
+        section.tiles.length > 0,
     );
   // A group listed with a reason says it in its status line, and the
   // catalog lists the personal space without one only where this
@@ -1035,8 +1092,11 @@ export function moduleAccessUrl(
  * Owner's own GitHub rights (root decision 0194 point 2). From a tile's menu
  * ("Přesunout do karty") with that module, from the tabs ("Upravit karty")
  * without one. Null for anyone but an Organization Owner (GitHub's live answer, false
- * until it comes), for the Personalspace group and a production repository,
- * and where the shell document names no Dashboard page. Like "Přístup k
+ * until it comes), for a production repository, where the shell document
+ * names no Dashboard page, and for the Personalspace group: its tabs are the
+ * same, but they live in its own root's `lazurio.personalspace.json`, which
+ * its owner's agent edits (root decision 0261); an editor in Apps is a step
+ * of its own. Like "Přístup k
  * modulu", it grants nothing: the Dashboard decides again. */
 export function workspaceTabsTarget(
   tile: AppsTile | null,
@@ -1140,6 +1200,13 @@ export function groupDashboardSlug(
 ): string | null {
   const slug = group.organization.organization;
   if (group.sections === null || slug === null) return null;
+  return applicationOrganization(slug, dashboard);
+}
+
+export function applicationOrganization(
+  slug: string,
+  dashboard: (slug: string) => string | null,
+) {
   const page = dashboard(slug);
   if (page !== null)
     try {

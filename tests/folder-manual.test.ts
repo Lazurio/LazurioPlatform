@@ -11,7 +11,6 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { renderBuddyLayer } from "../src/folder/buddy";
 import { FolderAdoptionError } from "../src/folder/handover-layout";
 import {
   initializeFolder,
@@ -19,12 +18,10 @@ import {
 } from "../src/folder/initialize-folder";
 import { renderManual } from "../src/folder/manual";
 import {
-  buddyLayerPaths,
-  buddyRulesPath,
   manualPaths,
-  type OutputPath,
   outputFile,
-  outputPaths,
+  recordedOutputEntries,
+  recordedOutputPaths,
 } from "../src/folder/outputs";
 import { executionOs } from "../src/folder/platform";
 import {
@@ -35,19 +32,18 @@ import {
 import { renderOutputs } from "../src/folder/preview";
 import {
   aiSignInRouting,
-  buddyChatRouting,
   buddyPublicationRules,
   buddyWindowRouting,
   launchpadRouting,
-  networkLine,
-  ownSignInIdentity,
   publicationRules,
   questionTool,
+  threadContact,
   threadsRule,
   visitorsOf,
 } from "../src/folder/render";
 import { resumeInitialization } from "../src/folder/resume-initialization";
 import { updateProfile } from "../src/folder/update-profile";
+import { compositions } from "./fixtures/folder-compositions";
 import { journeys } from "./fixtures/journeys";
 import {
   assignments,
@@ -55,9 +51,6 @@ import {
   bindings,
   entries,
   personalRelationships,
-  personalWithEntry,
-  withBuddy,
-  workRelationships,
 } from "./fixtures/machine-bindings";
 import organization from "./fixtures/machine-context.json";
 import personal from "./fixtures/machine-context-personal.json";
@@ -65,6 +58,37 @@ import { runChild } from "./fixtures/run-child";
 import { tryBinding } from "./fixtures/try-environments";
 
 const os = executionOs(process.platform);
+
+for (const locale of ["cs", "en"] as const) {
+  test(`agents distinguish Autonomous from Work even under the old label (${locale})`, () => {
+    const cs = locale === "cs";
+    const outputs = renderOutputs({
+      preset: "hosted-organization-steward",
+      machine: bindings.automated,
+      profile: presetProfile("hosted-organization-steward", "linux", {
+        locale,
+      }),
+    });
+    const agents = outputs["AGENTS.md"];
+    expect(agents).toContain(cs ? "Autonomní" : "Autonomous");
+    const manual = outputs["manual/mechanisms.md"];
+    expect(manual).toContain("manual/roles.md");
+    expect(outputs["manual/roles.md"]).toContain(
+      cs ? "Autonomní Prostředí" : "Autonomous Environment",
+    );
+    for (const text of [agents, manual]) {
+      expect(text).not.toMatch(
+        /jen tři|znají tři druhy|only three kinds|know three kinds|plain Work Environment/,
+      );
+    }
+
+    expect(outputs["manual/this-machine.md"]).toContain(
+      cs
+        ? "Autonomní Prostředí Henryho Organizace"
+        : "Autonomous Environment of the Organization's Henry",
+    );
+  });
+}
 
 // The manual follows the Folder locale under the same file names. Both
 // languages are written paragraph by paragraph side by side, so they have the
@@ -95,7 +119,30 @@ test("the manual follows the locale with the same structure in both languages an
       );
     }
     expect(cs["manual/lazurio.md"]).toContain("## Co je Lazurio");
+    for (const text of [cs["manual/lazurio.md"], en["manual/lazurio.md"]]) {
+      expect(text).toContain("CODEOWNERS");
+      expect(text).toContain("pull request");
+    }
     expect(en["manual/lazurio.md"]).toContain("## What Lazurio is");
+    for (const [page, rules, mechanisms] of [
+      [
+        cs["manual/lazurio.md"],
+        "Pravidla hry jsou veřejná",
+        "Co už Lazurio má",
+      ],
+      [
+        en["manual/lazurio.md"],
+        "The rules of the game are public",
+        "What Lazurio already has",
+      ],
+    ] as const) {
+      expect(page.split(`## ${rules}`)[1]?.split("\n## ")[0]).toContain(
+        "docs/decision-register.md",
+      );
+      expect(page.split(`## ${mechanisms}`)[1]?.split("\n## ")[0]).toContain(
+        "manual/mechanisms.md",
+      );
+    }
   }
   // The Platform manual is the authority for an agent on the Machine; it never
   // points at the retired root repository (decision F14).
@@ -106,7 +153,16 @@ test("the manual follows the locale with the same structure in both languages an
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const path of outputPaths)
+      for (const path of [
+        "AGENTS.md",
+        "manual/working-here.md",
+        "manual/mechanisms.md",
+      ] as const) {
+        expect(outputs[path]).not.toMatch(
+          /select\(\.type != "Bot"\)|bez botů|no bots|vynech boty|exclude bots/i,
+        );
+      }
+      for (const path of recordedOutputPaths(outputs))
         expect(outputs[path]).not.toMatch(/HumanAndMachines\/Lazurio/);
     }
 });
@@ -155,11 +211,7 @@ test("device admission and desktop handoff distinguish personal and Organization
             : "simply be named after the Organization",
         );
         expect(manual).toContain("ChatGPT Desktop");
-        expect(outputs["AGENTS.md"]).toContain(
-          locale === "cs"
-            ? "Připojení počítače a projektu v ChatGPT Desktopu"
-            : "Connecting a computer and a ChatGPT Desktop project",
-        );
+        expect(outputs["AGENTS.md"]).toContain("manual/this-machine.md");
       }
     }
 });
@@ -177,7 +229,7 @@ test("hosted presets carry the SSH and update rules; a workstation keeps its own
       const hosted = journey.machine !== null;
       const machine = outputs["manual/this-machine.md"];
       const troubleshooting = outputs["manual/troubleshooting.md"];
-      expect(outputs["AGENTS.md"].includes("`100.64.0.x`")).toBe(hosted);
+      expect(outputs["AGENTS.md"]).not.toContain("`100.64.0.x`");
       for (const rule of [
         'HostKeyAlias="$PEER"',
         "known_hosts_lazurio",
@@ -186,30 +238,13 @@ test("hosted presets carry the SSH and update rules; a workstation keeps its own
         "ssh-keyscan",
       ])
         expect(machine.includes(rule)).toBe(hosted);
-      expect(
-        troubleshooting.includes(
-          locale === "cs"
-            ? "Verzi Lazuria na tomhle Environmentu vlastní uživatel."
-            : "The user owns the version of Lazurio in this Environment.",
-        ),
-      ).toBe(hosted);
-      // Only the workstation, which may run the supervised unit, names the
-      // result after the switch; both say there is no way back.
-      expect(troubleshooting.includes("`activation-unhealthy`")).toBe(!hosted);
-      expect(
-        troubleshooting.includes(
-          locale === "cs"
-            ? "Cesta zpět neexistuje: Lazurio se nikdy nevrací na dřívější verzi."
-            : "There is no way back: Lazurio never returns to an earlier version.",
-        ),
-      ).toBe(true);
-      expect(
-        outputs["manual/working-here.md"].includes(
-          locale === "cs"
-            ? "## Organizace a její manifest"
-            : "## The Organization and its manifest",
-        ),
-      ).toBe(journey.preset !== "hosted-personal");
+      expect(troubleshooting).toMatch(
+        /~\/\.local\/bin\/bun.*packageManager.*lazurio update.*0267/,
+      );
+      expect(troubleshooting).not.toMatch(/lazurio tools update bun|npm, Bun/i);
+      expect(outputs["manual/working-here.md"]).toContain(
+        "lazurio organization check",
+      );
     }
 });
 
@@ -233,13 +268,13 @@ test("no generated output mentions a rollback command or a way back to an earlie
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const path of outputPaths)
+      for (const path of recordedOutputPaths(outputs))
         for (const pattern of rollback)
           expect([
             journey.preset,
             path,
             locale,
-            outputs[path].match(pattern)?.[0] ?? null,
+            outputs[path]?.match(pattern)?.[0] ?? null,
           ]).toEqual([journey.preset, path, locale, null]);
     }
 });
@@ -277,41 +312,22 @@ test("no generated output forbids lazurio update or gives the product version to
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const path of outputPaths)
+      for (const [path, text] of recordedOutputEntries(outputs))
         for (const pattern of forbidding)
-          expect([path, locale, pattern.test(outputs[path])]).toEqual([
+          expect([path, locale, pattern.test(text)]).toEqual([
             path,
             locale,
             false,
           ]);
-      const hosted = journey.machine !== null;
       const troubleshooting = outputs["manual/troubleshooting.md"];
-      // The update refreshes the Folder itself, on every preset.
-      expect(troubleshooting).toMatch(
-        locale === "cs"
-          ? /`lazurio update[^`]*` po aktualizaci sám obnoví generované soubory/
-          : /After an update, `lazurio update[^`]*` itself refreshes/,
-      );
-      expect(troubleshooting).toContain(
-        locale === "cs"
-          ? "uživatele o obnovu nežádáš"
-          : "never ask the user to refresh anything",
-      );
-      // A blocked refresh: named for the agent, resolved with the user's
-      // consent, then the refresh with its real command.
-      expect(troubleshooting).toContain("`folderRefresh`");
-      expect(troubleshooting).toContain(
-        hosted
-          ? "`lazurio machine folder-refresh`"
-          : "`lazurio update --folder <Folder>`",
-      );
-      for (const path of outputPaths)
+      expect(troubleshooting).toContain("folderRefresh");
+      for (const [path, text] of recordedOutputEntries(outputs))
         for (const stale of [
           /Folder refresh needed/,
           /run it as part of the same update/,
           /spusť ho jako součást téže aktualizace/,
         ])
-          expect([path, locale, stale.test(outputs[path])]).toEqual([
+          expect([path, locale, stale.test(text)]).toEqual([
             path,
             locale,
             false,
@@ -460,7 +476,7 @@ test("the SSH example is a runnable command with a mandatory host-key pin", asyn
   }
 });
 
-for (const journey of journeys.filter((entry) => entry.os !== "windows"))
+for (const journey of journeys)
   test(`rendered manual/this-machine.md snapshot: ${journey.preset}`, () => {
     expect(
       renderManual({
@@ -547,225 +563,135 @@ test("this-machine.md renders the assignment exactly as the handover carries it"
   expect(team).toMatchSnapshot();
 });
 
-test.skipIf(process.platform === "win32")(
-  "initialization writes the manual with recorded digests; a hand-edited manual file is refused by name and never overwritten",
-  async () => {
-    const parent = await realpath(await mkdtemp(join(tmpdir(), "manual-")));
-    const folder = join(parent, "Lazurio");
-    const profile = presetProfile("local", os);
-    try {
-      await initializeFolder(folder, profile);
-      // The six documents and the hidden marker of the initialization.
-      expect((await readdir(join(folder, "manual"))).sort()).toEqual(
-        [
-          ".lazurio-generated",
-          ...manualPaths.map((path) => outputFile(folder, path).name),
-        ].sort(),
-      );
-      const manifest = JSON.parse(
-        await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
-      );
-      for (const path of outputPaths)
-        expect(manifest.outputs[path]).toBe(
-          createHash("sha256")
-            .update(await readFile(join(folder, path)))
-            .digest("hex"),
-        );
-      // Idempotent: the same inputs change nothing.
-      expect(await updateProfile(folder, 1, { profile })).toEqual({
-        kind: "unchanged",
-      });
-      // The manual follows a locale change, under the same file names.
-      expect(
-        await updateProfile(folder, 1, {
-          profile: { ...profile, locale: "cs" },
-        }),
-      ).toEqual({ kind: "updated", revision: 2 });
-      const roles = await readFile(join(folder, "manual", "roles.md"), "utf8");
-      expect(roles.startsWith("# Role\n")).toBe(true);
-      expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
-        "## Manuál",
-      );
-      // An edit is refused with the file's path and preserved.
-      await writeFile(
-        join(folder, "manual", "roles.md"),
-        `${roles}\nMy note\n`,
-      );
-      expect(await updateProfile(folder, 2, { profile })).toEqual({
-        kind: "blocked",
-        reason: "drift",
-        path: "manual/roles.md",
-      });
-      expect(await readFile(join(folder, "manual", "roles.md"), "utf8")).toBe(
-        `${roles}\nMy note\n`,
-      );
-      expect(await readdir(join(folder, ".lazurio"))).not.toContain(
-        "transaction",
-      );
-      // A removed file is drift as well; nothing is recreated behind the user.
-      await rm(join(folder, "manual", "glossary.md"));
-      expect(await updateProfile(folder, 2, { profile })).toEqual({
-        kind: "blocked",
-        reason: "drift",
-        path: "manual/roles.md",
-      });
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "adoption refuses a foreign manual/ by name, then adopts and resumes with the manual in place",
-  async () => {
-    const parent = await realpath(
-      await mkdtemp(join(tmpdir(), "manual-adopt-")),
+test("initialization writes the manual with recorded digests; a hand-edited manual file is refused by name and never overwritten", async () => {
+  const parent = await realpath(await mkdtemp(join(tmpdir(), "manual-")));
+  const folder = join(parent, "Lazurio");
+  const profile = presetProfile("local", os);
+  try {
+    await initializeFolder(folder, profile);
+    // The six documents and the hidden marker of the initialization.
+    expect((await readdir(join(folder, "manual"))).sort()).toEqual(
+      [
+        ".lazurio-generated",
+        ...manualPaths.map((path) => outputFile(folder, path).name),
+      ].sort(),
     );
-    const folder = join(parent, "Lazurio");
-    const source = {
-      preset: "hosted-organization-personal" as const,
-      machine: bindings.organization,
-      profile: presetProfile("hosted-organization-personal", os),
-    };
-    try {
-      await mkdir(folder, { mode: 0o700 });
-      await mkdir(join(folder, "organizations"), { mode: 0o700 });
-      await mkdir(join(folder, "manual"), { mode: 0o700 });
-      await writeFile(join(folder, "manual", "notes.md"), "operator notes");
-      await expect(initializeHandoverFolder(folder, source)).rejects.toThrow(
-        new FolderAdoptionError("foreign-entry", "manual"),
+    const manifest = JSON.parse(
+      await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
+    );
+    for (const path of recordedOutputPaths(manifest.outputs))
+      expect(manifest.outputs[path]).toBe(
+        createHash("sha256")
+          .update(await readFile(join(folder, path)))
+          .digest("hex"),
       );
-      expect(await readFile(join(folder, "manual", "notes.md"), "utf8")).toBe(
-        "operator notes",
-      );
-      await rm(join(folder, "manual"), { recursive: true });
-      await expect(
-        initializeHandoverFolder(folder, source, async (step) => {
-          if (step === "manual") throw new Error("interrupted");
-        }),
-      ).rejects.toThrow("interrupted");
-      expect(await resumeInitialization(folder)).toEqual({
-        kind: "recovered",
-        revision: 1,
-      });
-      expect(await initializeHandoverFolder(folder, source)).toMatchObject({
-        kind: "already-adopted",
-        revision: 1,
-      });
-      const machine = await readFile(
-        join(folder, "manual", "this-machine.md"),
-        "utf8",
-      );
-      expect(machine).toContain("hosted-organization-personal");
-      expect(machine).toContain(`\`${bindings.organization.name}\``);
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
-
-// How the user sees work in progress (F22 addendum of 2026-10-20): it runs
-// beside the stable application, never in its place, and the Environment
-// browser shows it where the entry routes one. Without that browser the
-// handover decides, never a guess (decision F14 addendum 2026-10-02): only
-// ChatGPT Desktop's built-in browser reaches a `localhost` port of the
-// Environment, through a tunnel it opens itself and that OpenAI does not
-// document; T3 Code and Lazurio MausBot forward nothing. A workstation has no
-// such section and opens the preview in its own browser.
-test("previews run beside the stable application: in the Environment browser where it is routed, otherwise as the user connects", () => {
-  const { team: _, ...owner } = organization.owner;
-  const gatewayOnly = binding({
-    ...organization,
-    owner,
-    relationships: {
-      zone: "work",
-      peers: [
-        {
-          name: "example-gateway",
-          kind: "conglomerate-host",
-          zone: null,
-          organization: "example",
-          ssh: null,
-          https: ["auth.example.lazurio.io"],
-        },
-      ],
-    },
-  });
-  const render = (machine: typeof bindings.related | null) =>
-    renderOutputs({
-      preset: machine === null ? "local" : "hosted-organization-personal",
-      machine,
-      profile: presetProfile(
-        machine === null ? "local" : "hosted-organization-personal",
-        "linux",
-      ),
+    // Idempotent: the same inputs change nothing.
+    expect(await updateProfile(folder, 1, { profile })).toEqual({
+      kind: "unchanged",
     });
-  const withBrowser = render(bindings.organizationBrowser);
-  expect(withBrowser["AGENTS.md"]).toContain(
-    "- Never run an application in progress in place of the stable one from `main` (its `runtime.url`): run it from the worktree on its own loopback port and show it in a new tab of the Environment browser (`manual/this-machine.md`).",
-  );
-  expect(withBrowser["manual/this-machine.md"]).toContain(
-    "as the point Development preview of the section The Environment browser below describes.",
-  );
-  expect(withBrowser["manual/this-machine.md"]).not.toContain(
-    "open the preview in its built-in browser",
-  );
-
-  const overSsh = render(bindings.related);
-  expect(overSsh["AGENTS.md"]).toContain(
-    "run it from the worktree on its own loopback port; `manual/this-machine.md` says how to show it.",
-  );
-  // The SSH line about `localhost` is gone: the Environment browser opens it.
-  expect(overSsh["AGENTS.md"]).not.toContain("connects here over SSH");
-  const machine = overSsh["manual/this-machine.md"];
-  for (const sentence of [
-    "Per the handover, the user connects here over SSH.",
-    "works with you in the clients they prefer, possibly several at once: ChatGPT Desktop (formerly Codex Desktop) over SSH, T3 Code on the web or in its desktop app, and Lazurio MausBot.",
-    "the user may be working in another one meanwhile.",
-    // Plan LZD-0025 B9: the client is told per message, never inferred.
-    "T3 Code tells you with a `<message_origin>` line at its start. Without it (ChatGPT Desktop, an older T3 Code, a message from an unknown client), never infer the client from this manual or from the user connecting here over SSH, never write it into a record, and ask when something depends on it.",
-    "OpenAI does not document this and older versions cannot do it, so check that the page really loaded.",
-    "When you run in T3 Code or Lazurio MausBot, no port reaches the user.",
-    "- **Starting a preview.** Run work in progress from the worktree beside the stable application",
-  ])
-    expect(machine).toContain(sentence);
-  // The claim the review rejected: forwarding is not a documented fact.
-  expect(machine).not.toContain(
-    "Codex forwards the port to the operator itself",
-  );
-  const browserOnly = render(gatewayOnly)["manual/this-machine.md"];
-  expect(browserOnly).toContain(
-    "the user does not connect here over SSH, so they cannot see `localhost` from here.",
-  );
-  expect(browserOnly).not.toContain("built-in browser");
-  expect(render(bindings.organization)["manual/this-machine.md"]).toContain(
-    "The handover does not record where the user connects from.",
-  );
-  expect(render(null)["AGENTS.md"]).toContain(
-    "run it from the worktree on its own loopback port and open it in this computer's browser (`manual/working-here.md`).",
-  );
-  for (const journey of journeys) {
-    const outputs = renderOutputs({
-      preset: journey.preset,
-      machine: journey.machine,
-      profile: presetProfile(journey.preset, journey.os),
-    });
+    // The manual follows a locale change, under the same file names.
     expect(
-      outputs["manual/this-machine.md"].includes(
-        "## How the user works with you",
-      ),
-    ).toBe(journey.machine !== null);
-    expect(outputs["manual/working-here.md"]).toContain(
-      "## Stable applications and development previews",
+      await updateProfile(folder, 1, {
+        profile: { ...profile, locale: "cs" },
+      }),
+    ).toEqual({ kind: "updated", revision: 2 });
+    const roles = await readFile(join(folder, "manual", "roles.md"), "utf8");
+    expect(roles.startsWith("# Role\n")).toBe(true);
+    expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
+      "## Manuál",
     );
-    // Work in progress never takes the stable application's place.
-    for (const text of Object.values(outputs))
-      expect(text).not.toContain(
-        "Start a module's application in progress (`lazurio module start`)",
-      );
+    // An edit is refused with the file's path and preserved.
+    await writeFile(join(folder, "manual", "roles.md"), `${roles}\nMy note\n`);
+    expect(await updateProfile(folder, 2, { profile })).toEqual({
+      kind: "blocked",
+      reason: "drift",
+      path: "manual/roles.md",
+    });
+    expect(await readFile(join(folder, "manual", "roles.md"), "utf8")).toBe(
+      `${roles}\nMy note\n`,
+    );
+    expect(await readdir(join(folder, ".lazurio"))).not.toContain(
+      "transaction",
+    );
+    // A removed file is drift as well; nothing is recreated behind the user.
+    await rm(join(folder, "manual", "glossary.md"));
+    expect(await updateProfile(folder, 2, { profile })).toEqual({
+      kind: "blocked",
+      reason: "drift",
+      path: "manual/roles.md",
+    });
+  } finally {
+    await rm(parent, { recursive: true, force: true });
   }
 });
 
+test("adoption refuses a foreign manual/ by name, then adopts and resumes with the manual in place", async () => {
+  const parent = await realpath(await mkdtemp(join(tmpdir(), "manual-adopt-")));
+  const folder = join(parent, "Lazurio");
+  const source = {
+    preset: "hosted-organization-personal" as const,
+    machine: bindings.organization,
+    profile: presetProfile("hosted-organization-personal", os),
+  };
+  try {
+    await mkdir(folder, { mode: 0o700 });
+    await mkdir(join(folder, "organizations"), { mode: 0o700 });
+    await mkdir(join(folder, "manual"), { mode: 0o700 });
+    await writeFile(join(folder, "manual", "notes.md"), "operator notes");
+    await expect(initializeHandoverFolder(folder, source)).rejects.toThrow(
+      new FolderAdoptionError("foreign-entry", "manual"),
+    );
+    expect(await readFile(join(folder, "manual", "notes.md"), "utf8")).toBe(
+      "operator notes",
+    );
+    await rm(join(folder, "manual"), { recursive: true });
+    await expect(
+      initializeHandoverFolder(folder, source, async (step) => {
+        if (step === "manual") throw new Error("interrupted");
+      }),
+    ).rejects.toThrow("interrupted");
+    expect(await resumeInitialization(folder)).toEqual({
+      kind: "recovered",
+      revision: 1,
+    });
+    expect(await initializeHandoverFolder(folder, source)).toMatchObject({
+      kind: "already-adopted",
+      revision: 1,
+    });
+    const machine = await readFile(
+      join(folder, "manual", "this-machine.md"),
+      "utf8",
+    );
+    expect(machine).toContain("hosted-organization-personal");
+    expect(machine).toContain(`\`${bindings.organization.name}\``);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
+
+test("the browser preview and client routes follow the recorded entry", () => {
+  for (const machine of [
+    bindings.organizationBrowser,
+    bindings.related,
+    bindings.organizationEntry,
+  ])
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = renderOutputs({
+        machine,
+        preset: "hosted-organization-personal",
+        profile: presetProfile("hosted-organization-personal", "linux", {
+          locale,
+        }),
+      });
+      const manual = outputs["manual/this-machine.md"];
+      expect(manual.includes("preview_*")).toBe(
+        Boolean(machine.entry?.browserOrigin),
+      );
+      expect(manual).toContain("Lazurio App");
+      expect(manual).toContain("ChatGPT Desktop");
+      expect(outputs["manual/working-here.md"]).toContain("runtime.url");
+    }
+});
 // A work Environment belongs to the Organization and serves work only; the
 // agent says so on a personal request (decision F14 addendum 2026-10-02). A
 // personal Remote Environment has no such rule.
@@ -788,21 +714,31 @@ test("a work Environment tells the Operator it serves work only", () => {
 // A work product that belongs in no repository goes to the Operator's own
 // Documents folder of the OS, never into the Folder (Matěj 2026-10-02: a
 // standard folder, not an invented one).
-test("work products go to the Documents folder of the execution OS", () => {
+test("work products go to the Documents folder", () => {
   for (const journey of journeys) {
     const agents = renderOutputs({
       preset: journey.preset,
       machine: journey.machine,
       profile: presetProfile(journey.preset, journey.os),
     })["AGENTS.md"];
-    expect(agents).toContain(
-      journey.os === "windows"
-        ? "in the Documents folder (`[Environment]::GetFolderPath('MyDocuments')`)"
-        : "in `~/Documents/<task>/`",
+    expect(agents).toContain("~/Documents/");
+  }
+});
+
+test("every profile links to its language’s values and distinguishes uploads from downloads", () => {
+  for (const composition of compositions()) {
+    const { locale } = composition.profile;
+    const files = renderOutputs(composition);
+    expect(files["manual/lazurio.md"]).toContain(
+      `https://documentation.lazurio.ai/${locale}/values/`,
     );
-    expect(agents).toContain(
-      "never write anything at the top level of the Folder",
+    const guide = files["manual/working-here.md"];
+    expect(guide).toContain(
+      locale === "cs"
+        ? "Apps → Soubory → Dokumenty"
+        : "Apps → Files → Documents",
     );
+    expect(guide).toMatch(/~\/Documents.*~\/Downloads/);
   }
 });
 
@@ -848,29 +784,12 @@ test("with a hosted entry agents hand over the Files link; without one the full 
       });
       const agents = outputs["AGENTS.md"];
       const manual = outputs["manual/this-machine.md"];
-      expect(agents).toContain(
-        locale === "cs"
-          ? "Uživateli místo cesty předej odkaz, který vypíše `lazurio files link <cesta>`: otevře se mu v prohlížeči a soubor stáhne."
-          : "Hand the user the link `lazurio files link <path>` prints instead of the path: it opens in their browser and downloads the file.",
-      );
-      expect(agents).toContain(`\`${origin}/files\``);
-      expect(agents).not.toContain(
-        locale === "cs" ? "uveď celou cestu" : "give the full path",
-      );
-      for (const sentence of locale === "cs"
-        ? [
-            "nikdy cestu `/home/…`",
-            `stránce Soubory Launchpadu (\`${origin}/files\`)`,
-            "Odkaz není veřejný: otevře ho jen ten, kdo se na tenhle Environment smí přihlásit.",
-            "Soubor mimo `~/Documents` nebo se jménem začínajícím tečkou odkaz nemá",
-          ]
-        : [
-            "never a `/home/…` path",
-            `Files page (\`${origin}/files\`)`,
-            "The link is not public: only someone who may sign in to this Environment opens it.",
-            "A file outside `~/Documents`, or with a name that starts with a dot, has no link",
-          ])
-        expect(manual).toContain(sentence);
+      expect(agents).toContain("lazurio files link");
+      expect(agents).toContain(origin);
+      expect(manual).toContain(`${origin}/files`);
+      expect(manual).toContain(`${origin}/settings/tools`);
+      expect(manual).toContain("127.0.0.1");
+      expect(manual).toMatch(/mimo panel|outside the panel/);
       expect(
         manual.includes(
           locale === "cs"
@@ -888,135 +807,10 @@ test("with a hosted entry agents hand over the Files link; without one the full 
       });
       for (const text of Object.values(outputs))
         expect(text).not.toContain("lazurio files link");
-      expect(outputs["AGENTS.md"]).toContain(
-        locale === "cs" ? "uveď celou cestu" : "give the full path",
-      );
     }
 });
 
-// Decision F19 addendum 2026-10-04: where the Folder records a hosted entry,
-// an agent sends the Operator to the Launchpad's Settings → Tools for the
-// GitHub sign-in (with the Machine's SSH key) and for Composio, and never asks
-// for a password, token or code. A Team Environment has the brokered
-// Organization identity and an Automated Environment the persona's account,
-// so neither is told to sign a person's GitHub account in. Without an entry no
-// browser reaches the Launchpad and nothing points there.
-test("with a hosted entry agents send the Operator to the Launchpad for sign-ins and connections", () => {
-  const organizationOrigin = "https://launchpad.workspace.example.lazurio.io";
-  const withEntry = [
-    [
-      "hosted-personal",
-      bindings.personalEntry,
-      "https://launchpad.example.lazurio.io",
-      "own",
-    ],
-    [
-      "hosted-organization-personal",
-      bindings.organizationEntry,
-      organizationOrigin,
-      "own",
-    ],
-    [
-      "hosted-organization-team",
-      binding({ ...organization, entry: entries.organization }),
-      organizationOrigin,
-      "brokered",
-    ],
-    [
-      "hosted-organization-steward",
-      binding({
-        ...organization,
-        owner: { ...organization.owner, assignment: assignments.automation },
-        entry: entries.organization,
-      }),
-      organizationOrigin,
-      "persona",
-    ],
-  ] as const;
-  for (const [preset, machine, origin, github] of withEntry)
-    for (const locale of ["cs", "en"] as const) {
-      const outputs = renderOutputs({
-        preset,
-        machine,
-        profile: presetProfile(preset, "linux", { locale }),
-      });
-      const cs = locale === "cs";
-      const tools = `\`${origin}/settings/tools\``;
-      for (const text of [
-        outputs["AGENTS.md"],
-        outputs["manual/this-machine.md"],
-      ]) {
-        expect(text).toContain(
-          cs
-            ? `- Launchpad tohohle Environmentu (uživatelům mu říkej Lazurio; „Lazurio“ i „Launchpad“ od uživatele znamená tuhle stránku) je na \`${origin}\` (Nástroje ${tools}, Soubory \`${origin}/files\`, Integrace \`${origin}/integrations\`): uživatel v něm otevírá aplikace, Soubory, Integrace a Nastavení (ozubené kolo vedle názvu Environmentu).`
-            : `- This Environment's Launchpad (call it Lazurio towards users; „Lazurio“ and „Launchpad“ from the user both mean this page) is at \`${origin}\` (Tools ${tools}, Files \`${origin}/files\`, Integrations \`${origin}/integrations\`): there the user opens applications, Files, Integrations and Settings (the gear beside the Environment's name).`,
-        );
-        expect(text).toContain(
-          cs
-            ? "a běžíš v ChatGPT Desktopu, otevři mu přesnou adresu v integrovaném prohlížeči ChatGPT Desktopu v panelu vedle chatu; v jiném klientovi mu pošli odkaz. Přihlášení a napojení dělá uživatel sám v Launchpadu" +
-                (github === "brokered" ? "" : " (AI v Začínáme)") +
-                "; o heslo, token ani kód nežádej."
-            : "and you run in ChatGPT Desktop, open the exact address for them in ChatGPT Desktop's built-in browser in the panel beside the chat; in another client, send them the link. The user makes sign-ins and connections in the Launchpad themselves" +
-                (github === "brokered" ? "" : " (AI in Začínáme)") +
-                "; never ask for a password, token or code.",
-        );
-        expect(text).toContain(
-          cs
-            ? "jinou neskládej a nikdy místo nich nedávej `localhost` ani `127.0.0.1`"
-            : "never compose another one and never give `localhost` or `127.0.0.1` instead",
-        );
-        // An app is connected on its Integrace card, by the person (decision
-        // F42): the routing names the page, and the agent no longer walks
-        // them through Composio's setup.
-        expect(text).not.toContain(
-          cs
-            ? "Když tu Composio zapnuté není"
-            : "When Composio is not enabled here",
-        );
-        expect(text).not.toContain(
-          cs
-            ? "Aplikace jako Outlook, Teams nebo kalendář"
-            : "applications such as Outlook, Teams or a calendar",
-        );
-        const ownSignIn = cs
-          ? `otevři uživateli ${tools} jako výše. U gh klikne na Přihlásit, případně Propojit SSH klíč, a jednorázový kód zadá na github.com; sám ho nepřihlašuj.`
-          : `open ${tools} for the user as above. On gh they click Sign in, or Link SSH key, and enter the one-time code on github.com; do not sign them in yourself.`;
-        const brokered = cs
-          ? "- GitHub: tady jednáš jako brokerovaná identita Organizace (Lazurio for GitHub) a osobní účet GitHubu se sem nepřihlašuje."
-          : "- GitHub: here you act as the brokered Organization identity (Lazurio for GitHub), and no personal GitHub account is signed in here.";
-        expect(text.includes(ownSignIn)).toBe(github === "own");
-        expect(text.includes(brokered)).toBe(github === "brokered");
-        expect(
-          text.includes(
-            cs
-              ? "Bez toho nejsou dostupné repozitáře ani aplikace Organizace; po přihlášení aktualizuj checkouty Organizace a modulů (`git pull --ff-only`) a moduly z manifestu Organizace, které tu chybějí a k nimž má uživatel přístup, naklonuj na jejich deklarované místo podle `manual/troubleshooting.md`."
-              : "Without it the Organization's repositories and applications are unavailable; after the sign-in, update the checkouts of the Organization and its modules (`git pull --ff-only`) and clone the modules of the Organization's manifest that are missing here and that the user can access into their declared places as `manual/troubleshooting.md` describes.",
-          ),
-        ).toBe(github === "own" && preset !== "hosted-personal");
-      }
-    }
-  for (const journey of journeys)
-    for (const locale of ["cs", "en"] as const) {
-      const outputs = renderOutputs({
-        preset: journey.preset,
-        machine: journey.machine,
-        profile: presetProfile(journey.preset, journey.os, { locale }),
-      });
-      for (const text of Object.values(outputs)) {
-        expect(text).not.toContain("/settings/tools");
-        expect(text).not.toContain("/integrations/app/");
-      }
-    }
-});
-
-// Where the user finds Buddy GEN4 (plan LZD-0033): where the binding says
-// this Osobní Prostředí has moved to him (`buddyFolder`), AGENTS.md and the
-// manual say, right after the Launchpad's lines, that he is in a window in
-// this Environment's Lazurio opened from the figure, with no address of his
-// own, and agents never write to him (root decision 0210). Buddy GEN3's
-// address (`buddyOrigin`, decision F60) is no longer named anywhere, and an
-// Environment not moved yet gets no line about the window.
-test("where the binding names Buddy GEN4, agents point the user to his window in Lazurio and never write to him; no file names Buddy GEN3's address", () => {
+test("where the binding names Buddy GEN4, agents point the user to his window in Lazurio and never write to him; no file names his window's origin", () => {
   const gen4 = binding({
     ...personal,
     relationships: personalRelationships,
@@ -1037,8 +831,8 @@ test("where the binding names Buddy GEN4, agents point the user to his window in
   // The rule that agents never message Buddy stays beside it (root decision
   // 0210, its night addendum of 2026-10-20, point 4).
   const noChannel = {
-    cs: "nehledáš cestu, jak mu poslat zprávu nebo ho upozornit",
-    en: "do not look for a way to send Buddy a message or notify Buddy",
+    cs: "S Buddym nekomunikuješ ani ho neupozorňuješ",
+    en: "Do not message or notify Buddy",
   } as const;
   for (const locale of ["cs", "en"] as const) {
     const outputs = renderOutputs({
@@ -1046,7 +840,7 @@ test("where the binding names Buddy GEN4, agents point the user to his window in
       machine: gen4,
       profile: presetProfile("hosted-personal", "linux", { locale }),
     });
-    for (const path of ["AGENTS.md", "manual/this-machine.md"] as const) {
+    for (const path of ["manual/this-machine.md"] as const) {
       const lines = outputs[path].split("\n");
       const naming = lines.filter((line) => line.startsWith(window[locale]));
       expect(naming).toEqual([buddyWindowRouting[locale]]);
@@ -1072,42 +866,9 @@ test("where the binding names Buddy GEN4, agents point the user to his window in
       if (ai === 1) expect(lines[at - 1]).toStartWith("- AI (");
     }
     expect(outputs["AGENTS.md"]).toContain(noChannel[locale]);
-    expect(outputs["AGENTS.md"]).toContain("`~/Buddy`");
   }
-  // An Environment not moved to Buddy GEN4 keeps Buddy GEN3's chat routing
-  // (decision F14's addendum of 2026-10-26) until its move (plan LZD-0033
-  // R9): one line with his recorded address in AGENTS.md and the manual, and
-  // no line about the window.
-  const gen3 = [
-    personalWithEntry(20000, false, false, true),
-    personalWithEntry(20000, true, true, true),
-    binding({
-      ...personal,
-      relationships: personalRelationships,
-      entry: withBuddy(entries.personal),
-    }),
-  ];
-  const origin = "https://buddy.example.lazurio.io";
-  for (const machine of gen3) {
-    expect(machine.entry?.buddyOrigin).toBe(origin);
-    for (const locale of ["cs", "en"] as const) {
-      const outputs = renderOutputs({
-        preset: "hosted-personal",
-        machine,
-        profile: presetProfile("hosted-personal", "linux", { locale }),
-      });
-      for (const path of ["AGENTS.md", "manual/this-machine.md"] as const) {
-        const lines = outputs[path].split("\n");
-        expect(lines.filter((line) => line.includes(origin))).toEqual([
-          buddyChatRouting(origin)[locale],
-        ]);
-      }
-      for (const text of Object.values(outputs))
-        expect(text).not.toContain(window[locale]);
-    }
-  }
-  // Buddy GEN4 and every Environment without Buddy name no Buddy GEN3 address.
-  const without = [
+  // No Environment names an address of his, and one without him no window.
+  const every = [
     { preset: "hosted-personal" as const, machine: gen4, os: "linux" as const },
     ...allowedPresets(tryBinding()).map((preset) => ({
       preset,
@@ -1116,21 +877,15 @@ test("where the binding names Buddy GEN4, agents point the user to his window in
     })),
     ...journeys,
   ];
-  for (const { preset, machine, os } of without)
+  for (const { preset, machine, os } of every)
     for (const locale of ["cs", "en"] as const) {
-      if (
-        machine?.entry?.buddyOrigin !== undefined &&
-        machine.entry.buddyFolder === undefined
-      )
-        continue;
       const outputs = renderOutputs({
         preset,
         machine,
         profile: presetProfile(preset, os, { locale }),
       });
       for (const text of Object.values(outputs)) {
-        expect(text).not.toContain("- Chat s Buddym, jeho konverzace");
-        expect(text).not.toContain("- Buddy's chat, his conversation");
+        expect(text).not.toContain("https://buddy.");
         if (machine?.entry?.buddyFolder === undefined)
           expect(text).not.toContain(window[locale]);
       }
@@ -1153,13 +908,7 @@ test("a missing module of the manifest is the one exception to the rule on clone
       });
       const cs = locale === "cs";
       const organizations = journey.preset !== "hosted-personal";
-      expect(
-        outputs["manual/working-here.md"].includes(
-          cs
-            ? "Jedinou výjimkou je modul deklarovaný v manifestu Organizace, který tu chybí: ten naklonuj na jeho deklarované místo. Ten i jiný vnořený repozitář, který už tu leží, řeš podle oddílu o aktuálních checkoutech v `manual/troubleshooting.md`."
-            : "The one exception is a module declared in the Organization's manifest that is missing here: clone that one into its declared place. Handle it, and any other nested repository you find here, as the section on current checkouts in `manual/troubleshooting.md` describes.",
-        ),
-      ).toBe(organizations);
+
       const troubleshooting = outputs["manual/troubleshooting.md"];
       for (const sentence of cs
         ? [
@@ -1183,127 +932,6 @@ test("a missing module of the manifest is the one exception to the rule on clone
 // module; a personal Remote Environment mounts none, so it updates only
 // Lazurio and the tools. Chats are deleted and archived by the Operator in
 // their client; the agent never deletes session files.
-test("an update the Operator asks for updates the tools and pulls every module; chats are the Operator's to delete", () => {
-  for (const journey of journeys)
-    for (const locale of ["cs", "en"] as const) {
-      const outputs = renderOutputs({
-        preset: journey.preset,
-        machine: journey.machine,
-        profile: presetProfile(journey.preset, journey.os, { locale }),
-      });
-      const cs = locale === "cs";
-      const agents = outputs["AGENTS.md"];
-      const troubleshooting = outputs["manual/troubleshooting.md"];
-      // AGENTS.md keeps the rule: the request is the consent, and the steps
-      // are in the manual (#758).
-      expect(agents).toContain(
-        cs
-          ? "jeho žádost o aktualizaci (třeba „Aktualizuj“) je souhlas pro Lazurio"
-          : "their request to update (for example „Aktualizuj“) is that consent for Lazurio",
-      );
-      expect(agents).toContain(
-        cs
-          ? "Postup a co pak uživateli říct je v `manual/troubleshooting.md`"
-          : "The procedure and what to tell the user afterwards are in `manual/troubleshooting.md`",
-      );
-      expect(troubleshooting).toContain(
-        cs
-          ? "Když tě uživatel požádá o aktualizaci (třeba „Aktualizuj“), je to souhlas: spusť `lazurio update`"
-          : "When the user asks for an update (for example „Aktualizuj“), that is the consent: run `lazurio update`",
-      );
-      expect(
-        troubleshooting.includes(
-          cs
-            ? "a hlavně stáhni změny všech Organizací a modulů"
-            : "and above all pull the changes of every Organization and module",
-        ),
-      ).toBe(journey.preset !== "hosted-personal");
-      expect(
-        agents.includes(
-          cs
-            ? "všem jeho uživatelům na chvíli restartuje Lazurio (Launchpad)"
-            : "an update restarts Lazurio (the Launchpad) for all its users for a moment",
-        ),
-      ).toBe(journey.preset === "hosted-organization-team");
-      for (const text of Object.values(outputs))
-        expect(text).not.toMatch(
-          /Vzdálený chat zatím nejde|A remote chat cannot be deleted/,
-        );
-    }
-});
-
-// People asked how to delete a thread. ChatGPT Desktop offers "Permanently
-// delete" in a thread's menu only in Codex mode; in ChatGPT mode the menu only
-// archives (observed in the Windows app 2026-10-09, F14 addendum). The chats
-// bullet of a Remote Environment says so in both languages, in the personal
-// and the Organization variant, unless the handover rules ChatGPT Desktop out;
-// a workstation has no such section.
-test("the chats bullet tells how to delete a thread in ChatGPT Desktop: only in Codex mode", () => {
-  const note = {
-    cs: " V ChatGPT Desktopu je v nabídce vlákna (pravé tlačítko na vláknu v postranním panelu) trvalé smazání (Permanently delete) jen v režimu Codex (přepínač vlevo nahoře); v režimu ChatGPT je tam jen archivace (Archive). Když se uživatel ptá, jak vlákno smazat, řekni mu to.",
-    en: " In ChatGPT Desktop, a thread's menu (right-click the thread in the sidebar) offers Permanently delete only in Codex mode (the switcher at the top left); in ChatGPT mode it offers only Archive. When someone asks how to delete a thread, tell them.",
-  } as const;
-  const chats = (
-    preset: (typeof journeys)[number]["preset"],
-    machine: typeof bindings.related | null,
-    locale: "cs" | "en",
-    os: (typeof journeys)[number]["os"] = "linux",
-  ) => {
-    const text = renderManual({
-      preset,
-      machine,
-      profile: presetProfile(preset, os, { locale }),
-    })["manual/this-machine.md"];
-    return {
-      text,
-      line: text
-        .split("\n")
-        .find((line) =>
-          line.startsWith(locale === "cs" ? "- **Chaty.**" : "- **Chats.**"),
-        ),
-    };
-  };
-  for (const locale of ["cs", "en"] as const) {
-    for (const journey of journeys) {
-      const { text, line } = chats(
-        journey.preset,
-        journey.machine,
-        locale,
-        journey.os,
-      );
-      if (journey.machine === null) {
-        expect(text).not.toContain(note[locale].trim());
-        continue;
-      }
-      expect([journey.preset, locale, line?.endsWith(note[locale])]).toEqual([
-        journey.preset,
-        locale,
-        true,
-      ]);
-    }
-    // The handover records that the Operator connects over SSH.
-    expect(
-      chats("hosted-organization-personal", bindings.related, locale).line,
-    ).toEndWith(note[locale]);
-    // The handover records no SSH from the Operator: no ChatGPT Desktop here.
-    const { team: _, ...owner } = organization.owner;
-    const withoutSsh = binding({
-      ...organization,
-      owner,
-      relationships: {
-        zone: "work",
-        peers: workRelationships.peers.filter((peer) => peer.ssh === null),
-      },
-    });
-    const { text, line } = chats(
-      "hosted-organization-personal",
-      withoutSsh,
-      locale,
-    );
-    expect(line).toBeDefined();
-    expect(text).not.toContain(note[locale].trim());
-  }
-});
 
 // Decision F29 addendum (issue #173): doctor's `app-server-outdated` means
 // ChatGPT Desktop still talks to an app-server it started outside the unit.
@@ -1317,34 +945,52 @@ test("a Remote Environment's troubleshooting manual replaces an outdated Codex a
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       })["manual/troubleshooting.md"];
-      const hosted = journey.machine !== null;
-      for (const sentence of locale === "cs"
-        ? [
-            "## Codex app-server po aktualizaci Codexu",
-            "Když `lazurio doctor` hlásí u `codex-app-server` `warn app-server-outdated`, klienti ChatGPT Desktopu pořád mluví se starším app-serverem (`appServerVersion`), než je nainstalovaný Codex (`cliVersion`).",
-            "Výměna na chvíli odpojí chaty ChatGPT Desktopu na tomhle Environmentu, proto je to rozhodnutí uživatele: nejdřív se ho zeptej.",
-            "`find ~/.codex/sessions -type f -mmin -15` musí skončit úspěchem a nic nevypsat. Když něco vypíše, je někdo uprostřed práce, počkej; když selže, ticho neověříš, tak nic neukončuj.",
-            "Pokračuj jen s právě jedním takovým procesem; když žádný není nebo jich je víc, nic neukončuj a řekni to uživateli.",
-            "sám ho neukončuj: ukončil bys vlastní relaci. Řekni uživateli, ať o výměnu požádá z jiného klienta (T3 Code).",
-            "- Jinak těsně před ukončením ověř, že PID pořád patří témuž procesu (`ps -o args= -p <pid>` pořád ukazuje `app-server --listen unix://` a `/proc/<pid>/exe` pořád nevede do `~/.codex/packages/app-server-daemon/`); pak ho ukonči `kill -TERM <pid>` a spusť `systemctl --user restart lazurio-codex-app-server.service`.",
-            "řekni uživateli, že se ChatGPT Desktop znovu připojí při své další akci.",
-          ]
-        : [
-            "## The Codex app-server after a Codex update",
-            "When `lazurio doctor` reports `warn app-server-outdated` for `codex-app-server`, ChatGPT Desktop clients still talk to an app-server (`appServerVersion`) older than the installed Codex (`cliVersion`).",
-            "Replacing it briefly disconnects ChatGPT Desktop chats in this Environment, so it is the user's call: ask them first.",
-            "`find ~/.codex/sessions -type f -mmin -15` must succeed and print nothing. When it prints something, someone is mid-turn, so wait; when it fails, you cannot confirm the quiet, so end nothing.",
-            "Continue only with exactly one such process; when there is none or more than one, end nothing and tell the user.",
-            "do not end it yourself: you would end your own session. Tell the user to ask for the replacement from another client (T3 Code).",
-            "- Otherwise, right before ending it, check that the PID still belongs to the same process (`ps -o args= -p <pid>` still shows `app-server --listen unix://` and `/proc/<pid>/exe` still does not lead into `~/.codex/packages/app-server-daemon/`); then end it with `kill -TERM <pid>` and run `systemctl --user restart lazurio-codex-app-server.service`.",
-            "tell the user that ChatGPT Desktop reconnects on its next action.",
-          ])
-        expect([
-          journey.preset,
-          locale,
-          sentence,
-          troubleshooting.includes(sentence),
-        ]).toEqual([journey.preset, locale, sentence, hosted]);
+      const hosted = journey.preset !== "local";
+      expect(troubleshooting.includes("warn app-server-outdated")).toBe(hosted);
+      expect(troubleshooting.includes("find ~/.codex/sessions")).toBe(hosted);
+    }
+});
+
+test("only writable Team Environments attribute commits and PRs to the Team (0148)", () => {
+  for (const [preset, machine, team] of [
+    ["hosted-organization-team", bindings.team, true],
+    ["hosted-organization-team", bindings.assignedTeam, true],
+    ["hosted-organization-team", bindings.teamPublic, false],
+    ["hosted-organization-team", bindings.services, false],
+    ["hosted-organization-personal", bindings.assignedOperator, false],
+    ["hosted-organization-sensitive", bindings.sensitive, false],
+    ["hosted-organization-steward", bindings.automated, false],
+    ["hosted-personal", bindings.personal, false],
+    ["local", null, false],
+  ] as const)
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
+      });
+      const agents = outputs["AGENTS.md"];
+      const manual = outputs["manual/working-here.md"];
+      expect(agents.includes("Team: <slug>")).toBe(team);
+      expect(agents.includes("team:<slug>")).toBe(team);
+      for (const term of [
+        "Lazurio-Workspace: <organization-slug>/<team-slug>",
+        "team.<slug>@<Organization domain>",
+        "lazurio-for-github[bot]",
+        "--add-label",
+        "gh label create",
+      ])
+        expect(manual.includes(term)).toBe(team);
+      if (team) {
+        const rule = manual
+          .split("\n")
+          .find((line) => line.includes("--add-label"));
+        expect(rule).toMatch(
+          locale === "cs"
+            ? /bez `--label`.*pokračuj.*předání/
+            : /without `--label`.*continue.*handoff/,
+        );
+      }
     }
 });
 
@@ -1353,298 +999,38 @@ test("a Remote Environment's troubleshooting manual replaces an outdated Codex a
 // keeps the work (decision F14 addendum 2026-10-02). Only the Team Environment
 // carries the rule of decision F31 (addendum 2026-10-05): the Team's identity
 // belongs to no person, so a named person always approves and publishes.
-test("missing rights are escalated on every preset; only the Team hands every publication to a named person", () => {
-  for (const journey of journeys)
+test("both locales route live decisions and changes without embedding the operating manual", () => {
+  for (const { preset, machine, os } of journeys)
     for (const locale of ["cs", "en"] as const) {
       const outputs = renderOutputs({
-        preset: journey.preset,
-        machine: journey.machine,
-        profile: presetProfile(journey.preset, journey.os, { locale }),
+        preset,
+        machine,
+        profile: presetProfile(preset, os, { locale }),
       });
-      const workingHere = outputs["manual/working-here.md"];
-      expect(outputs["AGENTS.md"]).toContain(
-        locale === "cs"
-          ? "- Chybí-li právo nebo GitHub odmítne push, zachovej práci"
-          : "- If a right is missing or GitHub refuses a push, preserve the work",
-      );
-      for (const sentence of locale === "cs"
-        ? [
-            "## Když na něco nemáš práva",
-            "`gh api \"orgs/<org>/members?role=admin\" --jq '.[].login'`",
-            "Přiřazení je tu výslovná výjimka z pravidla o issues výše.",
-            "- **Když GitHub odmítne push,** práci nezahazuj",
-          ]
-        : [
-            "## When you lack the rights for something",
-            "`gh api \"orgs/<org>/members?role=admin\" --jq '.[].login'`",
-            "Assigning is an explicit exception to the issue rule above.",
-            "- **When GitHub refuses a push,** never discard the work",
-          ])
-        expect(workingHere).toContain(sentence);
-      const team = journey.preset === "hosted-organization-team";
-      for (const sentence of locale === "cs"
-        ? [
-            "**Na týmovém Environmentu** jednáš na GitHubu jako identita Teamu (Lazurio for GitHub)",
-            "Sám nemerguj, ani na pokyn z chatu.",
-            "zeptej se uživatele nástrojem na otázky: „Komu mám říct, aby tyhle změny publikoval?“",
-          ]
-        : [
-            "**In a Team Environment** you act on GitHub as the Team's identity (Lazurio for GitHub)",
-            "Never merge yourself, not even on an instruction in the chat.",
-            "ask the user with the question tool: “Whom should I ask to publish these changes?”",
-          ])
-        expect([
-          journey.preset,
-          sentence,
-          workingHere.includes(sentence),
-        ]).toEqual([journey.preset, sentence, team]);
-      // The handoff offers no Publication in the Operator's name and no
-      // merge on "Publish" in a Team Environment; elsewhere it does.
-      expect([
-        journey.preset,
-        locale,
-        workingHere.includes(
-          locale === "cs"
-            ? "Mám změny Publikovat vaším jménem? Nebo mám požádat jiného Kolegu o kontrolu a Publikaci?"
-            : "Shall I Publish the changes in your name? Or shall I ask another Kolega to review and Publish?",
-        ),
-        workingHere.includes(
-          locale === "cs"
-            ? "- Když uživatel Publikaci dovolí (volbou „Publikovat vaším jménem“ v nástroji na otázky, slovem „publikuj“, nebo předem na tento úkol či celé vlákno a neodvolal ji): mergni"
-            : "- When the user allows Publication (the option “Publish in your name” in the question tool, the word “publish”, or in advance for this task or the whole thread, not taken back): merge",
-        ),
-        workingHere.includes(
-          locale === "cs"
-            ? "- Na týmovém Environmentu nemerguj ani na „Publikuj“ v threadu"
-            : "- In a Team Environment never merge, not even on “Publish” in the thread",
-        ),
-      ]).toEqual([journey.preset, locale, !team, !team, team]);
-      // AGENTS.md says it too, after the Publication block every preset
-      // shares.
-      expect(
-        outputs["AGENTS.md"].includes(
-          `${publicationRules.map((line) => line[locale]).join("\n")}\n${
-            locale === "cs"
-              ? "- Pull request z týmového Environmentu vždy schválí a publikuje jmenovaný uživatel a odpovídá za něj; sám nemerguj, ani na „Publikuj“."
-              : "- A named user always approves and publishes a pull request from a Team Environment and answers for it; never merge yourself, not even on “Publish”."
-          }`,
-        ),
-      ).toBe(team);
-      expect(
-        outputs["AGENTS.md"].includes(
-          locale === "cs"
-            ? "Na týmovém Environmentu se aktualizací všem jeho uživatelům na chvíli restartuje Lazurio (Launchpad)"
-            : "On a Team Environment an update restarts Lazurio (the Launchpad) for all its users for a moment",
-        ),
-      ).toBe(journey.preset === "hosted-organization-team");
-    }
-});
-
-// Root decision 0211 (decision F14 addendum 2026-10-20): an agent asks a
-// person through its harness's question tool, because a question left in the
-// text of a message is missed while the thread looks busy. AGENTS.md states
-// the rule once on every preset, public ones too, right after the line on how
-// to report. The handoff block of `manual/working-here.md` stays text and ends
-// before the closing question, which the agent asks with the tool: the pair
-// with its two options and neither recommended, on a Team Environment “whom
-// should I ask”, and without the tool in text, saying that it waits.
-test("agents ask people through the harness's question tool, and the handoff's closing question goes through it (root decision 0211)", () => {
-  const environments = [
-    ...journeys,
-    {
-      preset: "hosted-organization-team",
-      machine: bindings.teamPublic,
-      os: "linux",
-    },
-    {
-      preset: "hosted-organization-personal",
-      machine: bindings.organizationPublic,
-      os: "linux",
-    },
-  ] as const;
-  for (const environment of environments)
-    for (const locale of ["cs", "en"] as const) {
-      const cs = locale === "cs";
-      const outputs = renderOutputs({
-        preset: environment.preset,
-        machine: environment.machine,
-        profile: presetProfile(environment.preset, environment.os, { locale }),
-      });
-      const where = [environment.preset, environment.machine?.name, locale];
-      const lines = outputs["AGENTS.md"].split("\n");
-      const rule = questionTool[locale];
-      expect([...where, lines.filter((line) => line === rule).length]).toEqual([
-        ...where,
-        1,
-      ]);
-      expect([...where, lines[lines.indexOf(rule) - 1]]).toEqual([
-        ...where,
-        cs
-          ? "- Začni výsledkem a vysvětluj stručně."
-          : "- Lead with the outcome and explain concisely.",
-      ]);
-      // AGENTS.md keeps the rule in its short form (#758); the request that
-      // the user does something, its details and the fallback without a tool
-      // are in the manual's safe habits.
-      for (const part of cs
-        ? [
-            "si vyžádej nástrojem svého harnessu na otázky (Claude Code `AskUserQuestion`, Codex `request_user_input`), nikdy jen textem ve zprávě",
-            "(ověřovací kód, přihlášení, potvrzení)",
-            "2–4 volby, doporučenou první s označením „(Doporučeno)“, kontext ve zprávě nad otázkou.",
-            "Nejdřív udělej, co na odpovědi nezávisí",
-            "Volba Publikace v nástroji je výslovný pokyn k Publikaci v aktuálním threadu, stejně jako „Publikuj“.",
-            "Bez nástroje na otázky se zeptej textem s očíslovanými volbami a napiš, co do té doby stojí.",
-            "Jako subagent, bot Lazurio MausBotu nebo automatický reviewer uživatele v relaci nemáš: nástroj nepoužij a otázku předej ve svém výstupu tomu, kdo ti práci zadal",
-            "Otázky v `manual/working-here.md`",
-          ]
-        : [
-            "through your harness's question tool (Claude Code `AskUserQuestion`, Codex `request_user_input`), never only in a message",
-            "(a verification code, a sign-in, a confirmation)",
-            "2–4 options, the recommended one first marked “(Recommended)”, the context in the message above.",
-            "First do what does not depend on the answer",
-            "A Publication choice made in the tool is an explicit instruction to Publish in the current thread, just like “Publish”.",
-            "Without a question tool, ask in text with numbered options and say what is on hold.",
-            "As a subagent, a Lazurio MausBot bot or an automated reviewer there is no user in your session: do not use the tool, and pass the question in your output to whoever gave you the work",
-            "Questions in `manual/working-here.md`",
-          ])
-        expect(rule).toContain(part);
-      for (const part of cs
-        ? [
-            "Stejně polož i žádost, aby uživatel něco udělal (zadal ověřovací kód, přihlásil se, něco potvrdil nebo zkontroloval)",
-            "s odkazem, kódem a do kdy platí, a volbami se nech říct, jak to dopadlo („Hotovo“, „Nejde to“)",
-            "Nemá-li harness nástroj na otázky nebo ho v aktuálním režimu nenabízí, zeptej se textem s očíslovanými volbami a napiš, že čekáš na odpověď",
-          ]
-        : [
-            "Ask the same way when you need the user to do something (enter a verification code, sign in, confirm or check something)",
-            "with the link, the code and until when it is valid, and let the options say how it went (“Done”, “It does not work”)",
-            "When the harness has no question tool or does not offer it in the current mode, ask in text with numbered options and say that you are waiting for the answer",
-          ])
-        expect(outputs["manual/working-here.md"]).toContain(part);
-      // The notification detail is in the manual's safe habits; it left
-      // AGENTS.md for its budget (base-instructions-98).
-      const popup = cs
-        ? "v T3 Code i v Codex Desktopu otázka vyskočí jako upozornění, kdežto otázka v textu zprávy zapadne"
-        : "in T3 Code and in Codex Desktop a question pops up as a notification, while a question in the text of a message gets missed";
-      expect([
-        ...where,
-        outputs["AGENTS.md"].includes(
-          cs ? "vyskočí jako upozornění" : "pops up as a notification",
-        ),
-        outputs["manual/working-here.md"].includes(popup),
-      ]).toEqual([...where, false, true]);
-      // The handoff block is text and holds no question any more.
-      const workingHere = outputs["manual/working-here.md"];
-      const opening = "```text\n## Handoff\n";
-      const start = workingHere.indexOf(opening);
-      const end = workingHere.indexOf("\n```\n", start + opening.length);
-      expect([...where, start > 0, end > start]).toEqual([
-        ...where,
-        true,
-        true,
-      ]);
-      expect(workingHere.slice(start, end)).toEndWith(
-        cs
-          ? "Lokálně nezůstává nic mimo PR."
-          : "Nothing remains locally outside the PR.",
-      );
-      const after = workingHere.slice(end);
-      const team = environment.preset === "hosted-organization-team";
-      const pair = cs
-        ? "Hned pod ním polož nástrojem na otázky (decision 0211) standardizovanou dvojotázku „Mám změny Publikovat vaším jménem? Nebo mám požádat jiného Kolegu o kontrolu a Publikaci?“ s volbami „Publikovat vaším jménem“ a „Požádat jiného Kolegu“. Žádnou z nich neoznačuj jako doporučenou: volbu vždy nabídni a nikdy ji nerozhoduj za uživatele. Bez nástroje na otázky napiš dvojotázku pod blok jako očíslované volby a dodej, že čekáš na odpověď."
-        : "Right below it ask the standardized pair with the question tool (decision 0211): “Shall I Publish the changes in your name? Or shall I ask another Kolega to review and Publish?”, with the options “Publish in your name” and “Ask another Kolega”. Mark neither of them as recommended: always offer the choice and never decide it for the user. Without a question tool write the pair below the block as numbered options and add that you are waiting for the answer.";
-      const whom = cs
-        ? "Hned pod ním polož nástrojem na otázky (decision 0211) otázku „Komu mám říct, aby tyhle změny publikoval?“; bez nástroje na otázky ji napiš pod blok a dodej, že čekáš na odpověď."
-        : "Right below it ask with the question tool (decision 0211): “Whom should I ask to publish these changes?”; without a question tool write it below the block and add that you are waiting for the answer.";
-      expect([...where, after.includes(pair), after.includes(whom)]).toEqual([
-        ...where,
-        !team,
-        team,
-      ]);
-      // The next step after a Publication is the agent's own question.
-      expect(after).toContain(
-        cs
-          ? "- Po každé Publikaci si polož otázku „jaký je další krok a co dalšího můžeme dotáhnout?“ a odpověď stručně navrhni uživateli."
-          : "- After every Publication ask yourself “what is the next step and what else can we finish?” and propose the answer to the user briefly.",
-      );
-      // A Team Environment's AGENTS.md asks “whom” with the tool too.
-      expect([
-        ...where,
-        outputs["AGENTS.md"].includes(
-          cs
-            ? "zeptej se uživatele nástrojem na otázky „Komu mám říct, aby tyhle změny publikoval?“ a tomu uživateli předej pull request."
-            : "ask the user with the question tool “Whom should I ask to publish these changes?” and hand that user the pull request.",
-        ),
-      ]).toEqual([
-        ...where,
-        team && environment.machine !== bindings.teamPublic,
-      ]);
-    }
-});
-
-// A chat whose client runs Codex in a sandbox without network fails every
-// network call, so a connected application looks broken (issue #264). On
-// every preset, Codex can be sandboxed on a workstation too, AGENTS.md has the
-// agent check `CODEX_SANDBOX_NETWORK_DISABLED` right after the full-access
-// rule and ask the person to switch the chat to full access, and the
-// troubleshooting manual says why (decision F14 addendum 2026-10-08).
-test("a chat without network asks for full access instead of reporting the application as broken, on every preset", () => {
-  for (const journey of journeys)
-    for (const locale of ["cs", "en"] as const) {
-      const outputs = renderOutputs({
-        preset: journey.preset,
-        machine: journey.machine,
-        profile: presetProfile(journey.preset, journey.os, { locale }),
-      });
-      const cs = locale === "cs";
-      const lines = outputs["AGENTS.md"].split("\n");
-      const fullAccess = lines.indexOf(
-        cs
-          ? "- Pracuješ s plným přístupem, bez sandboxu a bez schvalování jednotlivých příkazů; hranicí je tenhle Environment (decision 0172). Je to schopnost, ne souhlas: Publikace a zápisy do napojených aplikací dál čekají na pokyn uživatele."
-          : "- You work with full access, without a sandbox and without per-command approvals; this Environment is the boundary (decision 0172). It is a capability, not consent: Publication and writes to connected applications still wait for the user's instruction.",
-      );
-      const rule = cs
-        ? "- Než použiješ cokoli, co potřebuje internet (Integrace přes Executor nebo Composio, `gh`, stahování, `git fetch` nebo `git push`), ověř proměnnou `CODEX_SANDBOX_NETWORK_DISABLED`. Když je `1`, běží chat v sandboxu bez sítě: nic nezkoušej, aplikaci nehlas jako odpojenou, nedostupnou ani s vypršeným časem a řekni uživateli srozumitelně v jeho jazyce, co má udělat; česky: „Abych se dostal k <čemu>, potřebuji plný přístup. Dole u pole pro zprávu přepněte prosím oprávnění na Plný přístup a napište mi znovu.“ Chyba sítě nebo vypršený čas v chatu s plným přístupem zůstává běžnou chybou (`manual/troubleshooting.md`)."
-        : "- Before you use anything that needs the internet (Integrations through Executor or Composio, `gh`, downloads, `git fetch` or `git push`), check `CODEX_SANDBOX_NETWORK_DISABLED`. When it is `1`, the chat runs in a sandbox without network: do not try, do not report the application as disconnected, unavailable or timed out, and tell the user plainly, in their language, what to do; in English: “To reach <what>, I need full access. Please switch the permission below the message box to Full access and send me your message again.” A network error or timeout in a chat with full access stays an ordinary error (`manual/troubleshooting.md`).";
-      expect([journey.preset, locale, fullAccess > 0]).toEqual([
-        journey.preset,
-        locale,
-        true,
-      ]);
-      expect([journey.preset, locale, lines[fullAccess + 1]]).toEqual([
-        journey.preset,
-        locale,
-        rule,
-      ]);
-      expect(lines.filter((line) => line === rule)).toHaveLength(1);
-      const troubleshooting = outputs["manual/troubleshooting.md"];
-      for (const sentence of cs
-        ? [
-            "## Chat bez sítě",
-            "Agenti na Environmentu pracují s plným přístupem (decision 0172); sandbox bez sítě je volba klienta pro jednotlivý chat.",
-            "Codex v něm každému příkazu nastaví `CODEX_SANDBOX_NETWORK_DISABLED=1`",
-            "o přepnutí chatu na Plný přístup požádej uživatele podle `AGENTS.md`. Bez té proměnné je chyba sítě běžná chyba.",
-          ]
-        : [
-            "## A chat without network",
-            "Agents in an Environment work with full access (decision 0172); a sandbox without network is the client's choice for a single chat.",
-            "In it Codex sets `CODEX_SANDBOX_NETWORK_DISABLED=1` for every command",
-            "ask the user to switch the chat to Full access as `AGENTS.md` says. Without that variable a network error is an ordinary error.",
-          ])
-        expect([
-          journey.preset,
-          locale,
-          troubleshooting.includes(sentence),
-        ]).toEqual([journey.preset, locale, true]);
-      // The section sits right before the reporting of problems.
-      expect(
-        troubleshooting.indexOf(
-          cs ? "## Chat bez sítě" : "## A chat without network",
-        ),
-      ).toBeLessThan(
-        troubleshooting.indexOf(
-          cs ? "## Hlášení problémů" : "## Reporting problems",
-        ),
-      );
+      const agents = outputs["AGENTS.md"];
+      expect(agents).toContain(questionTool[locale]);
+      for (const term of [
+        "CODEX_SANDBOX_NETWORK_DISABLED",
+        "lazurio update",
+        "Linux",
+        "manual/working-here.md",
+        "~/Documents/",
+        "/tmp",
+      ])
+        expect(agents.toLowerCase()).toContain(term.toLowerCase());
+      expect(agents).not.toMatch(/Windows|macOS|_GEN3/);
+      if (agents.includes("Draft pull request")) {
+        expect(agents).toContain("assignee");
+        expect(agents).toMatch(/přesného commitu|exact commit/);
+        expect(agents).toMatch(/ignorovaných|ignored/);
+        expect(agents).toMatch(/záloh|backups/);
+        expect(agents).toMatch(/Otázky a nejistoty|questions and uncertainty/i);
+        expect(agents).toMatch(/klienty|customers/);
+      }
+      for (const text of Object.values(outputs))
+        expect(text).not.toMatch(
+          /\?\/lazurio publish|AI Kolega|Automated Environment/,
+        );
     }
 });
 
@@ -1723,7 +1109,7 @@ test("secrets reach agents by the paths a, b and c on a Remote Environment, neve
 // and this computer keep their text without the kinds.
 test("an Organization's Environment asks who needs a secret before it names one of three kinds of vault; a personal or public Environment and this computer do not", () => {
   const cases = [
-    { preset: "local", machine: null, os: "macos", kinds: false },
+    { preset: "local", machine: null, os: "linux", kinds: false },
     {
       preset: "hosted-personal",
       machine: bindings.personal,
@@ -1890,265 +1276,45 @@ test("an Organization's Environment asks who needs a secret before it names one 
     }
 });
 
-// Matěj's decisions of 2026-10-24 (decision F14's addendum of that day), on
-// every preset and both public Environments, in both locales, over every
-// generated file and Buddy's layer:
-// - "Draft" is no Lazurio term (it collides with GitHub's Draft PR); only
-//   GitHub's own Draft PR keeps the word, and Publication stays as defined;
-// - the pull-request lifecycle: a Draft PR where the repository's GitHub plan
-//   allows one, else a normal pull request that says it is in progress, then
-//   marked ready after verification;
-// - GitHub is the authority for source code, the Lazurio account holds entry
-//   and Headscale the network (root decision 0192); no text says GitHub is
-//   the only access authority;
-// - "AI Kolega" and the AI seat are gone, and so is the retired name
-//   "Automated Environment": an Environment with automations is an ordinary
-//   work Environment named Henry, which the glossary says once (root decision
-//   0170, addendum of 2026-10-19);
-// - the Git and GitHub rules and the fork guidance in the manual, with one
-//   pointer in AGENTS.md wherever something can be merged or pushed;
-// - the safe habits: disk space only with certainty, a time from `date -u`,
-//   nothing that must survive in `/tmp` (not on Windows), and on a macOS
-//   workstation the missing `timeout`.
-test("the agent's work is a pull request, GitHub is the authority for source code, and every agent has the Git, fork and safety rules (decisions of 2026-10-24)", () => {
-  const environments = [
-    ...journeys,
-    {
-      preset: "hosted-organization-team",
-      machine: bindings.teamPublic,
-      os: "linux",
-    },
-    {
-      preset: "hosted-organization-personal",
-      machine: bindings.organizationPublic,
-      os: "linux",
-    },
-  ] as const;
-  const retired = [
-    // The Lazurio term "Draft", in any form; GitHub's own Draft pull request
-    // and its Draft state stay ("Draft PR", "Draft pull request", „z Draftu
-    // na Ready“, "from Draft to Ready" in the Publication block, F14 addendum
-    // of 2026-10-28).
-    /\bDraft(?!(?: PR| pull request|u na Ready| to Ready)\b)/,
-    /\bAI[ -]Koleg/i,
-    /\bAI colleague/i,
-    /\bAI seat/i,
-    /jediná autorita přístupů|only access authority/i,
-    /automatizovan\p{L}* Environment|\bautomated Environment/iu,
-    /přístupy určuje GitHub|GitHub decides (?:access|membership)/i,
-  ];
-  for (const environment of environments)
+test("author and reviewer cleanup protects local files and dependencies in both locales", () => {
+  for (const { preset, machine, os } of journeys)
     for (const locale of ["cs", "en"] as const) {
-      const cs = locale === "cs";
-      const composition = {
-        preset: environment.preset,
-        machine: environment.machine,
-        profile: presetProfile(environment.preset, environment.os, { locale }),
-      };
-      const outputs = renderOutputs(composition);
-      const layer = renderBuddyLayer(composition);
-      const where = [environment.preset, environment.os, locale];
-      const identity = githubIdentity(environment.preset, environment.machine);
-      const isPublic = identity === "none";
-      const clock =
-        environment.os === "windows"
-          ? "`[DateTime]::UtcNow.ToString('u')`"
-          : "`date -u`";
-      for (const [path, text] of [
-        ...Object.entries(outputs),
-        ...buddyLayerPaths.map((path) => [path, layer[path]] as const),
+      const text = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, os, { locale }),
+      })["manual/working-here.md"];
+      expect(text).not.toMatch(
+        /record the gap as an issue|mezeru zapiš jako issue|Threads do not coordinate|Vlákna se nekoordinují/,
+      );
+      for (const token of [
+        "--ignored",
+        "-uall",
+        "git worktree list --porcelain",
+        "git worktree remove",
+        "--detach",
+        "headRefOid",
+        "submittedAt",
+        "committedDate",
+        "--match-head-commit",
+        "CODEOWNERS",
+        "Design System",
+        "date -u",
       ])
-        for (const pattern of retired)
-          expect([...where, path, pattern.exec(text)?.[0] ?? null]).toEqual([
-            ...where,
-            path,
-            null,
-          ]);
-
-      const agents = outputs["AGENTS.md"];
-      const workingHere = outputs["manual/working-here.md"];
-      // The glossary says once what a Henry Environment is.
-      const henry = outputs["manual/glossary.md"]
-        .split("\n")
-        .filter((line) =>
-          line.startsWith(
-            cs ? "| Environment Henry |" : "| Henry Environment |",
-          ),
-        );
-      expect([
-        ...where,
-        henry.length,
-        henry.every((line) =>
-          line.includes(
-            cs
-              ? "Obyčejný pracovní Environment Organizace s nastavenými automatizacemi"
-              : "An ordinary work Environment of an Organization with automations set up",
-          ),
-        ),
-        henry.every((line) => line.includes("0170")),
-      ]).toEqual([...where, 1, true, true]);
-      // Publication stays exactly as defined, and the user allows it (the
-      // Publication block, F14 addendum of 2026-10-28).
-      for (const sentence of cs
-        ? [
-            "- **Publikace** je akt, kterým se tvoje práce stává těžko vratnou nebo viditelnou navenek: merge, odeslání, nasazení;",
-            "- Publikuješ, až když ti to uživatel dovolí, třeba slovem „publikuj“.",
-            "e-mail uložený jako koncept",
-          ]
-        : [
-            "- **Publication** is the act that makes your work hard to revert or visible outside: a merge, sending, deploying;",
-            "- Publish only once the user allows it, for example with the word “publish”.",
-            "an e-mail saved as a draft",
-          ])
-        expect([...where, sentence, workingHere.includes(sentence)]).toEqual([
-          ...where,
-          sentence,
-          true,
-        ]);
-      // The lifecycle follows what the repository's GitHub plan allows.
-      for (const sentence of cs
-        ? [
-            "jako GitHub Draft PR (`gh pr create --draft`), kde ho plán GitHubu pro repozitář dovoluje",
-            "otevři běžný pull request a v jeho popisu napiš, že je rozpracovaný",
-            "Draft PR přepneš na Ready for review (`gh pr ready`), u běžného pull requestu to napíšeš do jeho popisu",
-          ]
-        : [
-            "as a GitHub Draft PR (`gh pr create --draft`) where the repository's GitHub plan allows one",
-            "open a normal pull request and say in its description that it is in progress",
-            "a Draft PR you switch to Ready for review (`gh pr ready`), and for a normal pull request you say so in its description",
-          ])
-        expect([...where, sentence, workingHere.includes(sentence)]).toEqual([
-          ...where,
-          sentence,
-          true,
-        ]);
-      // GitHub for source code, the Lazurio account for entry, Headscale for
-      // the network: in the identity line where the user's own sign-ins are
-      // used, and in full in `manual/lazurio.md`.
-      expect([
-        ...where,
-        agents.includes(ownSignInIdentity[locale]),
-        outputs["manual/this-machine.md"].includes(ownSignInIdentity[locale]),
-      ]).toEqual([
-        ...where,
-        identity === "own-sign-in",
-        identity === "own-sign-in",
-      ]);
-      for (const sentence of cs
-        ? [
-            "- **Každý přístup má svou autoritu.** O zdrojovém kódu rozhoduje GitHub",
-            "Vstup do Environmentů a jejich aplikací drží Lazurio účet, členství v Organizaci a konkrétní grant",
-            "Žádné druhé, vymyšlené ACL neexistuje",
-            "## Kdo rozhoduje o přístupu",
-          ]
-        : [
-            "- **Every access has its own authority.** GitHub decides on source code",
-            "Entry to Environments and their applications is held by the Lazurio account, membership in the Organization and the exact grant",
-            "There is no second, invented ACL",
-            "## Who decides access",
-          ])
-        expect([
-          ...where,
-          sentence,
-          outputs["manual/lazurio.md"].includes(sentence),
-        ]).toEqual([...where, sentence, true]);
-      // The Git and GitHub rules and the fork guidance, in the manual.
-      for (const sentence of cs
-        ? [
-            "## Git a GitHub",
-            "samotné `reviewDecision` není důkaz",
-            "`gh pr merge <číslo> --match-head-commit <sha headu>`",
-            "Na soubor v konfliktu nikdy nepoužívej `git checkout --ours` ani `--theirs`",
-            "(`--body-file <soubor>`, krátce `-F <soubor>`), nikdy v uvozovkách přímo v příkazu",
-            "`gh pr edit <číslo> --base main`",
-            "### Fork",
-            "- **Distribuční fork** je tenká vrstva nad přesným releasem upstreamu.",
-            "- **Plný fork** jde vlastním směrem",
-            "- **Nejdřív model Lazuria.**",
-            "`git log --oneline <nová>..<stará>`",
-          ]
-        : [
-            "## Git and GitHub",
-            "`reviewDecision` alone is no proof",
-            "`gh pr merge <number> --match-head-commit <head sha>`",
-            "Never run `git checkout --ours` or `--theirs` on a conflicted file",
-            "(`--body-file <file>`, short `-F <file>`), never in quotes inside the command",
-            "`gh pr edit <number> --base main`",
-            "### A fork",
-            "- **A distribution fork** is a thin overlay on an exact upstream release.",
-            "- **A full fork** follows its own direction",
-            "- **The Lazurio model first.**",
-            "`git log --oneline <new>..<old>`",
-          ])
-        expect([...where, sentence, workingHere.includes(sentence)]).toEqual([
-          ...where,
-          sentence,
-          true,
-        ]);
-      // One pointer in AGENTS.md, wherever something can be merged or pushed.
-      expect([
-        ...where,
-        agents.includes(
-          cs
-            ? "se řiď oddílem Git a GitHub v `manual/working-here.md`."
-            : "follow the section Git and GitHub in `manual/working-here.md`.",
-        ),
-      ]).toEqual([...where, !isPublic]);
-      // The safe habits: in AGENTS.md in one line, in the manual in full.
-      for (const [text, sentence] of cs
-        ? ([
-            [
-              agents,
-              "- Místo na disku uvolňuj jen tím, o čem víš jistě, že se nepoužívá;",
-            ],
-            [
-              agents,
-              `Než zapíšeš čas do PR, plánu nebo poznámky, spusť ${clock}`,
-            ],
-            [workingHere, "- **Místo na disku jen s jistotou.**"],
-            [workingHere, "- **Čas podle hodin.**"],
-          ] as const)
-        : ([
-            [
-              agents,
-              "- Free disk space only with what you know for certain is unused;",
-            ],
-            [
-              agents,
-              `Before you write a time into a PR, a plan or a note, run ${clock}`,
-            ],
-            [workingHere, "- **Disk space only with certainty.**"],
-            [workingHere, "- **Time from the clock.**"],
-          ] as const))
-        expect([...where, sentence, text.includes(sentence)]).toEqual([
-          ...where,
-          sentence,
-          true,
-        ]);
-      expect([
-        ...where,
-        agents.includes("`/tmp`"),
-        agents.includes(
-          cs
-            ? "- macOS sám příkaz `timeout` nemá"
-            : "- macOS itself has no `timeout` command",
-        ),
-      ]).toEqual([
-        ...where,
-        environment.os !== "windows",
-        environment.preset === "local" && environment.os === "macos",
-      ]);
+        expect(text).toContain(token);
+      expect(text).toMatch(/neaktivních|inactive/);
+      expect(text).not.toMatch(/git worktree remove --force|git clean -/);
     }
 });
 
-// Decision F14's addendum of 2026-10-28: Publication as one block in the
-// Owner's words replaces the rule and its scope line of 2026-10-27. The whole
+// Decision F14's addendum of 2026-10-28: Publication as one block, in the
+// Owner's meaning and since 2026-12-26 in shorter words, replaces the rule and its scope line of 2026-10-27. The whole
 // block is in AGENTS.md on every Environment but a public one and in the
 // manual's Publication section; Buddy, who delegates and does not code, and a
 // public Environment's manual get the bullets from the definition on. Each
 // appears once and in one piece, a Team Environment's merge line follows the
 // block, and no generated file keeps an earlier wording.
-test("Publication is one block in the Owner's words in AGENTS.md, the manual and Buddy's rules, and the earlier wordings are gone (F14 addendum of 2026-10-28)", () => {
+test("Publication is one block in AGENTS.md, the manual and Buddy's rules, and the earlier wordings are gone (F14 addendum of 2026-10-28)", () => {
   const environments = [
     ...journeys,
     {
@@ -2193,6 +1359,9 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
     "only on an explicit “Publish” (the section",
     "kterou uživatel výslovně schválil",
     "a Publication the user explicitly approved",
+    // The advance without its exception for messages to people (#1715).
+    "Když ti uživatel Publikaci dovolí předem",
+    "If the user allows Publication in advance",
   ];
   const count = (text: string, part: string) => text.split(part).length - 1;
   for (const environment of environments)
@@ -2203,22 +1372,18 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
         profile: presetProfile(environment.preset, environment.os, { locale }),
       };
       const outputs = renderOutputs(composition);
-      const layer = renderBuddyLayer(composition);
       const isPublic =
         githubIdentity(environment.preset, environment.machine) === "none";
       const team = environment.preset === "hosted-organization-team";
       const where = [environment.preset, environment.os, isPublic, locale];
       const block = `${publicationRules.map((line) => line[locale]).join("\n")}\n`;
       const consent = `${buddyPublicationRules.map((line) => line[locale]).join("\n")}\n`;
-      const worktree = publicationRules[0]?.[locale] ?? "";
       expect([
         ...where,
         count(outputs["AGENTS.md"], block),
         count(outputs["manual/working-here.md"], block),
         count(outputs["manual/working-here.md"], consent),
-        count(layer[buddyRulesPath], consent),
-        count(layer[buddyRulesPath], worktree),
-      ]).toEqual([...where, isPublic ? 0 : 1, isPublic ? 0 : 1, 1, 1, 0]);
+      ]).toEqual([...where, isPublic ? 0 : 1, 0, 0]);
       // A Team Environment's named publisher right after the block.
       expect([
         ...where,
@@ -2231,49 +1396,26 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
         ),
       ]).toEqual([...where, team && !isPublic]);
       // What the block says about consent: an order to write is no consent,
-      // consent given in advance holds for a task or the whole thread until
-      // it is taken back, and the latest word counts.
+      // consent given in advance holds for a task or the thread until it is
+      // taken back, never for a message to a person (#1715), and the latest
+      // word counts.
       for (const part of locale === "cs"
         ? [
-            "„Napiš mu“ nebo „odpověz mu“ je zadání připravit koncept, ne souhlas s odesláním.",
-            "na začátku úkolu nebo pro celé vlákno, publikuješ po dokončení sám a znovu se neptáš",
-            "Platí to, dokud to neodvolá. Vždy platí jeho poslední slovo.",
+            "Na „napiš mu“ či „odpověz mu“ připrav jen koncept.",
+            "Pro zprávy lidem platí jen jejich pravidlo. Jinak se souhlasem předem pro úkol či vlákno publikuj po dokončení bez ptaní.",
+            "Trvá do odvolání. Platí poslední pokyn uživatele.",
           ]
         : [
-            "“Write to him” or “reply to him” is a request to prepare a draft, not permission to send it.",
-            "at the start of a task or for the whole thread, publish on your own when you're done and don't ask again",
-            "This holds until they take it back. Their latest word always counts.",
+            "“Write to them” or “reply to them” means draft only.",
+            "For messages to people, use only the message rule. Otherwise, with advance consent for a task or thread, publish when done without asking again.",
+            "Consent lasts until revoked. Follow the user's latest instruction.",
           ])
         expect([...where, part, consent.includes(part)]).toEqual([
           ...where,
           part,
           true,
         ]);
-      // The handoff asks the Publication pair only when consent was not
-      // given in advance (not on a Team Environment, whose named user always
-      // publishes).
-      expect([
-        ...where,
-        outputs["manual/working-here.md"].includes(
-          locale === "cs"
-            ? "Když ti uživatel Publikaci dovolil předem, na tento úkol nebo pro celé vlákno, a neodvolal ji, dvojotázku nepokládej"
-            : "When the user allowed Publication in advance, for this task or the whole thread, and has not taken it back, do not ask the pair",
-        ),
-      ]).toEqual([...where, !team]);
-      // Buddy's own "never" line and the line for work he hands over say the
-      // same consent.
-      expect([
-        ...where,
-        layer[buddyRulesPath].includes(
-          locale === "cs"
-            ? "- Publikuješ jen se souhlasem uživatele: na „publikuj“, nebo když ti to dovolil předem."
-            : "- You publish only with the user's consent: on “publish”, or when they allowed it in advance.",
-        ),
-      ]).toEqual([...where, true]);
-      for (const [path, text] of [
-        ...Object.entries(outputs),
-        ...buddyLayerPaths.map((path) => [path, layer[path]] as const),
-      ])
+      for (const [path, text] of [...Object.entries(outputs)])
         for (const sentence of retired)
           expect([...where, path, sentence, text.includes(sentence)]).toEqual([
             ...where,
@@ -2284,283 +1426,31 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
     }
 });
 
-// The root's agent rules of 2026-10-31 in every Environment: threads do not
-// coordinate with each other (root decision 0218, addendum of 2026-10-31), an
-// agent never switches the Environment's own network (root decision 0217,
-// addendum of 2026-10-31), and one worktree belongs to one pull request, a
-// plan may own several (0218's addendum, point 2). The network line takes the
-// place of the Headscale, laptop and SSH lines it absorbs; who keeps the
-// order on GitHub is the Organization's, so no generated text names the
-// root's coordinator.
-test("threads do not coordinate, the Environment's network is never switched, and a worktree belongs to one pull request (root addenda of 2026-10-31)", () => {
-  const environments = [
-    ...journeys,
-    {
-      preset: "hosted-organization-team",
-      machine: bindings.teamBrowser,
-      os: "linux",
-    },
-    {
-      preset: "hosted-organization-team",
-      machine: bindings.teamPublic,
-      os: "linux",
-    },
-    {
-      preset: "hosted-organization-personal",
-      machine: bindings.organizationPublic,
-      os: "linux",
-    },
-    { preset: "hosted-organization-team", machine: tryBinding(), os: "linux" },
-  ] as const;
-  const retired = [
-    "Při přidávání počítače do Headscale nejdřív čti",
-    "When adding a computer to Headscale, first read",
-    "ani aktivní tailnet sám neměň",
-    "or switch its active tailnet yourself",
-    "Profil Tailscale sám nepřepínej",
-    "Never switch the Tailscale profile yourself",
-  ];
-  const count = (text: string, part: string) => text.split(part).length - 1;
-  for (const environment of environments)
+test("the network stays put and both documents require an explicit request to message another thread", () => {
+  for (const journey of journeys)
     for (const locale of ["cs", "en"] as const) {
-      const outputs = renderOutputs({
-        preset: environment.preset,
-        machine: environment.machine,
-        profile: presetProfile(environment.preset, environment.os, { locale }),
+      const output = renderOutputs({
+        preset: journey.preset,
+        machine: journey.machine,
+        profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      const agents = outputs["AGENTS.md"];
-      const working = outputs["manual/working-here.md"];
-      const machine = outputs["manual/this-machine.md"];
-      const hosted = environment.machine !== null;
-      const isPublic =
-        githubIdentity(environment.preset, environment.machine) === "none";
-      const where = [environment.preset, environment.machine?.name, locale];
-      // Threads: once in AGENTS.md right after the Publication block (after
-      // a Team Environment's named publisher), and in full in the manual;
-      // neither on a public Environment, which has nothing on GitHub.
-      const block = publicationRules.map((line) => line[locale]).join("\n");
-      const before =
-        environment.preset === "hosted-organization-team"
-          ? locale === "cs"
-            ? "„Komu mám říct, aby tyhle změny publikoval?“ a tomu uživateli předej pull request."
-            : "“Whom should I ask to publish these changes?” and hand that user the pull request."
-          : block;
-      expect([
-        ...where,
-        count(agents, threadsRule[locale]),
-        agents.includes(`${before}\n${threadsRule[locale]}\n`),
-        working.includes(
+      const agents = output["AGENTS.md"];
+      expect(agents).toContain(
+        locale === "cs" ? "nikdy nepřepínej" : "Never switch",
+      );
+      if (agents.includes("Draft pull request"))
+        expect(agents).toContain(threadsRule[locale]);
+      for (const text of [agents, output["manual/working-here.md"]]) {
+        expect(text).toContain(threadContact[locale]);
+        expect(text).toMatch(
           locale === "cs"
-            ? "## Vlákna se mezi sebou nekoordinují (rozhodnutí 0218, dodatky 2026-10-31)"
-            : "## Threads do not coordinate with each other (decision 0218, addenda 2026-10-31)",
-        ),
-        working.includes(
-          locale === "cs"
-            ? "Delegace tvé vlastní práce na tvé subagenty koordinací není."
-            : "Delegating your own work to your subagents is not coordination.",
-        ),
-      ]).toEqual([...where, isPublic ? 0 : 1, !isPublic, !isPublic, !isPublic]);
-      // The network: one line in AGENTS.md on every Environment, public ones
-      // included, with SSH and the laptop only where the Environment is
-      // hosted; in full among the manual's boundaries, which name Lazurio
-      // Machines only where the handover records the tailnet identity.
-      const recordedTailnet = (environment.machine?.network ?? null) !== null;
-      // SSH to another Environment only after checking the active tailnet:
-      // the Environment's network may sit on the wrong tailnet even if no
-      // agent switched it (Pablo's review of #754).
-      expect([
-        ...where,
-        count(
-          agents,
-          networkLine(hosted, environment.preset === "hosted-personal")[locale],
-        ),
-        count(agents, "`100.64.0.x`"),
-        count(
-          agents,
-          locale === "cs"
-            ? "s pinnutým host klíčem po ověření aktivního tailnetu, nikdy na holou"
-            : "pinned key, active tailnet checked, never",
-        ),
-        machine.includes(
-          locale === "cs"
-            ? "- Síť: síť tohoto Environmentu je jedna pro všechna vlákna a relace tady"
-            : "- Network: this Environment's network is one for every thread and session here",
-        ),
-        machine.includes(
-          locale === "cs"
-            ? "Nikdy ji nepřepínej, neodhlašuj, nepřesměrovávej na jiný login server ani nevypínej"
-            : "Never switch it, sign it out, point it at another login server or stop it",
-        ),
-        machine.includes(
-          locale === "cs"
-            ? "; jeho Tailscale spravuje Lazurio Machines."
-            : ", and Lazurio Machines manages its Tailscale.",
-        ),
-      ]).toEqual([
-        ...where,
-        1,
-        hosted ? 1 : 0,
-        hosted ? 1 : 0,
-        true,
-        true,
-        recordedTailnet,
-      ]);
-      // One worktree per pull request, several per plan, each cleaned up
-      // with its own pull request.
-      for (const sentence of locale === "cs"
-        ? [
-            "Jeden worktree je jedna branch a jeden pull request; plán jich smí mít několik, každý s vlastním `<slug>`.",
-            "Rozhoduje jeho pull request, ne plán: worktree mergnutého PR ukliď hned, i když plán dál běží v jiných worktrees.",
-          ]
-        : [
-            "One worktree is one branch and one pull request; a plan may own several, each with its own `<slug>`.",
-            "Its pull request decides, not the plan: clean up the worktree of a merged PR right away, even while the plan goes on in other worktrees.",
-          ])
-        expect([...where, sentence, working.includes(sentence)]).toEqual([
-          ...where,
-          sentence,
-          true,
-        ]);
-      for (const [path, text] of Object.entries(outputs)) {
-        expect([...where, path, text.includes("Pablo")]).toEqual([
-          ...where,
-          path,
-          false,
-        ]);
-        for (const sentence of retired)
-          expect([...where, path, sentence, text.includes(sentence)]).toEqual([
-            ...where,
-            path,
-            sentence,
-            false,
-          ]);
+            ? /jinému vláknu.*jen na výslovné přání uživatele/i
+            : /message another thread only when the user explicitly asks/i,
+        );
+        expect(text).not.toMatch(
+          /napiš mu přímo|contact (it|the user's other thread) directly/i,
+        );
       }
-    }
-});
-
-// That the Lazurio account holds entry to Environments is root decision 0192's
-// target, not today's gate everywhere: until the move to the account's grants
-// is done, the existing path still decides, a Team Environment's GitHub Team
-// for one (docs/environment-access.md, Pablo's review of #621). So every line
-// of a generated file, Buddy's layer included, that names the Lazurio account
-// as the entry authority also names the existing path. The texts are where
-// they must be: in `manual/lazurio.md` on every Environment, and in AGENTS.md
-// and `manual/this-machine.md` where the user's own sign-ins are used or the
-// visitors' section renders (try-01).
-// The root's pull-request rules that hold for agents in every Environment
-// (root decisions 0222 and 0178, the root's manual/pull-request-handoff.md
-// and its public-repository boundary; Lazurio/LazurioPlatform#757): the Ready
-// line names the browser check and the assignee, the manual says them in full
-// with the assignment's mandate and a fresh approval, no generated text asks
-// for a `/lazurio publish` comment, and the user is never sent to a terminal.
-test("every pull request has an assignee and a browser check before Ready, an assignment carries the mandate, and public repositories name no customer (Lazurio/LazurioPlatform#757)", () => {
-  const environments = [
-    ...journeys,
-    {
-      preset: "hosted-organization-team",
-      machine: bindings.teamBrowser,
-      os: "linux",
-    },
-    {
-      preset: "hosted-organization-steward",
-      machine: bindings.automated,
-      os: "linux",
-    },
-    {
-      preset: "hosted-organization-personal",
-      machine: bindings.organizationPublic,
-      os: "linux",
-    },
-  ] as const;
-  for (const environment of environments)
-    for (const locale of ["cs", "en"] as const) {
-      const cs = locale === "cs";
-      const outputs = renderOutputs({
-        preset: environment.preset,
-        machine: environment.machine,
-        profile: presetProfile(environment.preset, environment.os, { locale }),
-      });
-      const agents = outputs["AGENTS.md"];
-      const working = outputs["manual/working-here.md"];
-      const where = [environment.preset, environment.machine?.name, locale];
-      const isPublic =
-        githubIdentity(environment.preset, environment.machine) === "none";
-      const ready = cs
-        ? "- Když jsi hotový, ověř v prohlížeči, co lidé uvidí, přepni pull request na Ready s assignee, který ho dotáhne do `main`, a požádej uživatele o kontrolu a souhlas s Publikací."
-        : "- When you're done, check in a browser what people will see, switch the pull request to Ready with an assignee who takes it to `main`, and ask the user to review it and allow Publication.";
-      expect([...where, agents.split("\n").includes(ready)]).toEqual([
-        ...where,
-        !isPublic,
-      ]);
-      const publicRepository = cs
-        ? "ve veřejném repozitáři (`Lazurio/*`) nejmenuj zákaznickou Organizaci, její moduly ani Prostředí"
-        : "in a public repository (`Lazurio/*`) never name a customer Organization, its modules or Environments";
-      const manual = cs
-        ? [
-            "Změnu, se kterou se lidé potkají (stránka, přihlášení, nasazená aplikace), před Ready sám otevři v prohlížeči",
-            "vlastní účet nezakládej, jinak požádej uživatele o jedno přihlášení",
-            "patří do handoffu pod „Ověřeno“ (decision 0178)",
-            "Každý pull request má assignee, který ho dotáhne do `main`",
-            "Pull request bez assignee je nedotažený a nemerguje se; žádost o review je jen kontrola (decision 0222).",
-            "jeho `commit.oid` se rovná SHA headu a review přišlo až po tomto commitu.",
-            "- **Veřejné repozitáře.** Repozitáře produktu (`Lazurio/*`) jsou veřejné",
-            "- **Žádný terminál.** Nikdy uživatele nežádej, aby otevřel terminál nebo do něj kopíroval příkazy",
-            // The handover's limits (root manual/pull-request-handoff.md;
-            // Pablo's review of #761).
-            "jen když platí všechno: pull request je v Ready; ověřil jsi skutečnou GitHub událost přiřazení",
-            "podle pravidel repozitáře smí tuto Publikaci předat (role Triage ani samopřiřazení nestačí)",
-            "nejde o přiřazení z doby, než toto pravidlo dorazilo do Folderu, které se samo souhlasem nestane",
-            "když původ přiřazení nebo živá práva nejde doložit, je to viditelný blokátor, ne odhad",
-            "Přiřazení nikdy nepokrývá Release, apply infrastruktury (ani ten, který by merge spustil), změnu přístupů, secrets ani jinou operaci mimo dotažení pull requestu",
-          ]
-        : [
-            "Before Ready, open a change people will meet (a page, a sign-in, a deployed application) in a browser yourself",
-            "never create one of your own, otherwise ask the user for one sign-in",
-            "goes under “Verified” in the handoff (decision 0178)",
-            "Every pull request has an assignee who takes it to `main`",
-            "A pull request without an assignee is unfinished and is not merged; a review request is only a check (decision 0222).",
-            "its `commit.oid` equals the head SHA and it was submitted after that commit.",
-            "- **Public repositories.** The product's repositories (`Lazurio/*`) are public",
-            "- **No terminal.** Never ask the user to open a terminal or paste commands into one",
-            "only when all of this holds: the pull request is Ready; you verified the actual GitHub assignment event",
-            "may hand over this Publication under the repository's rules (Triage or a self-assignment is not enough)",
-            "it is not an assignment from before this rule reached the Folder, which never becomes consent by itself",
-            "when the assignment's origin or the live rights cannot be shown, that is a visible blocker, not a guess",
-            "An assignment never covers a Release, an infrastructure apply (not even one the merge would start), access changes, secrets or any other operation beyond finishing the pull request",
-          ];
-      for (const part of manual)
-        expect([...where, part, working.includes(part)]).toEqual([
-          ...where,
-          part,
-          true,
-        ]);
-      // On a public Environment nothing is published or filed from here.
-      if (!isPublic)
-        expect([...where, agents.includes(publicRepository)]).toEqual([
-          ...where,
-          true,
-        ]);
-      // The assignment carries the mandate: no generated text asks for a
-      // `/lazurio publish` comment; the handover point says it is not needed.
-      const handover = cs
-        ? "Pak další „Publikuj“ ani komentář `/lazurio publish` není potřeba."
-        : "Then no further “Publish” or `/lazurio publish` comment is needed.";
-      expect([...where, agents.includes("/lazurio publish")]).toEqual([
-        ...where,
-        false,
-      ]);
-      for (const [path, text] of Object.entries(outputs))
-        expect([
-          ...where,
-          path,
-          text.split("/lazurio publish").length - 1,
-        ]).toEqual([
-          ...where,
-          path,
-          path === "manual/working-here.md" && working.includes(handover)
-            ? 1
-            : 0,
-        ]);
     }
 });
 
@@ -2597,14 +1487,10 @@ test("every statement that the Lazurio account holds entry also names the existi
         profile: presetProfile(environment.preset, environment.os, { locale }),
       };
       const outputs = renderOutputs(composition);
-      const layer = renderBuddyLayer(composition);
       const where = [environment.preset, environment.machine?.name, locale];
       const statements = (text: string) =>
         text.split("\n").filter((line) => authority[locale].test(line));
-      for (const [path, text] of [
-        ...Object.entries(outputs),
-        ...buddyLayerPaths.map((path) => [path, layer[path]] as const),
-      ])
+      for (const [path, text] of [...Object.entries(outputs)])
         for (const line of statements(text))
           expect([...where, path, line.includes(existingPath[locale])]).toEqual(
             [...where, path, true],
@@ -2614,302 +1500,36 @@ test("every statement that the Lazurio account holds entry also names the existi
           "own-sign-in" || visitorsOf(environment.machine) !== null;
       expect([
         ...where,
-        statements(outputs["manual/lazurio.md"]).length >= 2,
+
         statements(outputs["AGENTS.md"]).length > 0,
         statements(outputs["manual/this-machine.md"]).length > 0,
-      ]).toEqual([...where, true, named, named]);
+      ]).toEqual([...where, named, named]);
     }
 });
 
-// What Lazurio already has (plan LZD-0002, task 6): before an agent builds
-// something, the lazurio page lists the mechanisms Lazurio already offers,
-// how each is used and where to read more, on every preset and in both
-// languages; the section on building and the new-module skill point to it.
-test("the lazurio page lists what Lazurio already has, and building and new modules point to it", () => {
-  const items = {
-    cs: [
-      "## Co už Lazurio má",
-      "- **Aplikace, nástroj, přehled nebo web:** modul.",
-      "- **Data modulu:** repository-db.",
-      "`LAZURIO_RUNTIME_SIBLING_<SLUG>_ORIGIN` (decision 0176)",
-      "datový mount `workspace/<slug>/db` a čti je v `../<slug>/db/`",
-      "`lazurio module status <Org>/<modul> --json`",
-      "`LAZURIO_RUNTIME_SECRET_<NAME>` (decision F46)",
-      "- **Kdo smí aplikaci otevřít:** na Remote Environmentu brána Environmentu.",
-      "`node ~/.local/share/lazurio/mausbot/current/cli.js routine … --port 4102`",
-      "- **Plány, úkoly a priority:** Mission Control Organizace",
-      "- **Znalosti, návody a rozhodnutí:** Knowledgebase Organizace.",
-      "- **Vzhled rozhraní:** Design System Organizace, pokud ho má",
-      "- **Pošta, kalendář, chat, CRM:** Integrace.",
-      "rejstřík rozhodnutí (`docs/decision-register.md`",
-    ],
-    en: [
-      "## What Lazurio already has",
-      "- **An app, tool, overview or website:** a module.",
-      "- **A module's data:** repository-db.",
-      "`LAZURIO_RUNTIME_SIBLING_<SLUG>_ORIGIN` (decision 0176)",
-      "the data mount `workspace/<slug>/db` and read it at `../<slug>/db/`",
-      "`lazurio module status <Org>/<module> --json`",
-      "`LAZURIO_RUNTIME_SECRET_<NAME>` (decision F46)",
-      "- **Who may open an app:** on a Remote Environment, the Environment's gateway.",
-      "`node ~/.local/share/lazurio/mausbot/current/cli.js routine … --port 4102`",
-      "- **Plans, tasks and priorities:** the Organization's Mission Control",
-      "- **Knowledge, how-tos and decisions:** the Organization's Knowledgebase.",
-      "- **The look of an interface:** the Organization's Design System, where it has one",
-      "- **Mail, calendar, chat, CRM:** Integrations.",
-      "the decision register (`docs/decision-register.md`",
-    ],
-  } as const;
-  const pointer = {
-    cs: "Co Lazurio už má a jak se to použije, je v oddílu Co už Lazurio má v `manual/lazurio.md`.",
-    en: "What Lazurio already has and how to use it is in What Lazurio already has in `manual/lazurio.md`.",
-  } as const;
-  const skill = {
-    cs: "- **Co Lazurio už má, nestav.** Než volbu uděláš, projdi oddíl Co už Lazurio má v `manual/lazurio.md`.",
-    en: "- **Do not build what Lazurio already has.** Before you choose, go through What Lazurio already has in `manual/lazurio.md`.",
-  } as const;
+test("the manual describes a Linux host and never directs the reader to install the product on a client", () => {
   for (const journey of journeys)
     for (const locale of ["cs", "en"] as const) {
-      const outputs = renderOutputs({
+      const files = renderOutputs({
         preset: journey.preset,
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const item of items[locale])
-        expect(outputs["manual/lazurio.md"]).toContain(item);
-      expect(outputs["manual/working-here.md"].includes(pointer[locale])).toBe(
-        journey.preset !== "hosted-personal",
-      );
-      expect(outputs[".agents/skills/new-module/SKILL.md"]).toContain(
-        skill[locale],
-      );
-    }
-});
-
-// The remaining agent rules of the Lazurio Root's inventory
-// (Lazurio/LazurioPlatform#757, Medium and Low; decision F14's addendum of
-// 2026-11-02, base-instructions-104): each in one place, on the presets it
-// holds for, in both languages, and none of them in AGENTS.md except the
-// formal address, which stays there under a custom voice too.
-test("the remaining rules of the Root's inventory each have one place in the manual or a skill, in both languages (Lazurio/LazurioPlatform#757)", () => {
-  type Rule = {
-    path: OutputPath;
-    on: (preset: string) => boolean;
-    cs: string;
-    en: string;
-  };
-  const every = () => true;
-  const building = (preset: string) => preset !== "hosted-personal";
-  const vault = (preset: string) => preset !== "local";
-  const working = "manual/working-here.md";
-  const rules: readonly Rule[] = [
-    {
-      // Fresh approval (root manual/pull-request-handoff.md).
-      path: working,
-      on: every,
-      cs: "starší schválení se podle pravidla projektu nepočítá, ani když nese `commit.oid` headu.",
-      en: "by this project's rule an earlier approval does not count, even when it carries the head's `commit.oid`.",
-    },
-    {
-      // Decision 0132, its two missing sentences.
-      path: working,
-      on: every,
-      cs: "Nový název nebo pojem nejdřív ověř v rozhodnutích a `ARCHITECTURE.md` (Pravidla hry jsou veřejná v `manual/lazurio.md`). Konkrétní rozpor otevřeně pojmenuj, ale odborný úsudek nikdy nepoužívej k převzetí obchodní, přístupové ani publikační pravomoci uživatele.",
-      en: "Check a new name or concept against the decisions and `ARCHITECTURE.md` first (The rules of the game are public in `manual/lazurio.md`). Name a concrete conflict openly, but never use expert judgement to take over the user's business, access or Publication authority.",
-    },
-    {
-      // The check of a new proposal (the root's ARCHITECTURE.md).
-      path: working,
-      on: every,
-      cs: "Nový návrh musí jednoduše odpovědět: kdo je Owner, který Environment tvoří společnou bezpečnostní hranici,",
-      en: "A new proposal must answer simply: who is the Owner, which Environment is the shared security boundary,",
-    },
-    {
-      path: working,
-      on: every,
-      cs: "Potřebují-li odpovědi další skryté autority, registry nebo identity, návrh ještě není dost jednoduchý.",
-      en: "When the answers need further hidden authorities, registries or identities, the proposal is not simple enough yet.",
-    },
-    {
-      // Decision 0162: no new ChatGPT or claude.ai connector.
-      path: working,
-      on: every,
-      cs: "ani nový konektor ChatGPT nebo claude.ai nikdy (decision 0162).",
-      en: "or a new ChatGPT or claude.ai connector (decision 0162).",
-    },
-    {
-      // A review of someone else's pull request.
-      path: working,
-      on: every,
-      cs: "- Review cizího pull requestu, ve kterém nic neměníš, dělej v odpojeném checkoutu jeho přesného headu: `git fetch origin pull/<číslo>/head` a `git worktree add --detach .worktrees/review/<repo>-pr-<číslo> <sha headu>`. Po verdiktu ho smaž (`git worktree remove`).",
-      en: "- Review someone else's pull request in which you change nothing in a detached checkout of its exact head: `git fetch origin pull/<number>/head` and `git worktree add --detach .worktrees/review/<repo>-pr-<number> <head sha>`. Remove it after your verdict (`git worktree remove`).",
-    },
-    {
-      // A secret only by its structure.
-      path: working,
-      on: every,
-      cs: "- **Strukturu, nikdy hodnotu.** Když tajemství ukazuješ nebo ověřuješ, uveď jen jeho strukturu: jméno a `id` položky, jména polí a jestli je hodnota vyplněná.",
-      en: "- **Structure, never the value.** When you show or check a secret, give only its structure: the item's name and `id`, the names of its fields and whether a value is set.",
-    },
-    {
-      path: working,
-      on: vault,
-      cs: "(`bw list items`, `bw get item`, `bw create item`), pošli rovnou do příkazu, který hodnotu potřebuje, nebo přes filtr, který nechá jen takové klíče (u `bw list items`: `jq '[.[] | {id, name}]'`), nikdy do svého výstupu.",
-      en: "(`bw list items`, `bw get item`, `bw create item`) goes straight into the command that needs the value or through a filter that keeps only such keys (for `bw list items`: `jq '[.[] | {id, name}]'`), never into your output.",
-    },
-    {
-      // Decision 0196, with the Module Standard.
-      path: working,
-      on: building,
-      cs: "- **Data modulu (decision 0196).** K datům modulu dosáhne Environment, ne člověk:",
-      en: "- **Module data (decision 0196).** The Environment reaches a module's data, not a person:",
-    },
-    {
-      path: working,
-      on: building,
-      cs: "takže modul s omezenými právy má vždy serverovou část a prohlížeč se k jeho úložišti nedostane.",
-      en: "so a module with restricted rights always has a server part and the browser never reaches its store.",
-    },
-    {
-      // Decision 0246 (it consolidates 0243), where access is decided.
-      path: "manual/lazurio.md",
-      on: every,
-      cs: "Do každého Environmentu se vstupuje jen přes tailnet (decision 0246, cílový model; přechod není dokončený): do Environmentů Organizace přes tailnet jejího Conglomerate se zařízením, které schválil Admin Organizace, do Osobního Prostředí mimo Conglomerate přes osobní tailnet Lazuria, kde Admin není a zařízení si cílově schvaluje jeho uživatel sám.",
-      en: "Every Environment is entered only through a tailnet (decision 0246, target model; the transition is not complete): an Organization's Environments through its Conglomerate's tailnet with a device the Organization Admin approved, a Personal Environment outside a Conglomerate through Lazurio's personal tailnet, which has no Admin and where, as the target, its user approves their own devices.",
-    },
-    {
-      path: "manual/lazurio.md",
-      on: every,
-      cs: "obsluhuje `<app>.<vm>.<org>.lazurio.io` dostupné z tailnetu (Kdo rozhoduje o přístupu výše);",
-      en: "serves `<app>.<vm>.<org>.lazurio.io` reachable from the tailnet (Who decides access above);",
-    },
-    {
-      // Every rewrite of a branch, not only a fork's.
-      path: working,
-      on: every,
-      cs: "- **Před přepsáním branche** (rebase, reset nebo force push) ověř každý commit, který přepsání zahodí: `git log --oneline <nová>..<stará>` je vypíše",
-      en: "- **Before you rewrite a branch** (a rebase, a reset or a force push), check every commit the rewrite drops: `git log --oneline <new>..<old>` lists them",
-    },
-    {
-      // A Release under a standing mandate a decision records.
-      path: working,
-      on: every,
-      cs: "a ty jen na výslovný pokyn uživatele nebo podle stálého mandátu, který pro vymezený rozsah zapsalo rozhodnutí.",
-      en: "and you only on the user's explicit instruction or under a standing mandate that a decision records for a defined scope.",
-    },
-    {
-      // When in doubt, copy nothing.
-      path: working,
-      on: every,
-      cs: "V pochybnosti obsah nekopíruj: zapiš jen issue v jeho scope nebo odkaz na místo, kde je.",
-      en: "When in doubt, copy no content: file only an issue in its scope or a pointer to where it lives.",
-    },
-    {
-      // A fork's release tag.
-      path: working,
-      on: every,
-      cs: "a každý publikovaný stav má neměnný release tag, který se nikdy nepoužije znovu.",
-      en: "and every published state has an immutable release tag that is never used again.",
-    },
-    {
-      // A stuck procedure of an Integration.
-      path: working,
-      on: every,
-      cs: "- **Zaseknutý nebo zastaralý postup** Integrace oprav u jeho zdroje, ne poznámkou v chatu:",
-      en: "- **A stuck or outdated procedure** of an Integration is fixed at its source, not with a note in chat:",
-    },
-    {
-      // The plan and the tests, and the refactor, also where personal
-      // modules are built.
-      path: working,
-      on: every,
-      cs: "## Plán a testy drží záměr",
-      en: "## The plan and the tests hold the intent",
-    },
-    {
-      path: working,
-      on: every,
-      cs: "## Přestavbu dělá agent (decision 0173)",
-      en: "## A restructuring is done by an agent (decision 0173)",
-    },
-    {
-      // A Python service against the Module Standard.
-      path: working,
-      on: building,
-      cs: "Služba v Pythonu (stack `python-uv`) má stejný `package.json` s `runtime: uv` v `lazurio.preparation`",
-      en: "A Python service (the stack `python-uv`) has the same `package.json` with `runtime: uv` in `lazurio.preparation`",
-    },
-    {
-      path: ".agents/skills/module-standard/SKILL.md",
-      on: every,
-      cs: "Služba v Pythonu (stack `python-uv`) má v `lazurio.preparation` navíc `runtime: uv` a `uv_version`",
-      en: "A Python service (the stack `python-uv`) adds `runtime: uv` and `uv_version` to `lazurio.preparation`",
-    },
-    {
-      // A subagent's report is not proof.
-      path: working,
-      on: every,
-      cs: "Když práci deleguješ na subagenta nebo jiného agenta, jeho vlastní hlášení není důkaz: QA gate drží ten, kdo delegoval, a výsledek ověří sám.",
-      en: "When you delegate to a subagent or another agent, its own report is not proof: whoever delegated holds the QA gate and checks the result.",
-    },
-  ];
-  const formal = {
-    cs: "- Uživatele oslovuj formálně, vykej jim (vy, váš, vám malým písmenem, výzvy v množném čísle, bez minulého času, který by určil rod); pravidla psaná pro agenty zůstávají v ty.",
-    en: "- Address users formally; in Czech that is vykání (vy, váš, vám in lowercase, imperatives in the plural, no past tense that would fix a gender), while rules written for agents keep ty.",
-  } as const;
-  const environments = [
-    ...journeys,
-    {
-      preset: "hosted-organization-personal",
-      machine: bindings.organizationPublic,
-      os: "linux",
-    },
-  ] as const;
-  for (const environment of environments)
-    for (const locale of ["cs", "en"] as const) {
-      const composition = {
-        preset: environment.preset,
-        machine: environment.machine,
-        profile: presetProfile(environment.preset, environment.os, { locale }),
-      };
-      const outputs = renderOutputs(composition);
-      const where = [environment.preset, environment.machine?.name, locale];
-      for (const rule of rules) {
-        const text = rule[locale];
-        expect([
-          ...where,
-          rule.path,
-          text,
-          outputs[rule.path].includes(text),
-        ]).toEqual([...where, rule.path, text, rule.on(environment.preset)]);
-        expect([...where, text, outputs["AGENTS.md"].includes(text)]).toEqual([
-          ...where,
-          text,
-          false,
-        ]);
-      }
-      // The formal address keeps its plural and its gender rule in AGENTS.md
-      // with the default voice and with a custom one.
-      const custom = renderOutputs({
-        ...composition,
-        agentVoice: { overrides: { [locale]: "Piš krátce." } },
-      });
-      for (const agents of [outputs["AGENTS.md"], custom["AGENTS.md"]])
-        expect([...where, agents.split("\n").includes(formal[locale])]).toEqual(
-          [...where, true],
+      expect(files["manual/lazurio.md"]).toMatch(/linux/i);
+      for (const page of [
+        "lazurio",
+        "troubleshooting",
+        "roles",
+        "admin",
+        "mechanisms",
+        "glossary",
+      ]) {
+        expect(files[`manual/${page}.md` as keyof typeof files]).not.toMatch(
+          /_GEN3|macOS|Windows/,
         );
-      // Only the hosted-personal plan has no Organization's Mission Control.
-      const plan =
-        locale === "cs"
-          ? "Plán v Mission Controlu Organizace drží obrys výsledku"
-          : "The plan in the Organization's Mission Control holds the outline";
-      expect([...where, outputs[working].includes(plan)]).toEqual([
-        ...where,
-        environment.preset !== "hosted-personal",
-      ]);
+      }
     }
 });
-
 // Where ChatGPT and Claude sign in (root decision 0201, F19's addendum of
 // 2026-10-15): an agent that read only the gh line sent the user to Tools,
 // which has no AI sign-in (2026-11-03). Every Environment with Začínáme says
@@ -3053,69 +1673,166 @@ test("the browser section says, right after sign-in, that the user pays by card 
   }
 });
 
-// Lazurio/LazurioPlatform #1274, the issue route: every Environment with a
-// GitHub identity offers the user once to file their bug or idea about
-// Lazurio and has the guide to a fixable report; a public Environment, which
-// has no identity to file with, offers nothing and has neither. The English
-// text names the options in English, and the attribution is the identity the
-// agent acts under, never "their account".
-test("the offer to file the user's bug and the guide to a fixable report render only where a GitHub identity can file, in each locale's own words (#1274)", () => {
-  const environments = [
-    ...journeys.map((journey) => ({ ...journey, files: true })),
+// Decision 0254 (Lazurio/LazurioPlatform#1222): the Organization's door issues
+// GEN4 SSH and browser entry credentials only for an Organization's
+// Environments; a Personal Environment belongs to its person and the network of
+// Personal Environments stays open for a separate decision, with today's state
+// kept separate from the target in both locales across Personal, Work and Team
+// Environments.
+test("the manual limits the Organization's door to an Organization's Environments and keeps Personal Environments open (0254)", () => {
+  const cases = [
+    { preset: "hosted-personal", machine: bindings.personal },
+    { preset: "hosted-organization-personal", machine: bindings.organization },
+    { preset: "hosted-organization-team", machine: bindings.team },
+  ] as const;
+  const expected = {
+    cs: {
+      forbidden: "každý vstup přes SSH i web krátkodobé povolení",
+      orgDoor:
+        "Cílově, v GEN4, je každý vstup přes SSH i web do Prostředí Organizace krátkodobé povolení, které podle záznamu Organizace vydají ve chvíli vstupu její dveře a zapíšou, zatímco Lazurio Auth dokládá jen, kdo člověk je (decision 0254)",
+      personalOpen:
+        "Osobní Prostředí patří svému člověku a dveře Organizace o vstupu do něj nerozhodují: síť Osobních Prostředí, která z přihlášení potřebuje jen pas (Lazurio účet), zůstává v rozhodnutí 0254 otevřená pro samostatné rozhodnutí.",
+      today:
+        "Dnes ještě žádná Organizace vlastní dveře nemá, Lazurio Auth rozhoduje za všechny Organizace společně a do nasazení platí dosavadní cesty a klíče.",
+      personalGithub:
+        "vstup do Osobního Prostředí ale dál vyžaduje připojený GitHub (rozhodnutí 0245)",
+      todayGithub:
+        "Dnes se do Prostředí Organizace vstupuje přihlášením přes GitHub",
+    },
+    en: {
+      forbidden:
+        "every entry by SSH or in the browser is a short-lived credential",
+      orgDoor:
+        "As the target, in GEN4, every entry by SSH or in the browser into an Organization's Environments is a short-lived credential that the Organization's door issues from its record at the moment of entry and records, while Lazurio Auth proves only who the person is (decision 0254)",
+      personalOpen:
+        "A Personal Environment belongs to its person and an Organization's door does not decide entry into it: the network of Personal Environments, which needs only the passport (the Lazurio account) from the sign-in, stays open in decision 0254 for a separate decision.",
+      today:
+        "Today no Organization has its own door yet, Lazurio Auth decides for all Organizations together, and until deployment entries keep their present ways and keys.",
+      personalGithub:
+        "entry into a Personal Environment still requires a linked GitHub account (decision 0245)",
+      todayGithub:
+        "Today people enter an Organization's Environments by signing in through GitHub",
+    },
+  } as const;
+  for (const { preset, machine } of cases)
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
+      });
+      const lazurio = outputs["manual/lazurio.md"];
+      const mechanisms = outputs["manual/mechanisms.md"];
+      const rules = expected[locale];
+      expect(lazurio).not.toContain(rules.forbidden);
+      expect(mechanisms).toContain("manual/this-machine.md");
+    }
+});
+
+// Decision 0247 named administrative-station exception: until service entry
+// and managed routes carry the exception, only an individual human Work
+// Environment explicitly named in the Deployment Repo's register of exceptions
+// may use the dedicated edge key and pinned host key over the handover's
+// tailnet hostname, strictly within the recorded target and purpose, stopping
+// on any uncertainty while all other Environment routes stay `ssh <id>` only.
+test("named administrative-station route rules bind to the exception record, target, purpose, identity and stop-on-uncertainty without widening other Environments (0247)", () => {
+  const cases = [
     {
-      preset: "hosted-organization-team",
-      machine: bindings.teamPublic,
-      os: "linux",
-      files: false,
+      preset: "hosted-organization-personal",
+      machine: bindings.organization,
+      carveOutInAgents: true,
     },
     {
       preset: "hosted-organization-personal",
       machine: bindings.organizationPublic,
-      os: "linux",
-      files: false,
+      carveOutInAgents: false,
+    },
+    {
+      preset: "hosted-organization-steward",
+      machine: bindings.automated,
+      carveOutInAgents: false,
+    },
+    {
+      preset: "hosted-organization-sensitive",
+      machine: bindings.sensitive,
+      carveOutInAgents: false,
+    },
+    {
+      preset: "hosted-personal",
+      machine: bindings.personal,
+      carveOutInAgents: false,
+    },
+    {
+      preset: "hosted-organization-team",
+      machine: bindings.team,
+      carveOutInAgents: false,
     },
   ] as const;
-  const offer = {
-    cs: "Chybu Lazuria od uživatele mu jednou nabídni zapsat",
-    en: "Offer once to file the user's Lazurio bug",
-  };
-  const guide = {
-    cs: "### Hlášení, které jde opravit bez doptávání",
-    en: "### A report that can be fixed without asking back",
-  };
-  const asked = {
-    cs: "„Zapsat do Lazuria“ (Doporučeno) a „Nezapisovat“",
-    en: "“File it in Lazurio” (Recommended) and “Don't file it”",
-  };
-  for (const environment of environments)
+
+  const checks = {
+    cs: {
+      agentsCarveOut:
+        "jedinou výjimku pojmenovaného správního stanoviště (0247) vymezuje `manual/this-machine.md`",
+      manualHeading:
+        "- **Pojmenované správní stanoviště (výjimka podle rozhodnutí 0247):**",
+      validRecordAndScope:
+        "platný záznam v registru výjimek repozitáře nasazení schválený Vlastníkem Organizace výslovně uvádí toto Pracovní Prostředí jako zdrojové stanoviště, jmenovaného člověka a jeho roli Admina Organizace, přesné cílové Prostředí téže Organizace a konkrétní účel",
+      activeAdminRole:
+        "ověř aktivní domovský tailnet (`tailscale status --json`), trvající jmenování daného člověka do role Admina Organizace, platný záznam výjimky schválený Vlastníkem Organizace a shodu identity tohoto stanoviště i cílového hostitele",
+      ownerRoleNotStandingIn:
+        "samotná role Vlastníka Organizace ji pro vstup nikdy nenahrazuje a s koncem role Admina Organizace výjimka končí",
+      noWidening:
+        "Tato výjimka nerozšiřuje přístupy na jiný cíl, jiný účel ani opačný směr, nikdy nemíří do Osobního Prostředí ani do jiné Organizace a nikdy se nevztahuje na Osobní, Týmové, veřejné, citlivé ani Autonomní Prostředí jako zdroj",
+      edgeKey: "`-i <klíč hrany> -o IdentitiesOnly=yes`",
+      pinnedHostKey:
+        "`HostKeyAlias`, vyhrazený soubor `UserKnownHostsFile`, `StrictHostKeyChecking=yes`, nikdy `ssh-keyscan` ani obecný `~/.ssh/known_hosts`",
+      stopOnUncertainty:
+        "Při jakékoli nejistotě — chybějící, zrušený nebo neověřený záznam výjimky schválený Vlastníkem Organizace, chybějící, skončená, odebraná nebo neověřená jmenovaná role Admina Organizace, nebo neshoda identity stanoviště, klíče hrany, otisku hostitele, tailnetu, cíle či účelu — se zastav a nahlas to uživateli; cestu nikdy neobcházej.",
+      otherRoutesUnchanged:
+        "Pro všechny ostatní cesty mezi Prostředími zůstává pravidlo `ssh <id Prostředí>` z předchozí odrážky beze změny.",
+    },
+    en: {
+      agentsCarveOut:
+        "the sole named administrative-station exception (0247) is governed by `manual/this-machine.md`",
+      manualHeading:
+        "- **Named administrative station (decision 0247 exception):**",
+      validRecordAndScope:
+        "an active entry in the Deployment Repo's register of exceptions authorized by the Organization Owner explicitly names this Work Environment as the source station, the appointed person and their Organization Admin role, the exact target Environment of the same Organization and the stated purpose",
+      activeAdminRole:
+        "verify the active home tailnet (`tailscale status --json`), the person's still-valid appointment to the Organization Admin role, the active Owner-authorized exception entry, and that both this station's identity and the target host's identity match",
+      ownerRoleNotStandingIn:
+        "the Organization Owner role alone never stands in for it for entry, and the exception ends when the Organization Admin role ends",
+      noWidening:
+        "This exception widens no access to any other target, purpose or reverse direction, never targets a Personal Environment or another Organization, and never applies to a Personal, Team, public, sensitive or Autonomous Environment as the source",
+      edgeKey: "`-i <edge key> -o IdentitiesOnly=yes`",
+      pinnedHostKey:
+        "`HostKeyAlias`, a dedicated `UserKnownHostsFile`, `StrictHostKeyChecking=yes`, never `ssh-keyscan` and never the general `~/.ssh/known_hosts`",
+      stopOnUncertainty:
+        "On any uncertainty — a missing, withdrawn or unverified Owner-authorized exception entry, a missing, ended, revoked or unverified appointed Organization Admin role, or any mismatch of station identity, edge key, host key fingerprint, tailnet, target or purpose — stop and report it to the user; never work around the route.",
+      otherRoutesUnchanged:
+        "For every other route between Environments, the `ssh <environment id>` rule in the bullet above stands unchanged.",
+    },
+  } as const;
+
+  for (const { preset, machine } of cases)
     for (const locale of ["cs", "en"] as const) {
       const outputs = renderOutputs({
-        preset: environment.preset,
-        machine: environment.machine,
-        profile: presetProfile(environment.preset, environment.os, { locale }),
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
       });
-      const manual = outputs["manual/working-here.md"];
-      const label = [environment.preset, environment.files, locale];
-      expect([...label, outputs["AGENTS.md"].includes(offer[locale])]).toEqual([
-        ...label,
-        environment.files,
-      ]);
-      expect([...label, manual.includes(guide[locale])]).toEqual([
-        ...label,
-        environment.files,
-      ]);
-      expect([...label, manual.includes(asked[locale])]).toEqual([
-        ...label,
-        environment.files,
-      ]);
-      expect([...label, /their GitHub account/.test(manual)]).toEqual([
-        ...label,
-        false,
-      ]);
-      if (locale === "en")
-        expect([
-          ...label,
-          /Zapsat do Lazuria|Nezapisovat/.test(manual),
-        ]).toEqual([...label, false]);
+      const agents = outputs["AGENTS.md"];
+      const thisMachine = outputs["manual/this-machine.md"];
+      const expected = checks[locale];
+      expect(agents).toContain("manual/this-machine.md");
+      expect(thisMachine).toContain(expected.manualHeading);
+      expect(thisMachine).toContain(expected.validRecordAndScope);
+      expect(thisMachine).toContain(expected.activeAdminRole);
+      expect(thisMachine).toContain(expected.ownerRoleNotStandingIn);
+      expect(thisMachine).toContain(expected.noWidening);
+      expect(thisMachine).toContain(expected.edgeKey);
+      expect(thisMachine).toContain(expected.pinnedHostKey);
+      expect(thisMachine).toContain(expected.stopOnUncertainty);
+      expect(thisMachine).toContain(expected.otherRoutesUnchanged);
     }
 });

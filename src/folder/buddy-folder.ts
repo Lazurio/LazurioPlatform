@@ -5,11 +5,10 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import { readPersona } from "../buddy/persona";
 import {
   type BuddyFolderPath,
-  type BuddyProfile,
   buddyFolderPaths,
   renderBuddyFolder,
 } from "./buddy-gen4";
-import { writeBuddyLayerLocked } from "./buddy-layer";
+import { removeBuddyLayerLocked } from "./buddy-layer";
 import { inspectOutput } from "./inventory";
 import type { MachineBinding } from "./machine-binding";
 import {
@@ -50,12 +49,11 @@ export type BuddyFolderWriteFailure = Readonly<{
 }>;
 
 // Buddy's instructions after every change of the Folder (plan LZD-0033, R2):
-// a person the handover names converted (`entry.buddy.generation: 4`, the
-// binding's `buddyFolder`) gets Buddy GEN4's folder with the persona of
-// Nastavení → Buddy, and Buddy GEN3's layer in `.agents/buddy/` is no longer
-// written, nor removed (its removal is the conversion's, R9). Everyone else
-// keeps Buddy GEN3's layer exactly as before. An absent or unreadable persona
-// renders the generic, formal text.
+// where the handover names Buddy (`entry.buddy.generation: 4`, the binding's
+// `buddyFolder`) he gets his folder with the persona of Nastavení → Buddy.
+// In every Folder the files an older Lazurio kept in `.agents/buddy/` are
+// removed (`buddy-layer.ts`). An absent or unreadable persona renders the
+// generic, formal text.
 //
 // The home is the Folder's parent: a hosted Folder is `<home>/Lazurio` of
 // its operator, whose home the binding checked against the account's own
@@ -69,10 +67,8 @@ export async function writeBuddyLocked(
 ): Promise<BuddyFolderWriteFailure | undefined> {
   const { preferences } = await readFolderState(join(folder, ".lazurio"));
   const entry = preferences.machine?.entry;
-  if (entry?.buddyFolder === undefined || entry.buddyProfile === undefined) {
-    await writeBuddyLayerLocked(folder, assertHeld);
-    return undefined;
-  }
+  await removeBuddyLayerLocked(folder, assertHeld);
+  if (entry?.buddyFolder === undefined) return undefined;
   // After the change everything about Buddy's folder is reported, never
   // thrown: the same check as before it (a CLAUDE.md that appeared since, a
   // caller outside a change such as the persona's), then the write.
@@ -84,7 +80,6 @@ export async function writeBuddyLocked(
       home,
       target,
       instructionSource(preferences),
-      entry.buddyProfile,
       assertHeld,
     );
     return undefined;
@@ -99,21 +94,6 @@ export async function writeBuddyLocked(
   }
 }
 
-/** Whether Buddy GEN3 is still in `home`: his own T3 Code (`~/.t3-buddy`)
- * or Hermes (`~/.hermes`) exists in any form. Anything that cannot be read
- * counts as present, so that the warning stays rather than goes too early
- * (plan LZD-0033 R2; R9 removes both after the archive of R6a). */
-export async function buddyGen3Present(home: string): Promise<boolean> {
-  for (const name of [".t3-buddy", ".hermes"]) {
-    const present = await lstat(join(home, name)).then(
-      () => true,
-      (error: NodeJS.ErrnoException) => error.code !== "ENOENT",
-    );
-    if (present) return true;
-  }
-  return false;
-}
-
 /** Whether a converted person's `~/Buddy` lacks what this product renders
  * for the Folder's preferences and persona: a file absent, other or unsafe.
  * Reading only, no lock; anything unreadable counts as behind, so that the
@@ -124,16 +104,13 @@ export async function buddyFolderBehind(
   preferences: FolderPreferences,
 ): Promise<boolean> {
   const entry = preferences.machine?.entry;
-  if (entry?.buddyFolder === undefined || entry.buddyProfile === undefined)
-    return false;
+  if (entry?.buddyFolder === undefined) return false;
   try {
     const home = dirname(folder);
     const persona = await readPersona(home);
     const files = renderBuddyFolder(
       instructionSource(preferences),
-      entry.buddyProfile,
       persona.state === "valid" ? persona.persona : undefined,
-      { gen3: await buddyGen3Present(home) },
     );
     for (const [path, content] of Object.entries(files) as [
       BuddyFolderPath,
@@ -164,8 +141,7 @@ export async function checkBuddyLocked(
   machine: MachineBinding | null | undefined,
 ): Promise<void> {
   const entry = machine?.entry;
-  if (entry?.buddyFolder === undefined || entry.buddyProfile === undefined)
-    return;
+  if (entry?.buddyFolder === undefined) return;
   const target = await buddyFolderTarget(dirname(folder), entry.buddyFolder);
   const uid = process.getuid?.();
   const stat = await lstat(target).catch((error: NodeJS.ErrnoException) => {
@@ -225,13 +201,12 @@ export async function buddyFolderTarget(
   return declared;
 }
 
-/** Buddy GEN4's folder of `home` written for `profile`, with the persona of
- * Nastavení → Buddy read from that home. */
+/** Buddy GEN4's folder of `home`, with the persona of Nastavení → Buddy read
+ * from that home. */
 export async function writeBuddyGen4Locked(
   home: string,
   target: string,
   source: unknown,
-  profile: BuddyProfile,
   assertHeld: () => Promise<void>,
 ): Promise<readonly BuddyFolderPath[]> {
   const persona = await readPersona(home);
@@ -239,9 +214,7 @@ export async function writeBuddyGen4Locked(
     target,
     renderBuddyFolder(
       source,
-      profile,
       persona.state === "valid" ? persona.persona : undefined,
-      { gen3: await buddyGen3Present(home) },
     ),
     assertHeld,
   );
@@ -252,7 +225,7 @@ export async function writeBuddyGen4Locked(
 // (Lazurio/t3code#214). Lazurio owns exactly the files of
 // `buddyFolderPaths` there and nothing else: Buddy's own notes, the pilot's
 // files and anything the person keeps beside them are never listed, read,
-// moved or removed. As for Buddy GEN3's layer, no digest proves ownership:
+// moved or removed. No digest proves ownership:
 // a refresh writes each file over whatever bytes are there and keeps a file
 // whose bytes are the rendered ones. The folder is created owner-only when
 // absent, in an existing home; an existing one is accepted only as a real

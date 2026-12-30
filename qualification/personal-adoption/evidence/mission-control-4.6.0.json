@@ -1,0 +1,171 @@
+{
+  "schema": "lazurio.personal-adoption-qualification.v1",
+  "template": "LazurioTemplates/mission-control",
+  "commit": "7ddd514f4628b8d47d1425c2d20a6e97491cef60",
+  "template_id": "mission-control",
+  "slug": "planning",
+  "started": "2026-12-06T13:55:38.536Z",
+  "steps": [
+    {
+      "step": "release: the commit's tree",
+      "ok": true
+    },
+    {
+      "step": "guide: names `lazurio module create personalspace/<slug> --stack … --dry-run`",
+      "ok": true
+    },
+    {
+      "step": "guide: removes, as a command, every file the release <commit> lacks",
+      "ok": true
+    },
+    {
+      "step": "guide: its personal command names this module (planning, or <slug>) with --data",
+      "ok": true,
+      "detail": "<slug> --data"
+    },
+    {
+      "step": "create: dry run",
+      "ok": true
+    },
+    {
+      "step": "create: personalspace module with data",
+      "ok": true,
+      "detail": "completed"
+    },
+    {
+      "step": "create: the Personalspace's slots merged",
+      "ok": true
+    },
+    {
+      "step": "sandbox: the guide's block reaches no service manager, no network, no /run, writes nothing outside the module and does write in it",
+      "ok": true,
+      "detail": "no-bus no-net no-run no-outside module"
+    },
+    {
+      "step": "merge: the guide's removal of the scaffold's files runs",
+      "ok": true
+    },
+    {
+      "step": "merge: the release's and the module's files can be listed",
+      "ok": true
+    },
+    {
+      "step": "merge: after the guide's removal no file the release lacks is left",
+      "ok": true
+    },
+    {
+      "step": "merge: and no file of the release is gone",
+      "ok": true
+    },
+    {
+      "step": "merge: on disk, ignored or not, no file of the scaffold the release lacks is left and none of the release's is gone",
+      "ok": true
+    },
+    {
+      "step": "merge: the release stays an ancestor",
+      "ok": true
+    },
+    {
+      "step": "app: bun install --frozen-lockfile",
+      "ok": true
+    },
+    {
+      "step": "app: bun run check",
+      "ok": true
+    },
+    {
+      "step": "app: bun run build",
+      "ok": true
+    },
+    {
+      "step": "data: the release's validator passes",
+      "ok": true
+    },
+    {
+      "step": "data: pushed to the data repository",
+      "ok": true
+    },
+    {
+      "step": "start: started by the user service manager",
+      "ok": true,
+      "detail": "started"
+    },
+    {
+      "step": "start: healthy, with its address",
+      "ok": true
+    },
+    {
+      "step": "app: GET /api/plans",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "step": "app: db/ has no change before the write",
+      "ok": true
+    },
+    {
+      "step": "app: a draft written into db/ (POST /api/plans)",
+      "ok": true,
+      "detail": "201 "
+    },
+    {
+      "step": "restore: the App stopped first",
+      "ok": true
+    },
+    {
+      "step": "restore: db/ is gone before the start",
+      "ok": true
+    },
+    {
+      "step": "restore: the start cloned the data repository at the pushed commit and the App runs healthy",
+      "ok": true,
+      "detail": "{\"outcome\":\"started\",\"branch\":\"v3\",\"head\":true}"
+    },
+    {
+      "step": "stop: the App stopped",
+      "ok": true
+    }
+  ],
+  "guide": {
+    "slug": "<slug>",
+    "stack": "vite-react",
+    "data": true,
+    "removal": "  comm -23 <(git ls-tree -r --name-only HEAD | sort) \\\n           <(git ls-tree -r --name-only <commit> | sort) | xargs -r git rm -q --\n  "
+  },
+  "sandbox_probe": [
+    "no-bus",
+    "no-net",
+    "no-run",
+    "no-outside",
+    "module"
+  ],
+  "scaffold_only_left": [],
+  "release_files_lost": [],
+  "scaffold_only_left_on_disk": [],
+  "draft_files": [
+    "data/mission-control/plans/2026/"
+  ],
+  "result": "qualified",
+  "stops": [
+    {
+      "outcome": "group-stopped",
+      "units": [
+        "lazurio-app-ae7a3d523d9a6da8-privateowner.planning.app-v3-981b77e93b64322a.service"
+      ],
+      "inactive": [
+        true
+      ]
+    },
+    {
+      "outcome": "group-stopped",
+      "units": [
+        "lazurio-app-ae7a3d523d9a6da8-privateowner.planning.app-v3-981b77e93b64322a.service"
+      ],
+      "inactive": [
+        true
+      ]
+    }
+  ],
+  "cleanup": "stopped and removed",
+  "finished": "2026-12-06T13:56:16.782Z"
+}

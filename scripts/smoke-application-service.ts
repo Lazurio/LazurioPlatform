@@ -206,8 +206,6 @@ try {
     "en",
     "--detail",
     "concise",
-    "--coordination",
-    "direct",
   ]);
   assert.equal(initialized.code, 0, initialized.error);
   await mkdir(owner, { recursive: true, mode: 0o700 });

@@ -1,8 +1,9 @@
 // A preview of the Launchpad (decision F36) against a temporary fixture
 // Folder, never a live one: `bun scripts/preview-launchpad.ts
 // local|hosted|personal cs|en [port] [owner|steward|member] [fresh]`.
-// `personal` is a personal Remote Environment (`hosted-personal`); `fresh`
-// leaves the Folder without any Organization, as a new Environment is before
+// `personal` is a personal Remote Environment (`hosted-personal`; with
+// `personal-tabs=none|one|two` its own modules and tabs, below); `fresh`
+// anywhere after the mode leaves the Folder without any Organization, as it is before
 // its content is prepared (root decision 0188). The role is what the preview's GitHub
 // identity answers for the example Organization: an Owner (the default), a
 // Steward (`maintain` on its module repositories) or a member. One
@@ -71,7 +72,18 @@
 // and master password to connect with on Apps → Trezor (the account is
 // in the cloud's EU region, or in the US with `bitwarden-us` anywhere after
 // the mode), and `accept`, a file whose creation makes the person accept the
-// invitation the page asked for, as Bitwarden's e-mail would. With `public`
+// invitation the page asked for, as Bitwarden's e-mail would. With
+// `pilot-0197` anywhere after the mode, the personal preview was connected
+// the 0197 way (the tests' `personalPilot`, a pilot the fake bw cannot sign
+// in, as one that no longer syncs): Apps → Trezor shows the pilot and the
+// section that switches it to the person's own Bitwarden on their
+// confirmation (F53's proposed addendum of 2026-12-03). With
+// `update-card=<file>` anywhere after the mode, the Launchpad is an installed
+// one whose update pill reads its status from that JSON file on every ask
+// (fields of a pill status; the rest as Lazurio 0.1.38-rc.2 up to date), so
+// Apps' one update card shows each of its states (#1530): edit the file and
+// the page follows within ten seconds. Its Update answers "started" and sets
+// the file's `state` to `downloading`; nothing is downloaded. With `public`
 // anywhere after the mode, a hosted preview's work Environment is a public
 // Environment (root decision 0204, decision F55): its entry carries
 // `audience: "public"`, so the Launchpad runs the demo onboarding, the
@@ -90,19 +102,11 @@
 // Služby serveru instead (its handover's assignment `team`, `automation` or
 // `services`, root decision 0209), to see how a page names each kind
 // (decision F28's addendum of 2026-10-18); Služby serveru's Productionspace
-// then also lists the services of a handover shaped like the reference
-// Organization's services-01, and "Otevřít stránku služby" opens the AI
-// pool's page through a fake hub on the entry's port 4848 (decision F32's
-// addendum of 2026-10-24; `servicesWorld` below); with `fresh` as well
+// then also lists the services of the example handover. With `fresh` as well
 // (`hosted cs <port> owner fresh services`), the Folder holds no
 // Organization, as on a services Environment whose Organization install has
 // not run, and Apps lists the services in a group of their own, named as
-// the handover names its owner. With `pool` anywhere after the mode, a
-// personal preview's handover names its own AI pool (root decision 0181,
-// addendum of 2026-11-05) and its Personalspace has an owner directory, so
-// the personal Workspace shows the pool's tile, opened through the same fake
-// hub; `hub=<port>` moves that hub off 4848 where an Environment's own hub
-// listens there. With `vault-member` anywhere
+// the handover names its owner. With `vault-member` anywhere
 // after the mode, the fictional person jana already has her Lazurio account
 // with a master password in the hosted work Environment's vault, so Apps →
 // Trezor adds and confirms her and finds her a member: the vault's video
@@ -139,14 +143,7 @@
 // (`https://buddy.example.lazurio.io`, decision F60), so its shell document
 // names Buddy and `<lazurio-buddy>` draws his bubble; nothing serves that
 // origin, which a browser automation stands in for (the JSON line's
-// `buddy`). His Hermes gateway is then the tests' stand-in
-// (tests/fixtures/fake-hermes-gateway.ts), signed in, with a persona to
-// confirm, so Nastavení → Buddy and his step read live; Telegram's word on a
-// bot's token is a stand-in naming the bot `jana_buddy_bot`, and nothing
-// reaches Telegram. His gateway taking Telegram in is creating the file
-// `telegramStarted` of the JSON line, the person's Start in the bot creating
-// `telegramMessage`, and a Hermes that never had Telegram `telegramReset`
-// (decision F66). With `shared-apps` anywhere after the mode, a hosted
+// `buddy`), with a persona to confirm. With `shared-apps` anywhere after the mode, a hosted
 // preview's work Environment is assigned to its person, `example` (root
 // decision 0216), and the proxy stands in for the gateway's relay of the
 // person's Lazurio account (`/.lazurio/account/environments`, F37): a
@@ -164,6 +161,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -191,6 +189,7 @@ import {
 import { microsoft365Description } from "../src/integrations/microsoft365-executor";
 import type { NewTabHost } from "../src/launchpad/new-tab-routes";
 import { startLaunchpad } from "../src/launchpad/server";
+import type { PillStatus, UpdatePill } from "../src/launchpad/update-pill";
 import { parseMachineContext } from "../src/machine/context";
 import { processMemoryHost } from "../src/memory/gbrain-reader";
 import { unixSocketTransport } from "../src/organization-settings/relay";
@@ -203,18 +202,16 @@ import { personAddress } from "../src/vault/members";
 import {
   writeModule,
   writeOrganization,
+  writePersonalspaceModule,
 } from "../tests/fixtures/catalog-folder";
 import { fakeAiClis } from "../tests/fixtures/fake-ai-clis";
 import {
   cloudHost,
+  personalPilot,
   startFakeBitwardenCloud,
 } from "../tests/fixtures/fake-bitwarden-cloud";
 import { executorWorld } from "../tests/fixtures/fake-executor";
 import { startFakeExecutor } from "../tests/fixtures/fake-executor-api";
-import {
-  type FakeHermesGateway,
-  fakeHermesGateway,
-} from "../tests/fixtures/fake-hermes-gateway";
 import {
   fakeLoginTools,
   githubHostKeys,
@@ -237,14 +234,13 @@ import {
   organizationWithEntry,
   personalWithEntry,
 } from "../tests/fixtures/machine-bindings";
-import personalContext from "../tests/fixtures/machine-context-personal.json";
 import servicesContext from "../tests/fixtures/machine-context-services.json";
 
 const mode =
   process.argv[2] === "hosted" || process.argv[2] === "personal"
     ? process.argv[2]
     : "local";
-const fresh = process.argv[6] === "fresh";
+const fresh = process.argv.slice(3).includes("fresh");
 const composioOff = process.argv.slice(3).includes("composio-off");
 const publicEnvironment =
   process.argv[2] === "hosted" && process.argv.slice(3).includes("public");
@@ -270,6 +266,7 @@ const composioOrgMissing = process.argv
   .includes("composio-org-missing");
 const composioSignedOut = process.argv.slice(3).includes("composio-signed-out");
 const bitwardenUs = process.argv.slice(3).includes("bitwarden-us");
+const pilot0197 = process.argv.slice(3).includes("pilot-0197");
 const vaultMemberPerson = process.argv.slice(3).includes("vault-member");
 // gh as the curated sign-in's own fake (#515, #516), signed out or signed
 // in without an SSH key; null: the stand-in that answers signed in.
@@ -288,12 +285,18 @@ const ghSlow = process.argv.slice(3).includes("gh-slow");
 // The fake codex and claude signed out: Začínáme's AI step with ChatGPT's
 // sign-in by code (root decision 0201 point 10).
 const codexSignedOut = process.argv.slice(3).includes("codex-signed-out");
-// A personal preview's own AI pool (root decision 0181, addendum of
-// 2026-11-05), with `pool`: its handover names it, and its Personalspace has
-// an owner directory, as once it is prepared, so the personal Workspace
-// shows the pool's tile.
-const personalPool =
-  process.argv[2] === "personal" && process.argv.slice(3).includes("pool");
+// A personal preview's own modules and their tabs (root decision 0261,
+// #751): with `personal-tabs=none` its Personalspace has an owner directory
+// with four modules and no `lazurio.personalspace.json`; `=one` arranges them
+// into one tab (the plain Workspace); `=two` into "Osobní" and "Podnikání",
+// leaving one module in no tab, so the first holds it.
+const personalTabs =
+  process.argv[2] === "personal"
+    ? (process.argv
+        .slice(3)
+        .find((argument) => argument.startsWith("personal-tabs="))
+        ?.slice("personal-tabs=".length) ?? null)
+    : null;
 // The fake hub's port, the entry's `browser.listen_port`: 4848 as Machines
 // writes it, or `hub=<port>` anywhere after the mode where 4848 is taken
 // (an Environment whose own hub listens there).
@@ -306,9 +309,9 @@ const hubRouted = <T extends { entry?: object }>(binding: T): T =>
   hubArgument === undefined || binding.entry === undefined
     ? binding
     : { ...binding, entry: { ...binding.entry, browserListenPort: hubPort } };
-// Buddy's frame routed by a personal preview's entry (decision F60).
-// With `buddy-gen4` instead, the entry also records Buddy GEN4's folder
-// (plan LZD-0033): no Hermes of his own, and his step shows only his names.
+// Buddy in a personal preview's entry (decisions F60 and F61). With `buddy`
+// his names wait for "Seznamte se s Buddym"; with `buddy-gen4` instead they
+// are confirmed and the shared T3 Code runs, so his bubble is open.
 const withBuddyGen4 =
   process.argv[2] === "personal" &&
   process.argv.slice(3).includes("buddy-gen4");
@@ -389,7 +392,7 @@ const host =
   mode === "personal" ? "example.lazurio.io" : "vm-01.example.lazurio.io";
 const browserOrigin = `https://browser.${host}`;
 const buddyOrigin = withBuddy ? `https://buddy.${host}` : null;
-/** A personal binding whose entry routes Buddy's frame, with `buddy`. */
+/** A personal binding whose entry names Buddy, with `buddy`. */
 const buddyRouted = <T extends { entry?: object }>(binding: T): T =>
   buddyOrigin === null || binding.entry === undefined
     ? binding
@@ -398,9 +401,8 @@ const buddyRouted = <T extends { entry?: object }>(binding: T): T =>
         entry: {
           ...binding.entry,
           buddyOrigin,
-          ...(withBuddyGen4
-            ? { buddyFolder: join(parent, "Buddy"), buddyProfile: "buddy" }
-            : {}),
+          buddyFolder: join(parent, "Buddy"),
+          buddyProfile: "buddy",
         },
       };
 const parent = await realpath(
@@ -415,7 +417,6 @@ if (mode === "local")
     purpose: "human",
     locale,
     detail: "concise",
-    coordination: "direct",
   });
 else {
   await mkdir(folder, { mode: 0o700 });
@@ -454,8 +455,49 @@ else {
     profile: presetProfile(preset, os, { locale }),
   });
 }
-if (personalPool)
+if (personalTabs !== null)
   await mkdir(join(folder, "personalspace", "example_GEN3"), { mode: 0o700 });
+if (personalTabs !== null) {
+  for (const id of ["diary", "notes", "invoices", "offers"])
+    await writePersonalspaceModule(folder, "example_GEN3", "example", { id });
+  const tabs =
+    personalTabs === "one"
+      ? [{ name: "Osobní", modules: ["diary", "notes", "invoices", "offers"] }]
+      : personalTabs === "two"
+        ? [
+            { name: "Osobní", modules: ["diary"] },
+            { name: "Podnikání", modules: ["invoices", "offers"] },
+          ]
+        : null;
+  // A checkout of the account's own Personalspace, as GitHub confirms it.
+  const space = join(folder, "personalspace", "example_GEN3");
+  for (const args of [
+    ["init", "-q", "-b", "main"],
+    ["remote", "add", "origin", "https://github.com/example/example_GEN3.git"],
+    [
+      "-c",
+      "user.name=Preview",
+      "-c",
+      "user.email=preview@example.invalid",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "Preview",
+    ],
+  ])
+    await Bun.spawn(["git", "-C", space, ...args]).exited;
+  if (tabs !== null)
+    await writeFile(
+      join(
+        folder,
+        "personalspace",
+        "example_GEN3",
+        "lazurio.personalspace.json",
+      ),
+      JSON.stringify({ settings: { workspace: { tabs } } }, null, 2),
+    );
+}
 if (!fresh && mode !== "personal") await writeExample();
 async function writeExample() {
   const root = await writeOrganization(folder, "example_GEN3", {
@@ -651,32 +693,9 @@ if (withBuddyGen4) {
     `${JSON.stringify({ version: 1, state: "quiet", threadId: "preview", since: null, request: null, startedBy: null })}\n`,
   );
 }
-// Buddy's own Hermes gateway (decisions F63 to F66): the tests' stand-in,
-// signed in, behind the home's `~/.hermes`, and his persona as the installer
-// leaves it, for the person to confirm in "Seznamte se s Buddym".
-let buddyHermes: FakeHermesGateway | null = null;
+// Buddy's persona as the installer leaves it, for the person to confirm in
+// "Seznamte se s Buddym".
 if (withBuddy && !withBuddyGen4) {
-  // A Hermes that takes Buddy's own words for a pairing reply
-  // (Lazurio/hermes-agent#19).
-  buddyHermes = await fakeHermesGateway({
-    signedIn: true,
-    pairingMessage: true,
-  });
-  await symlink(buddyHermes.home, join(home, ".hermes"));
-  // A user manager with no unit of his gateway, ahead of the process's own
-  // PATH: a Telegram change then owes no restart, so the stand-in's
-  // `telegramStarted` decides the state. His T3 Code's unit is active while
-  // the home holds `buddyT3Running` (F60's addendum of 2026-11-09: his
-  // bubble shows only then). Every other systemctl call fails, as on a
-  // computer without systemd.
-  const systemd = join(parent, "systemd-bin");
-  await mkdir(systemd, { recursive: true });
-  await writeFile(
-    join(systemd, "systemctl"),
-    `#!/bin/sh\n[ "$2" = show ] && [ "$3" = hermes-gateway.service ] && { printf "LoadState=not-found\\nActiveState=inactive\\n"; exit 0; }\n[ "$2" = is-active ] && [ "$4" = lazurio-t3-buddy.service ] && [ -f ${JSON.stringify(join(home, "buddyT3Running"))} ] && exit 0\nexit 1\n`,
-    { mode: 0o755 },
-  );
-  process.env.PATH = `${systemd}:${process.env.PATH ?? ""}`;
   await writePersona(
     home,
     {
@@ -686,35 +705,11 @@ if (withBuddy && !withBuddyGen4) {
     },
     null,
   );
-  const hermes = buddyHermes;
-  const started = join(home, "telegramStarted");
-  const message = join(home, "telegramMessage");
-  const reset = join(home, "telegramReset");
-  setInterval(async () => {
-    if (await Bun.file(reset).exists()) {
-      await rm(reset, { force: true });
-      Object.assign(hermes.state.telegram, {
-        token: null,
-        enabled: null,
-        allowed: "",
-        home: null,
-        runtime: null,
-        errorCode: null,
-        pending: [],
-        approved: [],
-        config: {},
-      });
-    }
-    if (await Bun.file(started).exists()) {
-      await rm(started, { force: true });
-      hermes.state.telegram.runtime = "connected";
-    }
-    if (await Bun.file(message).exists()) {
-      await rm(message, { force: true });
-      hermes.telegramMessage("4242424242", "jana_novakova");
-    }
-  }, 300);
 }
+// With `personal-tabs`, the system's git reads the Personalspace's checkout.
+const systemGit = Bun.which("git");
+if (personalTabs !== null && ghFake === null && systemGit !== null)
+  await symlink(systemGit, join(home, "bin", "git"));
 for (const tool of ghFake === null ? ["gh", "t3"] : ["t3"])
   await writeFile(join(home, "bin", tool), "#!/bin/sh\nexit 1\n", {
     mode: 0o755,
@@ -1190,7 +1185,12 @@ async function previewBitwarden() {
     masterPassword,
     accept,
   };
-  return { ...host, enableForAgents: async () => undefined };
+  const context = pilot0197 ? (await personalPilot(host)).contextAt() : null;
+  return {
+    ...host,
+    ...(context === null ? {} : { context }),
+    enableForAgents: async () => undefined,
+  };
 }
 async function previewVault() {
   const vault = await startFakeVault(home);
@@ -1290,19 +1290,7 @@ if ((composioOff || microsoft365) && mode === "hosted" && !fresh) {
     if ((await git.exited) !== 0) throw new Error(`git ${args[0]} failed`);
   }
 }
-// Služby serveru's services (root decision 0209 point 6, decision F32's
-// addendum of 2026-10-24), with `services`: a handover shaped like the
-// reference Organization's services-01, read as the catalog reads one
-// (CLIProxyAPI with the AI pool `members`, whose page is its Management
-// Center on 127.0.0.1:18402, and the AI gateway `try` without a page; the
-// public entry and DNS-01 without a repository). The view's hub is a fake on
-// the entry's loopback port (4848) that keeps one tab per page and strip, as
-// the hub does (decision F57 point 7), and lists its tabs on `/preview/tabs`
-// for the browser automation that stands in for the view's origin; Nová
-// karta's holder file is in a temporary runtime directory. With `pool`, a
-// personal preview's handover names its own AI pool (root decision 0181,
-// addendum of 2026-11-05) with its Management Center on 127.0.0.1:18410,
-// opened through the same fake hub.
+// Organization services with and without a linked repository.
 const services =
   assignment === "services"
     ? await servicesWorld({
@@ -1310,32 +1298,10 @@ const services =
         services: [
           { id: "entry", kind: "public-entry" },
           { id: "dns01", kind: "dns01" },
-          {
-            id: "try",
-            kind: "ai-gateway",
-            repository: "Lazurio/CLIProxyAPI",
-          },
-          {
-            id: "members",
-            kind: "ai-pool",
-            repository: "Lazurio/CLIProxyAPI",
-            page_port: 18402,
-          },
+          { id: "reports", kind: "http", repository: "Example/Reports" },
         ],
       })
-    : personalPool
-      ? await servicesWorld({
-          ...personalContext,
-          services: [
-            {
-              id: "ai-pool",
-              kind: "ai-pool",
-              repository: "Lazurio/CLIProxyAPI",
-              page_port: 18410,
-            },
-          ],
-        })
-      : null;
+    : null;
 async function servicesWorld(handover: unknown) {
   const served = serverServicesOf(
     parseMachineContext(Buffer.from(JSON.stringify(handover))),
@@ -1379,7 +1345,7 @@ async function servicesWorld(handover: unknown) {
       tabs.push({
         id,
         url: asked.url,
-        title: "CLIProxyAPI Management Center",
+        title: "Reports",
         favicon: null,
         openedAt: now,
         usedAt: now,
@@ -1416,29 +1382,105 @@ const signalFile = buddySignalFile;
 const signalBase = join(parent, "base");
 if (signalFile !== null)
   await mkdir(join(signalBase, "update"), { recursive: true, mode: 0o700 });
+const updateCardFile =
+  process.argv
+    .slice(3)
+    .find((value) => value.startsWith("update-card="))
+    ?.slice("update-card=".length) ?? null;
+const previewStatus = async (): Promise<PillStatus> => {
+  const written = JSON.parse(
+    await readFile(updateCardFile ?? "", "utf8").catch(() => "{}"),
+  ) as Partial<PillStatus>;
+  return Object.freeze({
+    kind: "update-pill" as const,
+    state: "idle" as const,
+    running: "0.1.38-rc.2",
+    active: "0.1.38-rc.2",
+    latest: "0.1.38-rc.2",
+    target: null,
+    notesUrl: null,
+    checkedAt: new Date().toISOString(),
+    stale: false,
+    supervised: true,
+    restartRequired: false,
+    action: null,
+    error: null,
+    errorSource: null,
+    stateInvalid: null,
+    ...written,
+  });
+};
+// A stand-in pill: the file is the whole state, Update only marks it.
+const previewPill: UpdatePill | undefined =
+  updateCardFile === null
+    ? undefined
+    : Object.freeze({
+        start: () => undefined,
+        stop: () => undefined,
+        status: previewStatus,
+        async offered() {
+          const { action, latest } = await previewStatus();
+          return action === "update" || action === "retry" ? latest : null;
+        },
+        async apply(version: string) {
+          const current = await previewStatus();
+          await writeFile(
+            updateCardFile,
+            JSON.stringify({
+              ...current,
+              state: "downloading",
+              target: version,
+              action: null,
+              error: null,
+              errorSource: null,
+            }),
+          );
+          return Object.freeze({ kind: "started" as const, version });
+        },
+        updateNow: async () =>
+          Object.freeze({
+            part: "product" as const,
+            result: "current" as const,
+            version: "0.1.38-rc.2",
+          }),
+      });
+if (signalFile === null && previewPill !== undefined)
+  await mkdir(join(signalBase, "update"), { recursive: true, mode: 0o700 });
+// Refuse a populated first-run fixture before a browser can test it.
+if (
+  fresh &&
+  mode === "hosted" &&
+  (await readdir(join(folder, "organizations"))).length > 0
+)
+  throw new Error("A fresh hosted preview must start without Organizations.");
 const app = await startLaunchpad(
   folder,
   undefined,
   undefined,
-  signalFile === null
+  signalFile === null && previewPill === undefined
     ? undefined
     : {
         base: signalBase,
         version: "0.0.0-preview",
+        pill: previewPill,
         // The follower reads the file's lines as they come.
-        buddySignalAtStart: async (onLine) => {
-          let read = 0;
-          const timer = setInterval(async () => {
-            const text = await Bun.file(signalFile).text();
-            const lines = text.split("\n").filter((line) => line !== "");
-            for (const line of lines.slice(read)) onLine(line);
-            read = lines.length;
-          }, 300);
-          return {
-            exited: new Promise(() => {}),
-            stop: () => clearInterval(timer),
-          };
-        },
+        ...(signalFile === null
+          ? {}
+          : {
+              buddySignalAtStart: async (onLine: (line: string) => void) => {
+                let read = 0;
+                const timer = setInterval(async () => {
+                  const text = await Bun.file(signalFile).text();
+                  const lines = text.split("\n").filter((line) => line !== "");
+                  for (const line of lines.slice(read)) onLine(line);
+                  read = lines.length;
+                }, 300);
+                return {
+                  exited: new Promise<never>(() => {}),
+                  stop: () => clearInterval(timer),
+                };
+              },
+            }),
       },
   mode === "local"
     ? {}
@@ -1462,9 +1504,6 @@ const app = await startLaunchpad(
                 unixSocketTransport(agentEntryRelay.socket),
               ownerKey: async () => null,
             }),
-        // Telegram's word on a bot's token (decision F66): a stand-in, so
-        // nothing reaches Telegram.
-        telegramBot: async () => ({ kind: "bot", username: "jana_buddy_bot" }),
         // A hosted preview's gateway names a fictional person with a Lazurio
         // username, as Lazurio Auth's answer does, so Apps → Trezor
         // offers her own address (F53's addendum of 2026-10-16).
@@ -1496,87 +1535,110 @@ const app = await startLaunchpad(
     },
     process.platform,
     async (command, timeoutMs, env) =>
+      // With `personal-tabs`, the stand-in gh is the handover's Owner and
+      // its own private example/example_GEN3, so the Personalspace is held
+      // (#186) and its modules and tabs show.
+      personalTabs !== null &&
+      command[0]?.endsWith("/gh") &&
       command[1] === "api" &&
-      command[2]?.startsWith("user/memberships/orgs/example")
+      (command[2] === "user" || command[2] === "repos/example/example_GEN3")
         ? {
             exitCode: 0,
-            stdout: JSON.stringify({
-              state: "active",
-              role: role === "owner" ? "admin" : "member",
-            }),
+            stdout: JSON.stringify(
+              command[2] === "user"
+                ? { login: "example", id: 12345, name: "Example Person" }
+                : {
+                    id: 777,
+                    full_name: "example/example_GEN3",
+                    owner: { login: "example", id: 12345, type: "User" },
+                    private: true,
+                    archived: false,
+                    permissions: { admin: true, push: true, pull: true },
+                  },
+            ),
             stderr: "",
           }
-        : command[1] === "api" && command[2]?.startsWith("repos/example/")
+        : command[1] === "api" &&
+            command[2]?.startsWith("user/memberships/orgs/example")
           ? {
               exitCode: 0,
               stdout: JSON.stringify({
-                permissions: {
-                  admin: role === "owner",
-                  maintain: role !== "member",
-                  push: true,
-                  pull: true,
-                },
+                state: "active",
+                role: role === "owner" ? "admin" : "member",
               }),
               stderr: "",
             }
-          : ghFake === null &&
-              command[0]?.endsWith("/gh") &&
-              command.slice(1).join(" ") === "auth status --json hosts"
+          : command[1] === "api" && command[2]?.startsWith("repos/example/")
             ? {
                 exitCode: 0,
                 stdout: JSON.stringify({
-                  hosts: {
-                    "github.com": [
-                      {
-                        state: "success",
-                        active: true,
-                        host: "github.com",
-                        login: "example-user",
-                        tokenSource: "keyring",
-                      },
-                    ],
+                  permissions: {
+                    admin: role === "owner",
+                    maintain: role !== "member",
+                    push: true,
+                    pull: true,
                   },
                 }),
                 stderr: "",
               }
-            : // composio answers its own version (the fake's state).
-              command[1] === "--version" &&
-                !command[0]?.endsWith("/composio") &&
-                !(ghFake !== null && command[0]?.endsWith("/gh"))
-              ? { exitCode: 0, stdout: "t3 v0.0.45-lazurio.2\n", stderr: "" }
-              : command[1] === "auth" && command[2] === "pairing"
-                ? {
-                    exitCode: 0,
-                    stdout: JSON.stringify({
-                      credential: "PreviewPairingToken",
-                    }),
-                    stderr: "",
-                  }
-                : // The stand-in gh's GitHub over SSH (above): GitHub's
-                  // published host keys, and the greeting of `ssh -T`.
-                  ghFake === null &&
-                    command[0]?.endsWith("/gh") &&
-                    command.slice(1).join(" ") === "api meta --jq .ssh_keys"
+            : ghFake === null &&
+                command[0]?.endsWith("/gh") &&
+                command.slice(1).join(" ") === "auth status --json hosts"
+              ? {
+                  exitCode: 0,
+                  stdout: JSON.stringify({
+                    hosts: {
+                      "github.com": [
+                        {
+                          state: "success",
+                          active: true,
+                          host: "github.com",
+                          login: "example-user",
+                          tokenSource: "keyring",
+                        },
+                      ],
+                    },
+                  }),
+                  stderr: "",
+                }
+              : // composio answers its own version (the fake's state).
+                command[1] === "--version" &&
+                  !command[0]?.endsWith("/composio") &&
+                  !(ghFake !== null && command[0]?.endsWith("/gh"))
+                ? { exitCode: 0, stdout: "t3 v0.1.2-lazurio.3\n", stderr: "" }
+                : command[1] === "auth" && command[2] === "pairing"
                   ? {
                       exitCode: 0,
-                      stdout: `${JSON.stringify(githubHostKeys)}\n`,
+                      stdout: JSON.stringify({
+                        credential: "PreviewPairingToken",
+                      }),
                       stderr: "",
                     }
-                  : ghFake === null &&
-                      command[0]?.endsWith("/ssh") &&
-                      command.includes("git@github.com")
+                  : // The stand-in gh's GitHub over SSH (above): GitHub's
+                    // published host keys, and the greeting of `ssh -T`.
+                    ghFake === null &&
+                      command[0]?.endsWith("/gh") &&
+                      command.slice(1).join(" ") === "api meta --jq .ssh_keys"
                     ? {
-                        exitCode: 1,
-                        stdout: "",
-                        stderr:
-                          "Hi example-user! You've successfully authenticated, but GitHub does not provide shell access.\n",
+                        exitCode: 0,
+                        stdout: `${JSON.stringify(githubHostKeys)}\n`,
+                        stderr: "",
                       }
-                    : runTool(command, timeoutMs, env),
+                    : ghFake === null &&
+                        command[0]?.endsWith("/ssh") &&
+                        command.includes("git@github.com")
+                      ? {
+                          exitCode: 1,
+                          stdout: "",
+                          stderr:
+                            "Hi example-user! You've successfully authenticated, but GitHub does not provide shell access.\n",
+                        }
+                      : runTool(command, timeoutMs, env),
   ),
   {},
   undefined,
   undefined,
-  { home, platform: process.platform, folder },
+  { home, folder },
   undefined,
   undefined,
   // The Environment browser's people's view (decision F39): a thread's tab
@@ -1682,7 +1744,6 @@ const previewAccount = {
             name: "Deals",
             url: "https://deals.example.lazurio.app",
             role: "admin",
-            mcp: true,
           },
         ],
       }
@@ -1748,14 +1809,5 @@ console.log(
     ...(ghFake === null ? {} : { ghApprove: join(home, "approve") }),
     // The person's entering of ChatGPT's code on OpenAI's page: create it.
     ...(codexSignedOut ? { codexApprove: join(home, "codex.approve") } : {}),
-    // Buddy's gateway taking Telegram in, and the person's Start: create
-    // them.
-    ...(buddyHermes === null
-      ? {}
-      : {
-          telegramStarted: join(home, "telegramStarted"),
-          telegramMessage: join(home, "telegramMessage"),
-          telegramReset: join(home, "telegramReset"),
-        }),
   }),
 );

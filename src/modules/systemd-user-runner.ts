@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readlink } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import { inspectCheckoutDirectory } from "../folder/owned-directory";
 import type {
@@ -281,6 +282,7 @@ type UnitObservation = Readonly<
   | (UnitRecord & {
       kind: "running";
       phase: "starting" | "running" | "stopping";
+      mainPid: string;
     })
   | (UnitRecord & { kind: "ended" })
 >;
@@ -303,6 +305,8 @@ export function createSystemdUserRunner(input: {
   probeHealth?: typeof probeListenerHealth;
   processControlGroup?: typeof readProcessControlGroup;
   controlGroupEmpty?: typeof isControlGroupEmpty;
+  // The program a process runs, as the kernel names it.
+  processExecutable?: (pid: string) => Promise<string>;
   inspectDirectory?: (directory: string) => Promise<unknown>;
   sleep?: (milliseconds: number) => Promise<unknown>;
   // Bounded wait for the manager and the kernel to agree the group is gone.
@@ -313,6 +317,8 @@ export function createSystemdUserRunner(input: {
   const processControlGroup =
     input.processControlGroup ?? readProcessControlGroup;
   const controlGroupEmpty = input.controlGroupEmpty ?? isControlGroupEmpty;
+  const processExecutable =
+    input.processExecutable ?? ((pid: string) => readlink(`/proc/${pid}/exe`));
   const inspectDirectory = input.inspectDirectory ?? inspectCheckoutDirectory;
   const sleep =
     input.sleep ?? ((milliseconds: number) => Bun.sleep(milliseconds));
@@ -479,6 +485,7 @@ export function createSystemdUserRunner(input: {
           : active === "deactivating"
             ? ("stopping" as const)
             : ("running" as const),
+      mainPid: value("MainPID") as string,
       ...observation,
     });
   }
@@ -610,6 +617,7 @@ export function createSystemdUserRunner(input: {
           cwd: state.cwd,
           declarationDigest: state.declarationDigest,
           service: state.service,
+          executable: await processExecutable(state.mainPid).catch(() => null),
         });
       if (state.kind === "ended")
         return Object.freeze({

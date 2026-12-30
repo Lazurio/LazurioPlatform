@@ -93,13 +93,7 @@ const personalHandover = {
     headscale_server_url: "https://network.example.invalid",
     headscale_hostname: "personal-env-0007",
   },
-  entry: {
-    ...template("lazurio.io"),
-    buddy: {
-      external_origin: "https://buddy.{dns_slug}.lazurio.io",
-      listen_port: 3774,
-    },
-  },
+  entry: template("lazurio.io"),
 };
 /** A free work Environment's handover. */
 const { team: _team, ...workOwner } = organization.owner;
@@ -197,6 +191,10 @@ test("the vendored schema takes the auth-sourced handover of both kinds, and onl
     expect(defs[name]).toBeDefined();
   for (const handover of [personalHandover, workHandover]) {
     expect(parseMachineHandover(bytes(handover))).toEqual(handover as never);
+    // Even an empty service list is forbidden on an assignment from Auth.
+    expect(
+      code(() => parseMachineHandover(bytes({ ...handover, services: [] }))),
+    ).toBe("machine-context-invalid");
     // A context only with its receipt.
     expect(code(() => parseMachineContext(bytes(handover)))).toBe(
       "machine-assignment-pending",
@@ -294,9 +292,6 @@ test("a bound personal receipt makes its first assignee the owner, its account t
   expect(context.entry?.modules.origin_template).toBe(
     "https://{module}.example-person.lazurio.io",
   );
-  expect(context.entry?.buddy?.external_origin).toBe(
-    "https://buddy.example-person.lazurio.io",
-  );
   expect("assignment_receipt" in context).toBe(false);
   expect(Object.isFrozen(context.operator)).toBe(true);
   // The Folder is the person's, never the operational account's.
@@ -318,6 +313,30 @@ test("a bound personal receipt makes its first assignee the owner, its account t
       }),
     ),
   ).toBe("machine-operator-mismatch");
+  // Buddy's origin takes the slug too; his folder and profile stay.
+  const buddy = {
+    generation: 4,
+    folder: "/home/example-person/Buddy",
+    profile: "buddy",
+  };
+  const withBuddy = (member: Json) =>
+    assignedMachineContext(
+      handoverOf({
+        ...personalHandover,
+        entry: { ...personalHandover.entry, buddy: member },
+      }),
+      bytes(personalReceipt()),
+    ).entry?.buddy;
+  expect(
+    withBuddy({
+      ...buddy,
+      external_origin: "https://buddy.{dns_slug}.lazurio.io",
+    }),
+  ).toEqual({
+    ...buddy,
+    external_origin: "https://buddy.example-person.lazurio.io",
+  } as never);
+  expect(withBuddy(buddy)).toEqual(buddy as never);
   // Its preset is the personal one.
   expect(derivePreset(machineBinding(context, "a".repeat(64)))).toBe(
     "hosted-personal",
@@ -440,7 +459,7 @@ async function machine(
   };
 }
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "the receipt is read beside the handover under the same custody, and only for an auth-sourced handover",
   async () => {
     const free = await machine(personalHandover);
@@ -523,7 +542,6 @@ const initChoices = {
   preset: undefined,
   locale: "en",
   detail: undefined,
-  coordination: undefined,
 } as const;
 
 /** Every entry under `root`, by `lstat`, never following a link: what a
@@ -543,7 +561,7 @@ async function tree(root: string): Promise<string[]> {
   return found;
 }
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "folder-init creates the person's Folder, its layout included, with the preset the receipt's kind derives",
   async () => {
     const parent = await realpath(
@@ -598,7 +616,7 @@ test.skipIf(process.platform === "win32" || uid === 0)(
   },
 );
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "a free Environment's layout is created only after its preset and every existing entry passed, never through a link, and a refusal writes nothing",
   async () => {
     const parent = await realpath(
@@ -843,7 +861,7 @@ test("a personal owner is the receipt's Lazurio account: its username is never t
     expect(withheld).toContain(value);
 });
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "the personal Folder names its owner by username and verified GitHub account, and a later relink is recorded by folder-refresh",
   async () => {
     const parent = await realpath(
@@ -899,7 +917,7 @@ const workBinding = (bound: AssignmentReceipt) =>
     "c".repeat(64),
   );
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "a work assignee without a GitHub account gets their Folder, and a later link or unlink is recorded by folder-refresh",
   async () => {
     const parent = await realpath(

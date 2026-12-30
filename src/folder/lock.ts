@@ -3,7 +3,6 @@ import { lstat, mkdir, open, readdir, statfs } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   closeOnExecFlag,
-  darwinFilesystemName,
   FolderOperationBusyError,
   lockDirectoryDescriptor,
 } from "./native-lock";
@@ -30,19 +29,12 @@ async function acquireLock(
   stateDirectory: string,
   ownRead: string | undefined,
 ) {
-  const cloexec = closeOnExecFlag();
+  const cloexec = closeOnExecFlag;
   const parent = await inspectOwnedDirectory(stateDirectory);
-  // Qualification: ext4 by its stable magic number; APFS by name, because the
-  // darwin `f_type` number is assigned at boot and not stable (native-lock.ts).
-  // The observed value is named so an unqualified mount identifies itself.
-  const filesystem =
-    process.platform === "darwin"
-      ? darwinFilesystemName(stateDirectory)
-      : String((await statfs(stateDirectory)).type);
-  if (
-    (process.platform === "darwin" && filesystem !== "apfs") ||
-    (process.platform === "linux" && filesystem !== String(0xef53))
-  )
+  // Qualification: ext4 by its stable magic number. The observed value is named
+  // so an unqualified mount identifies itself.
+  const filesystem = String((await statfs(stateDirectory)).type);
+  if (filesystem !== String(0xef53))
     throw new Error(
       `Unqualified lock filesystem (${process.platform} ${filesystem})`,
     );

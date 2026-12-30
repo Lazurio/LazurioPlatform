@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { acquireFileLock, type FileLock } from "../platform/flock";
 import { writeDurableFile } from "../update/durable-file";
 
-// A person's computer for agents (Lazurio Agent Desktop, root decisions 0240
+// A person's computer for agents (Agent Desktop in Lazurio App, root decisions 0240
 // and 0241, decision F75): what this Environment keeps about each computer
 // that attached, owned here and nowhere else.
 //
@@ -306,8 +306,7 @@ export type AuditEntry = Readonly<{
 }>;
 
 /** The key of the application's own details in its answer to
- * `initialize` (`Lazurio/lazurio-agent-desktop`, contract fixed
- * 2026-11-12): `appVersion`, `os`, `osVersion` and `updateChannel`. */
+ * `initialize` (legacy metadata): `appVersion`, `os`, `osVersion` and `updateChannel`. */
 export const appMetaKey = "io.lazurio/agent-desktop";
 
 /** What a computer's application says it is. */

@@ -35,7 +35,46 @@ test("the laptop handoff carries the Environment recipe without inventing connec
         messages(locale),
       );
       expect(prompt).toContain(url);
-      expect(prompt).toContain(`](${desktopLink})`);
+      // Where the Environment serves a local project, it is the default and
+      // the remote one comes only on request (Control Plane r122, 9 December
+      // 2026); elsewhere (a Team Environment) the prompt stays remote.
+      expect(prompt).not.toContain("lazurio device kit");
+      const local = sshPrompt(
+        {
+          url,
+          alias,
+          keyPath: `~/.ssh/${alias}-ed25519`,
+          desktopLink,
+          localProject: true,
+        },
+        messages(locale),
+      );
+      expect(local).not.toMatch(/\{\w+\}/);
+      expect(local).toContain(
+        locale === "cs"
+          ? `posuď Lazurio-${alias}-2, pak -3`
+          : `judge Lazurio-${alias}-2 the same way, then -3`,
+      );
+      expect(local).toContain(
+        locale === "cs"
+          ? "místní projekt v ChatGPT Desktopu"
+          : "a local ChatGPT Desktop project",
+      );
+      expect(local).toContain(`~/Lazurio-${alias}`);
+      expect(local).toContain(`%USERPROFILE%\\Lazurio-${alias}`);
+      expect(local).toContain(
+        `ssh -n ${alias} '. ~/.profile >/dev/null 2>&1; lazurio device kit --alias ${alias} --file'`,
+      );
+      expect(local).toContain(`scp ${alias}:<`);
+      expect(local).toContain("lazurio device version");
+      const remote = local.indexOf(`](${desktopLink})`);
+      const onRequest = local.indexOf(
+        locale === "cs"
+          ? "Jen když výslovně požádám o vzdálený projekt"
+          : "Only if I explicitly ask for a remote project",
+      );
+      expect(onRequest).toBeGreaterThan(local.indexOf("8. "));
+      expect(remote).toBeGreaterThan(onRequest);
       expect(prompt).toContain("Settings → Connections → SSH");
       expect(prompt).toContain(
         locale === "cs" ? "Kliknutí nech na mně" : "Let me click it",
@@ -82,6 +121,9 @@ test("the rendered Codex link must match this connection and Folder", () => {
   };
   expect(parseComputer(base)).toEqual(base);
   expect(parseComputer({ ...base, codex })).not.toBeNull();
+  expect(parseComputer({ ...base, codex, localProject: true })).not.toBeNull();
+  expect(parseComputer({ ...base, localProject: false })).toBeNull();
+  expect(parseComputer({ ...base, localProject: "yes" })).toBeNull();
   for (const url of [
     "javascript:alert(1)",
     codex.url.replace("north", "south"),
@@ -219,4 +261,45 @@ test("only an answer of the routes' shape is drawn", () => {
       problem: "authorized-keys-symlink",
     }),
   ).toMatchObject({ keys: null, problem: "authorized-keys-symlink" });
+});
+
+test("the laptop handoff works inside ChatGPT Desktop's sandbox: ssh runs outside it with approval, Full access is only recommended", () => {
+  // On Windows the sandbox runs commands as CodexSandboxOffline, which may not
+  // read ~/.ssh and has no network: ssh then reports the alias itself as an
+  // unknown host even though Tailscale works (found on a Windows laptop,
+  // 2026-12-15). Asking to run ssh outside the sandbox up front makes the
+  // setup work in the sandbox; Full access is recommended, never required.
+  for (const locale of ["en", "cs"] as const) {
+    for (const localProject of [true, false]) {
+      const alias = "lazurio.org.north.alex-work";
+      const prompt = sshPrompt(
+        {
+          url: "https://launchpad.alex-work.north.example/settings/ssh",
+          alias,
+          keyPath: `~/.ssh/${alias}-ed25519`,
+          desktopLink: "codex://settings/connections/ssh/add",
+          localProject,
+        },
+        messages(locale),
+      );
+      const rule = prompt.indexOf(
+        locale === "cs"
+          ? "spusť rovnou mimo sandbox ChatGPT Desktopu, s mým schválením"
+          : "outside the ChatGPT Desktop sandbox right away, with my approval",
+      );
+      expect(rule).toBeGreaterThan(-1);
+      // Each command is approved on its own: a lasting approval of the bare
+      // prefix would also let `ssh -o ProxyCommand=…` run a local program
+      // outside the sandbox (review of #1617).
+      expect(prompt).toContain("ssh -o ProxyCommand=…");
+      expect(prompt).not.toMatch(/schválím i další|approve further commands/);
+      // The rule comes before the first ssh command, not as a fallback.
+      expect(rule).toBeLessThan(prompt.indexOf(`ssh ${alias} true`));
+      expect(prompt).toContain(
+        locale === "cs"
+          ? "připojení na něm nesmí záviset: bez něj pokračuj se schvalováním"
+          : "the setup must not depend on it: without it, continue with approvals",
+      );
+    }
+  }
 });

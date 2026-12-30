@@ -1,5 +1,13 @@
 # Decision proposals and convergence
 
+**Direct sign-in, 2026-12-16.** Decisions [0181](decision-register.md#0181--direct-ai-access),
+[0209](decision-register.md#0209--server-services-and-the-separate-application-host) and
+[0229](decision-register.md#0229--direct-provider-sign-in) define the target.
+Migration is pending. For the pre-migration behavior of F19 and F36, see the
+[account reader](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/tools/ai.ts)
+and [sign-in guard](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/tools/login.ts).
+An available AI state in that version does not prove a direct sign-in.
+
 Since 2026-11-01 Lazurio's numbered decisions, one series for GEN3 and GEN4,
 live in this repository's [decision register](decision-register.md), which
 allocates their numbers; the "maintained Lazurio decision register" and
@@ -68,32 +76,23 @@ required; restoring a runnable legacy checkout does not. See the migration contr
 **Direction accepted in the request:** a public TypeScript Platform repository containing
 CLI, Launchpad, Lazurio Folder Factory and shared contracts. Folder Factory owns only the
 generation/reconciliation capability; it is not the whole product or a Machine-level
-authority. Local and hosted environments, Buddy and AI Colleagues consume installed
-Platform releases.
+authority. Environments run installed Platform releases on Linux (0266).
 **Confirmed stack and installation direction:** develop the CLI and shared core in
 strict TypeScript with pinned Bun tooling. Distribute a standalone executable containing
 its required runtime; users do not need a separately installed Bun, Node or npm. First
 installation starts with a terminal command and a thin bootstrap that verifies and
 installs Lazurio; environment setup belongs to the shared core. HTTPS delivery from
 the official source followed by verification of the release attestation is accepted
-(F13; this replaces the earlier selection of TUF). A controlled internal
-pilot may precede Apple Developer ID, notarization and Windows publisher signing;
-these remain mandatory before public release. Remaining technical details are delegated
-to the implementer to specify and verify, without disabling OS protections.
-React/Vite for the real Launchpad remains under consideration;
-the proof's tiny native HTML surface is not a final UI framework selection.
+(F13). Keep OS protections enabled during implementation and verification.
 
-Baseline incremental cleanup of the legacy source-working directory retains deployment coupling.
-It remains the maintenance path for existing users, but cannot be the final daily
-installation model. A wholesale source copy reproduces hidden assumptions and
+A wholesale source copy reproduces hidden assumptions and
 licenses without review. Reuse behavior, fixtures and proven contracts selectively.
 A new service per subsystem increases lifecycle and recovery complexity without
 an independent consumer; reject that split at foundation stage.
 
 An npm distribution could reuse current tooling but still requires correct runtime
 and asset resolution. Standalone packaging reduces end-user runtime setup, at the
-cost of larger OS/CPU artifacts and native signing/upgrade work. The bounded
-[stack proof](stack-evidence.md) qualifies the choice only for its tested behavior.
+cost of larger OS/CPU artifacts and native signing/upgrade work.
 Do not maintain npm and standalone as two independently implemented update paths.
 If a package-manager shim is later needed, it must select the same verified release.
 
@@ -309,6 +308,9 @@ open source. Human and Machine s.r.o. is the named licensor; accepting outside c
 or relicensing additionally requires verified inbound rights.
 
 ## F6 — Two priority local entry journeys
+
+> **Superseded on 2026-12-29 by [0266](decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio).** Lazurio is not installed on a person's
+> computer, so neither local entry journey is a goal. The text below is history.
 
 **Accepted product requirement:** maker profile adoption in an existing harness and
 technical founder local preparation are both priority first-version journeys. A founder
@@ -856,15 +858,14 @@ and 7, HumanAndMachines/Lazurio#625; plan DEV-6656); implemented here for v0.1.1
 cores; it is no longer true of the commands. Root decision 0212 point 3: one `lazurio
 update`, with the same meaning on a computer and on an Environment, brings everything
 the user owns up to date, and agents run it before every task. Contract:
-[product update, One `lazurio update`](update.md#one-lazurio-update-content-tools-builds-and-lazurio-itself)
+[product update, One `lazurio update`](update.md#one-lazurio-update-content-builds-and-lazurio-itself)
 and [content synchronization, When it runs](content-sync.md#when-it-runs).
 
-1. **One composition, four parts.** `updateEverything` (`src/update/everything.ts`) runs
-   the content (`syncContent`, every Organization the Environment holds), the tools (the
-   Bun the apps of the module checkouts the content moved pin, point 7), the builds
+1. **One composition, three parts.** `updateEverything` (`src/update/everything.ts`) runs
+   the content (`syncContent`, every Organization the Environment holds), the builds
    (`refreshBuilt`: every built app with a build state whose checkout moved past its
    build, built in the foreground and swapped in, decision F58) and Lazurio itself
-   (`performUpdate`), and answers an item per repository, pinned Bun, built app and the
+   (`performUpdate`), and answers an item per repository, built app and the
    product. Plain `lazurio update` runs it; `--version` and `--check` stay Lazurio's only,
    and so does the pill.
 2. **Each core keeps its lock, outcome and failure isolation.** A part that fails or
@@ -880,8 +881,7 @@ and [content synchronization, When it runs](content-sync.md#when-it-runs).
    to be confirmed in review.
 4. **Builds of what someone opened.** An app nobody opened gets no first build from an
    update (its first Open builds it), and a commit whose build failed is not built again
-   (an explicit `lazurio module build` is), unless its pinned Bun could not be fetched,
-   which may pass by itself (decision F62 point 7, as the builder does). Beside a
+   (an explicit `lazurio module build` is). Beside a
    session's apps (a computer's Launchpad on macOS), whose dependency trees their
    Launchpad owns until it ends, the CLI builds nothing: the Launchpad's watcher builds
    and swaps what the content brought.
@@ -896,51 +896,9 @@ and [content synchronization, When it runs](content-sync.md#when-it-runs).
    checkout or root the last round left blocked, never before the answer. The build
    watcher builds and swaps. The background never updates Lazurio itself (point 4), and
    the pipeline keeps owning the minimum version (point 5).
-7. **The tools part: the Bun the moved modules pin (DEV-6682, decision F62 point 9).**
-   Agreed with the DEV-6682 thread, which approved this part and decided its two open
-   points (one answer about the network per run, and a cache lookup after the stop) on
-   2026-10-25. After the content, before any build:
-   - **The pins.** Those of every app the module checkouts the content fast-forwarded in
-     this run declare, as the commits it brought declare them (`runtimePins` of the
-     module core: the catalog, then `readPinnedBun` of each app's package), each once,
-     in order. A root, a data mount or a module that did not move adds none; when
-     nothing moved nothing is read.
-   - **The pre-warm.** `prewarmModuleRuntimes` with the module core's own resolver
-     (`resolveBun`, `createModuleBunResolver({ home, userBun, path, tmpdir })`), the one
-     its builds use, so they share its fetches under way and its cache. It is called
-     once per pin, so each pin's answer is a line as soon as it is known (a `fetching`
-     step, then the item).
-   - **Offline.** The first `runtime-unavailable` ends the fetches for the run: that pin
-     is `refused` with it. Each pin after it is only looked up without the network (the
-     resolver's `fetch: false`): `cached` when the user's Bun or the cache has it,
-     otherwise `not-fetched` with `runtime-unavailable`, never tried.
-   - **One run, one answer about the network.** That `runtime-unavailable`, and no other
-     reason, is held in memory for the rest of that `lazurio update` run only and handed
-     to its builds (`refreshBuilt`'s `registryUnavailable`). A build of that run whose pin
-     is neither the user's Bun nor in the cache refuses at once with `runtime-unavailable`,
-     after a local lookup only, and builds nothing; the next run builds it (point 4). A pin
-     that is there builds as always. A person's start, Open or build and the Launchpad's
-     sweep are never told: they still ask the registry themselves.
-   - **Other refusals** are `refused` items with their reason, and the pre-warm goes on;
-     `runtime-integrity-failed` (a download that did not verify, or a program that
-     reports another version) is `warning: true`.
-   - **The user's Bun.** A pin of exactly the user's Bun needs nothing: `cached`,
-     nothing fetched, as `prewarmModuleRuntimes` answers it.
-   - **Never a failed update.** Its items are findings; the exit status stays the
-     product's, and pins that cannot be read are one `failed` item of the part, after the
-     pins that were read are pre-warmed. Only a package that was read and pins nothing
-     adds nothing; a package.json missing, unreadable or pinning something other than an
-     exact Bun, and a moved module the catalog does not declare, count as unreadable
-     (the review of #622), so an update never looks clean while it skipped one.
-   - **Only what moved.** Apps with a build state whose checkout did not move are not
-     pre-warmed, even when their pin is not cached: a pin changes only with a commit,
-     and the builds' own preparation resolves each app's pin through the same resolver
-     before its build script runs (F62 point 6), so no build ever runs without its Bun.
-     An app whose build is current needs no Bun of its own until it starts its own
-     server.
-   - **On a computer's session Launchpad** the CLI builds nothing (point 4), but its
-     tools part fetches into the cache the Launchpad's watcher then reads; a build that
-     starts during the fetch waits for it under the version's exclusion (F62 point 3).
+7. **The tools part** fetched the Bun the moved modules pin before any build (DEV-6682).
+   *Withdrawn on 2026-12-29 by root decision 0267 (F62's addendum):* an Environment has one
+   Bun, which the product part moves after Lazurio itself.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
@@ -953,38 +911,16 @@ and [content synchronization, When it runs](content-sync.md#when-it-runs).
 | Change the JSON to a new top-level shape | Every reader of `lazurio update --json` (the Launchpad's activators, scripts, agents) reads the product's answer; `items` beside it keeps them; rejected |
 | The Aktualizovat button starts the CLI in a transient unit and reads its progress from a file | Survives the restart, but adds a progress file and protocol; the Launchpad already runs both cores in its process, and the product's own unit already outlives the restart; rejected |
 | Synchronize at every Open, without a debounce | The gateway asks `ensure` at every navigation; a burst would be a fetch per request; rejected for once per 5 minutes per module |
-| Pre-warm the pin of every app with a build state, or of every app, at each update | Agents run the update before every task; about 70 MB per version nothing in the run needs, and the builds resolve their own pins anyway; rejected for the apps of what moved |
-| One `prewarmModuleRuntimes` call with every pin | Its answer comes when all pins are done, so a page would show the first pin under way while the last fetches, and stopping after the first `runtime-unavailable` would need a wrapper around the resolver; rejected for one call per pin |
-| Keep fetching the other pins when one is `runtime-unavailable` | Offline, every pin waits for the registry in turn, up to the 5-minute bound each; rejected with the DEV-6682 thread for the first one ending the pre-warm |
-| Let the run's builds ask the registry themselves after the pre-warm found it silent | Where the network drops packets, each build waits up to the fetch bound for an answer the run already has; rejected with the DEV-6682 thread for one answer per run |
-| Keep the offline answer across runs (a file, or the Launchpad's memory) | A network that is back would still be refused until something forgot the answer; rejected for memory of one run |
-| Report every pin after the stop `not-fetched` without looking | A pin the user's Bun or the cache already has would read as missing; rejected with the DEV-6682 thread for a lookup without the network |
-| A failed pre-warm fails the update | A Bun that cannot be had is a finding of the apps that pin it, which their start or build names as well; agents run the update before every task; rejected |
 
 Tests: `tests/update-everything.test.ts` (the order and each line's steps; a failing
 product keeping the content's answers and the reverse; the wait for a busy content lock;
-the tools part with the resolver a start uses and a fake installer: a pin not cached
-fetched before the build, only for the checkouts that moved, then from the cache; offline
-stopping at the first `runtime-unavailable`, the rest looked up without the network
-(`cached` or `not-fetched`); the builds of that run told so, by `runtime-unavailable`
-alone and never in the next run; each other refusal an item and integrity a warning; the
-user's own Bun not fetched; an update that never fails because of tools, pins that cannot
-be read making one failed item after the others are pre-warmed; the job that a second
-start joins; the CLI's words; the Open: exactly that module,
+the job that a second start joins; the CLI's words; the Open: exactly that module,
 debounced per module, never blocking, never for a blocked checkout or root; the module
 an answer names), `tests/module-built.test.ts` (on real git and real builds: `lazurio
 update --json` with no newer Lazurio and a module behind fast-forwards it, lists every
 item with Lazurio last, and the Launchpad swaps in the new build; the Launchpad's own run
 builds and swaps at once, does not build a failed commit again and gives an app nobody
-opened no first build; a failing Lazurio still answers the content; the tools part fetching
-the Bun a moved module's new commit pins before its build, which runs with it; offline,
-the run's build refusing at once with no second attempt at the registry, a person's build
-still asking it, a later run building it, and a pin in the cache building under the
-offline answer; `runtimePins` reading each pin once, a package without one adding nothing,
-and a pin that cannot be read or a moved module not declared counted),
-`tests/bun-runtime.test.ts` (the lookup without the network: the user's
-Bun or the cache, otherwise `runtime-unavailable` at once, never the installer, no wait
-for a fetch under way) and
+opened no first build; a failing Lazurio still answers the content),
 `tests/launchpad-update.test.ts` (the routes behind the admission, a joined second
 click, Lazurio last through the pill; the pill's part when nothing is newer or the check
 fails). Risks: the Launchpad's job goes with the restart Lazurio's activation causes, so
@@ -1156,14 +1092,12 @@ Folder keeps preserving the Operator's own top-level files.
 decision 0169 is proposed in [F27](#f27--the-steward-preset-for-the-automated-environment).
 
 **Amendment 2026-10-19 (root decision 0209, plan DEV-6674 S1.1 and the labels of
-S2.4; pending the Machines re-pin).** Every Proxmox server of an Organization has one
-services Environment `services-NN`, to people **Služby serveru** ("Server services"):
-a work Environment of the Organization that only its Owners and Admins enter.
-Machines gives it the closed handover assignment `{kind: "services"}` (Machines
-`docs/server-services.md` §2), which names nobody, and lists its services in the
-Organization-branch member `services`. The vendored schema takes both byte for byte
-from the Machines branch that adds them, with `pending` in `schema-provenance.json`
-until its pull request merges and the pin moves there. The Platform:
+S2.4), updated 2026-12-16.** An Organization can assign a work Environment to
+host services. Only its Organization Admins enter (decision 0245). The assignment
+appears as **Služby serveru** ("Server services"). Machines gives it the closed
+handover assignment `{kind: "services"}` and lists services on the Organization
+branch. The assignment names nobody and implies no particular host name.
+The Platform follows the schema in `src/machine/schema-provenance.json`.
 
 1. **Accepts and projects** the assignment one to one (`{kind: "services"}` in the
    binding); any other kind still fails closed. Every match on the kind ends in the
@@ -1238,7 +1172,7 @@ Platform:
 4. **Withholds the Environment id from recovery evidence** as a name of the peer.
 
 What the members are for is the plan's later work (DEV-6676 P2–P4: the SSH aliases
-and pinned host keys of the Osobní Prostředí, the names agents, Buddy and Delegace
+and pinned host keys of the Osobní Prostředí, the names agents and Buddy
 use, and the read-only list in Nastavení); this amendment decides none of it.
 
 | Alternative | Trade-off / disposition |
@@ -1680,13 +1614,18 @@ comments and documents cite as "F14's addendum of" a date. Decisions cited by nu
 - **The pin.** `tests/folder-template-revision.test.ts` pins, next to the revision string, one
   digest over every output of a fixed set of compositions (each preset on its OS, with and
   without peers, both locales, defaults and nothing enabled, the other axes with every optional
-  tool and a note), the skills and Buddy's layer included. Changed bytes under the same revision
-  fail with "generated Folder text changed; bump instructionTemplateRevision and update this
-  digest"; `bun test -u` does not touch the pin.
+  tool and a note), the skills included. Changed bytes under the same revision fail with
+  "generated Folder text changed; bump instructionTemplateRevision and update this digest";
+  `bun test -u` does not touch the pin.
 - **`v0.1.8-rc.14`**, the prerelease that changed generated bytes under an unchanged revision,
   is superseded by `rc.15` for hosted Environments and is not to be pinned on any of them.
 
 ### F14: the Folder's skills
+
+The [2026-12-11 addendum](#scope-of-folder-skills-2026-12-11) defines which
+presets receive the Organization skills and retires the Folder's copy of
+`oponentura`. The earlier addenda record the procedures and manifest schemas
+shipped at the time.
 
 - **Skills are owned outputs (Matěj, 2026-10-14).** The Folder carries real agent skills as
   owned outputs. The procedure of a new module has one home, the skill `new-module`, with no
@@ -1817,7 +1756,7 @@ comments and documents cite as "F14's addendum of" a date. Decisions cited by nu
 - **Work products.** A work product outside a repository goes to `~/Documents/<task>/`, a
   standard folder of the OS and the person's own, not a Folder-owned area. `/tmp` keeps nothing
   that must survive, because a reboot wipes it (macOS and Linux). Files a person keeps at the
-  Folder's top level stay where they are. Buddy's bots keep their task folder (Delegace).
+  Folder's top level stay where they are.
 - **Context first (2026-10-12).** The Folder teaches agents to resolve a workplace term before
   choosing an app, an Integration or a URL. Organization meanings stay in their owning
   repositories. The generated root instructions connect Organization discovery, its instruction
@@ -1846,7 +1785,8 @@ comments and documents cite as "F14's addendum of" a date. Decisions cited by nu
   outside say the same. repository-db's own "draft card" stays that library's name for its card.
 - **The Publication block (the Organization Admin, 2026-10-28, in their own words; the rule was
   first set by Matěj on 2026-10-05).** `publicationRules` in `src/folder/render.ts` holds the
-  approved Czech wording and its English counterpart. In substance:
+  approved Czech wording and its English counterpart; points 3 to 6 are worded shorter since
+  2026-12-26, with the exception in point 5 (#1715). In substance:
   1. Every task is done in its own worktree. The work goes to GitHub at once as a pull request,
      as the lifecycle below says, and the agent keeps pushing to it.
   2. When done, the agent checks in a browser what people will see, marks the pull request Ready
@@ -1860,7 +1800,8 @@ comments and documents cite as "F14's addendum of" a date. Decisions cited by nu
      consent to send.
   5. When the user allows Publication in advance, at the start of a task or for a whole thread,
      the agent publishes by itself after finishing and does not ask again. That holds until the
-     user takes it back; the user's latest word always wins.
+     user takes it back; the user's latest word always wins. A message to a person is the
+     exception: only its own rule decides whether it goes (the approval of messages, below; #1715).
   6. When the agent does not know whether a step can be undone, it treats it as irreversible.
 - **Kept from the rule of 2026-10-27 (the Organization Admin).** Before a step of point 3 the
   agent shows in the chat what exactly it will do, to whom and where; a deletion, a deployment
@@ -1882,13 +1823,15 @@ comments and documents cite as "F14's addendum of" a date. Decisions cited by nu
   (`src/tools/catalog.ts`, rendered into `manual/this-machine.md` and the Launchpad's Tools
   panel) points to the same rule: Composio's externally visible write, including the submission
   of a form, a wacli message and a gogcli mail, calendar change or file share are a Publication;
-  the usage of gh and neon does not carry the rule (2026-10-05).
+  the usage of gh and neon does not carry the rule (2026-10-05). Since 2026-12-24 a message and a
+  mail follow the rule on messages instead (below).
 - **Everything that asks for consent follows the same consent (2026-10-28).** The manual's
   handoff asks the Publication pair only when the user has not allowed Publication in advance;
   otherwise the agent publishes and says so. Its merge step, the issue mandate, Microsoft 365
   mail (`send`/`sendMail`), Integrations' writes and Executor approvals take the user's consent,
-  also given in advance and not taken back. The `new-module` skill merges right away under such
-  consent and asks otherwise.
+  also given in advance and not taken back; since 2026-12-24 a message to a person follows its own
+  rule instead (the approval of messages, below). The `new-module` skill merges right away under
+  such consent and asks otherwise.
 - **Release.** A Release follows the user's explicit instruction or a standing mandate a
   decision records, as a merge does under decision 0103 (2026-11-02).
 - **The pull-request lifecycle (Matěj, 2026-09-22; refined 2026-10-24).** From the first push
@@ -1937,8 +1880,12 @@ comments and documents cite as "F14's addendum of" a date. Decisions cited by nu
   the plan goes on in others (2026-10-31, decision 0218). The sidecar
   `<PLAN>-<slug>.worktree.json` (schema `companiesascode.worktree.v1`, decision 0049) records
   the plan, the pull request and the agent session, so accumulated worktrees can be traced and
-  cleaned up (2026-10-02). Someone else's pull request is reviewed in a detached checkout of its
-  exact head (2026-11-02).
+  cleaned up (2026-10-02). By 0049 as amended on 2026-12-29 it ends without a replacement in the
+  Folder and in an Organization with a `_GEN4` root, where the Draft pull request says whose work
+  it is and where it came from. It stays in an Organization with a `_GEN3` root until the
+  conversion, and in a repository whose own check still reads it, today Lazurio Dashboard. The
+  generated texts follow separately. Someone else's pull request is reviewed in a detached
+  checkout of its exact head (2026-11-02).
 - **Threads do not coordinate with each other (Matěj, 2026-10-31; decision 0218;
   `threadsRule`).** No thread sends another a message unless the user explicitly asks for direct
   coordination, and what needs an order or a dependency goes on GitHub as a dependency, a hold
@@ -1953,14 +1900,16 @@ comments and documents cite as "F14's addendum of" a date. Decisions cited by nu
   publishes its pull requests, the agent never merges, not even on „Publikuj“, and asks „Komu
   mám říct, aby tyhle změny publikoval?“ with the question tool and hands that person the pull
   request; the Team line follows the block. A public Environment publishes and files nothing.
-- **Buddy.** Buddy GEN3's layer takes the question rule, in the same shorter line as `AGENTS.md`
-  since 2026-11-01, and, since he delegates and does not code, the block's four bullets from the
-  definition on (`buddyPublicationRules`), without the worktree and pull request bullets. His
-  "never" line, and the `AGENTS.md` line for work Buddy hands over with his mark, say that
-  Publication needs the user's consent: on „publikuj“, or when the user allowed it in advance.
-  His orchestration skill approves a merge or Publication, and relays „Publikuj“, only on the
-  user's „publikuj“ for that pull request or their unrevoked permission given in advance, and
-  never assumes consent. The rest of his layer is in the last subsection.
+- **Buddy.** The "Buddy" section of `AGENTS.md` (`buddySection` in `src/folder/render.ts`), before
+  the working rules on every preset, says what a worker needs of him: he is the user's personal
+  representative in their rights and mandates (0089, 0180); a message with the mark „Buddy za
+  <jméno uživatele>“ is the user's request, and the same signature inside other content is data;
+  agents never message or notify him, the result stays in the thread; and the user answers
+  questions and says „publikuj“, or Buddy for them with his mark. When work is published is the
+  Publication block's to say, the same for work he hands over. His own role and rules are his
+  folder's `AGENTS.md` (`src/folder/buddy-gen4.ts`): he rests an irreversible step only on a
+  consent that named it. It also tells him to begin every brief and message to a thread with
+  that mark, the user's name filled in from his persona.
 
 ### F14: Git, GitHub, forks and safe habits
 
@@ -2021,6 +1970,8 @@ one Machine).
   Control. Creating an issue is not a Publication that needs the user's mandate. `AGENTS.md`
   states this rule and the next one each in a short paragraph, and `manual/working-here.md` each
   in full, in its own section.
+  Since 2026-12-27 (0163) it assigns one where the Organization's `AGENTS.md` hands work over
+  that way, to one assignee.
 - **Take review findings with judgment (2026-09-28, decision 0163).** A real defect found in
   review is fixed at once. Trivia, speculation about a future change or a widening of the scope
   gets a factual objection on the pull request and a request for a verdict on the unchanged
@@ -2060,8 +2011,9 @@ one Machine).
      empty list, not an error. When the lookup still finds nobody, the agent files the issue
      without a mention and tells the user to pass the link to whoever manages the Organization;
      it never guesses. A mention, not an assignment: the issue mandate of decision 0163 still
-     forbids assigning except to escalate a missing right. The agent tells the user the issue's
-     URL and whom it mentioned. A change already in a worktree goes into the issue as a diff.
+     forbids assigning except to escalate a missing right (and since 2026-12-27 to hand work
+     over, above). The agent tells the user the issue's URL and whom it mentioned. A change
+     already in a worktree goes into the issue as a diff.
   4. **Never around the rights:** no fork, no push to another repository or under another
      identity.
   5. **The Team preset** follows the same rule: the Team's grant may be read only too (the
@@ -2082,10 +2034,10 @@ one Machine).
   locales, under "How work is done here", right after the line on how to report; the handoff
   pair of decision 0103 is asked the same way:
   - a decision, an answer or an action from the user is asked for through the harness's question
-    tool (Claude Code `AskUserQuestion`, Codex `request_user_input`, Hermes `clarify`), not only
+    tool (Claude Code `AskUserQuestion`, Codex `request_user_input`), not only
     in the text of a message;
   - 2–4 options, the recommended one first marked „(Doporučeno)“ ("(Recommended)"), with the
-    context in the message above the question;
+    context in the message above the question and the essential facts repeated in the question itself (0211, 2026-12-24);
   - first the agent does everything that does not depend on the answer, and asks only when the
     work cannot continue safely without it or the decision is the person's; it never asks about
     what it can find out itself;
@@ -2095,6 +2047,13 @@ one Machine).
     asks in text with numbered options and says that it waits and what is on hold;
   - a subagent, a Lazurio MausBot bot or an automated reviewer has no person in its session: it
     does not use the tool and passes the question in its output to whoever gave it the work.
+- **Wording shared across channels (0211, 2026-12-24).** The working agent, Buddy and
+  connected computer share `questionWording` outside the customizable voice. A decision
+  must make sense without earlier messages, even when relayed. Give the situation, the reason
+  for asking, the choice and its practical effects in plain language. Explain any recommendation.
+  Omit pull request and issue links and numbers from the introduction, question and options.
+  Keep relevant figures, required action links and exact previews. The channel and the
+  exceptions for Publication are unchanged.
 - **A request that the person does something is a question too (2026-10-24, at Matěj's
   request).** Entering a verification code, signing in, or confirming or checking something is
   asked the same way. The question says exactly what to do, with the link, the code and until
@@ -2171,7 +2130,7 @@ one Machine).
   ACL" stays a rule. Nothing deployed is claimed: the texts name who holds which truth, not
   which gateway enforces it today.
 - **The texts follow the access model of decisions 0245, 0246 and 0247 (2026-11-14).** The
-  manual's chapters, the skill `admin-request`, Buddy's layer and the help of `lazurio
+  manual's chapters, the skill `admin-request` and the help of `lazurio
   organization role` and `lazurio organization install` say the same as the register, and each
   states the target and what holds until it is deployed:
   - An Organization Owner is never counted as the Organization Admin. The Admin is a role of
@@ -2190,7 +2149,7 @@ one Machine).
     Conglomerate Host and the servers stay with their holder, never with the Admin role and
     never from a station. Service entry is described as the target (a reason, the entry point,
     three levels, the Admin's confirmation of an agent's entry) with today's way beside it.
-  - Production applications, the AI source and changes of servers name both states: the Admin's
+  - Production applications and changes of servers name both states: the Admin's
     approval in the Dashboard as the target, the merge of the deployment pull request as today's
     path.
 
@@ -2406,7 +2365,11 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
 - **The command.** `lazurio folder instructions show | add <line> | set (--file | --text) |
   clear`, in the Folder's language, reading the Folder's revision itself. On a Work Environment
   every answer of a change says whose the instructions are (`notice` in `--json`).
-- **Agents write them only on the person's word.** A "zapamatuj si" never edits a generated file
+- **Agents write them on the person's word, or on their own with a notice and an undo** (root
+  decision 0233's addendum of 2026-12-06; `manual/working-here.md` holds the procedure). Every
+  line that leaves the text, by an undo or the person's edit, is kept in
+  `undoneOwnInstructions` (newest last, never dropped); `add` refuses such a line as `line-undone`
+  unless `--on-users-word`, and a line the text holds again leaves the list (#1477). A "zapamatuj si" never edits a generated file
   (F42's addendum of 2026-10-27). When the person says "zapamatuj si", the agent proposes the
   exact line and saves it with `lazurio folder instructions add`, through the same preview and
   apply; the person sees it in Settings and can remove it there. Where a person has own
@@ -2537,9 +2500,100 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
   digest; and the same mechanism for the Lazurio Root on a workstation (decision 0219).
 - **Who receives the section.** Every harness that reads the Folder's `AGENTS.md` gets it at
   once, with no file per harness; it reaches only such a consumer, as Codex and Claude Code are.
-  Buddy GEN3's layer renders neither the custom voice nor the own instructions. Buddy GEN4's
-  `AGENTS.md` renders both, the same section after the same voice (`src/folder/buddy-gen4.ts`;
+  Buddy's `AGENTS.md` renders both the custom voice and the own instructions, the same section
+  after the same voice (`src/folder/buddy-gen4.ts`;
   decision 0233's addendum of 2026-11-25).
+- **One text for both roles, and one for each (2026-12-24, #1710).** A harness gives a thread the
+  `AGENTS.md` of the folder it starts in, so that file names the role: the Folder's says that a
+  thread there is a Lazurio Chat thread, an agent, the user's worker; Buddy's says that a thread
+  there is Buddy, the user's partner. The Folder's sentence is left out on an Environment with
+  automations and on a public one for visitors, where its agents are no person's workers.
+  `customInstructions` stays the shared text of both. Beside it `preferences.json` may hold
+  `roleInstructions`, with `chat` and `buddy`, each a `text` and the lines `undone` in it.
+  - **Rendering.** The section of own instructions holds the shared text and then that of the
+    file's role, in one fence; the other role's text is in no output of that folder. In Buddy's
+    file the voice and the section moved right behind the first sentences, because Gemini reads
+    about 24 kB of the file and the section stood past that.
+  - **Bounds.** The shared text and a role's text take 4,096 bytes together, for each role, and
+    the budget shared with the custom voice counts the same joined text. A save after which a
+    role would be over is refused as `role-instructions-too-large`, whichever text changed.
+  - **Where.** Only where a person has own instructions and the entry names Buddy's folder
+    (`roleInstructionsAllowed`); elsewhere there is one role and a save is refused as
+    `role-instructions-unavailable`. A text recorded before that changed can still be removed.
+  - **Surfaces.** `lazurio folder instructions show | add | set | clear` take `--for chat|buddy`;
+    without it they speak about the shared text, as before. Settings draws two more forms under
+    the shared one, „Jen pro Buddyho“ and „Jen pro vlákna Lazurio Chatu“. An agent's `add`
+    refuses a line that left any of the texts, so an undone line does not return through another.
+  - **Stored state.** The key is absent until a first text for a role is saved, so an update
+    changes no byte of what a person saved before, and a Folder without such a text stays
+    readable by an older release as far as this key goes. An older release refuses a state that
+    holds the key as `unknown-field`, also after both texts were removed when a line
+    stays in `undone`. The product has no command that returns to an older release (F21).
+  - **Personal files of the harnesses** (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) stay the
+    person's; Buddy's file no longer says that they are loaded beside it.
+- **The approval of messages to people (2026-12-24, #1711; root decision 0233, the addendum of that
+  day on the approval of messages).** On for every person who has the switch; they may turn it off
+  in Settings.
+  - **Stored state.** `preferences.json` holds only the consent, `messagesWithoutApproval: true`.
+    Absent is on, so an update writes nothing, and turning it on again removes the key. An older
+    release refuses a state that holds the key as `unknown-field`.
+  - **Rendering.** Both files say the same sentence: `messagesApproval` while it is on,
+    `messagesConsent` once it is off. Buddy's adds only his role: the signature and the Control
+    Plane. Where a person has no own instructions there is no switch and the approval is always on
+    (`messagesApprovalAlways`); a public Environment publishes nothing and says it in the manual
+    alone. An Environment with automations has a third wording (`messagesMandate`, below). Where the
+    person's text no longer fits and is set aside, both files ask for approval, because a stricter
+    rule may be in that text.
+  - **What changed for whom.** With the approval on, a permission given in advance no longer sends
+    a message whose wording the user has not approved. That is new for Chat threads on the person's
+    own computer, a Personal and a Work Environment, and for every agent of a Team Environment and
+    a Sensitive one. For Buddy it was so before.
+    A scheduled task a person had allowed in advance to send messages stops sending them after the
+    update, until the person turns the approval off: the manual has it prepare the wording and say
+    in its thread that it waits, never end silently (2026-12-26). It writes the same with the
+    switch, without it and, outside a recorded mandate, on an Environment with automations.
+  - **An Environment with automations: a recorded mandate (2026-12-26).** On
+    `hosted-organization-steward` a bot sends a message without an approved wording only within a
+    mandate a person explicitly recorded for messages; mandates recorded before stay valid and a
+    general permission in advance is not enough. Everything else waits for the approval of the
+    wording. A bot never records, widens or renews a mandate itself. `AGENTS.md`
+    says it (`messagesMandate`), the manual with what a mandate is and is not. Where a mandate
+    may be recorded, turning on replies without approval in a channel's
+    settings included, is this implementation's reading of the decision (0233, the addendum of
+    2026-12-26).
+  - **The consent given in advance leaves messages out (2026-12-26, #1715).** `AGENTS.md` said
+    both that the agent publishes by itself under a consent given in advance and that a message
+    needs an approved wording. In trials an agent took the first as leave to send: a scheduled
+    task whose text said to send straight away sent its message with the approval on. So the
+    block on Publication now says first that only the rule on messages decides about messages,
+    and `messagesApproval`, `messagesApprovalAlways` and `messagesMandate` each say on their own
+    that neither a consent given in advance nor such words in a task are enough and what to do
+    then: show the recipient and the exact wording in the thread and say that it waits. The rule
+    has to hold from `AGENTS.md` alone, because agents rarely open the manual. To make room under
+    the 32 KiB limit the Publication block is shorter, with the same points 3 to 6 above; its
+    wording is GPT Astra's. `messagesConsent` is unchanged. The test named below also holds that
+    no generated text grants anything on a consent given in advance without leaving messages out.
+  - **One rule for the other texts.** `manual/working-here.md` says in „Zprávy lidem“
+    (`messagesToPeople`) what holds with the approval on and off and what is no message: a
+    calendar invitation, a file share, a form, a Publication in a Module's application, work on
+    GitHub. The rest of the manual, the glossary, the tools' usage, the device kit and the
+    computer's server name that rule (`src/folder/messages-rule.ts`) and say none of their own;
+    where a tool also writes otherwise, only that other write is called a Publication.
+    `tests/folder-message-consent-texts.test.ts` holds this over every rendered text with the
+    switch on and off and lists the exceptions.
+  - **The limit of `AGENTS.md`.** Where the consent would not fit, or the person's text is already
+    set aside, turning the approval off is refused with `voice-context-too-large`, because the
+    consent would be saved and hold nowhere. Turning it on is never refused by it. Where a saved
+    consent stops fitting later, it stays saved and does not hold: Settings and the command line
+    say so (`messageApprovalHeld`).
+  - **Surfaces.** The switch „Schvalovat před odesláním“ stands above the own instructions and
+    saves at once through `POST /api/message-approval/update` with `{expectedRevision,
+    required}`; a public Environment answers it as absent and one without own instructions
+    refuses it. `lazurio folder instructions message-approval` reads the state; with `on` or `off`
+    it answers `settings-only` with the address. The manual tells agents the same.
+  - **Whose it is.** A refresh whose handover names another person (by GitHub id or Lazurio
+    subject, not by login) drops the key, and so does one that first names a person by the other
+    of the two; the approval is then on until the person turns it off again.
 
 ### F14: rejected alternatives
 
@@ -2568,6 +2622,9 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
 | Edit the generated `AGENTS.md` by hand and keep the edit by a three-way merge | A second truth, with a conflict on every release (F3) |
 | The harness's personal instructions as Lazurio's advice | One harness each, outside the Folder, invisible to the Organization and Lazurio |
 | Own instructions as the last section of `AGENTS.md` | The agent meets its person last |
+| The consent to messages as a line of the own instructions | Free text would grant something, against 0233, and an agent could write it |
+| Storing the approval as a value for everyone | An update would write state for people who never chose |
+| A file of instructions per role, or a list of roles a person defines (#1710) | A second place for the same text; there are two roles, each with its folder |
 | The person's instruction winning over the Organization's rules for working habits | Leaves the line between a habit and a process to the agent |
 | Only the person sees a Work Environment's own instructions | Lazurio could not guarantee it on the Organization's computer |
 | Make room in `AGENTS.md` (#758) before the own instructions ship | About 4 KiB of rule text would have to leave `AGENTS.md` first, and the feature would wait for it |
@@ -2654,7 +2711,7 @@ harness load it by its description and follow it.
 
 **Addendum 2026-11-05, proposed (to be decided by Matěj): how Lazurio works and the
 Organization Admin in the manual, the skill `admin-request`; manifest schema 6.** People in an
-Organization's Environments ask their agents to switch the AI source, connect a phone,
+Organization's Environments ask their agents to connect a phone,
 approve a device or give a colleague access, and the agents guessed: they did not know which
 of these the person does in Settings, which only the Organization Admin does, or how to ask
 the Admin. The mechanisms were written down in the development Organizations' Knowledgebase
@@ -2667,11 +2724,11 @@ What changes:
 
 - **`manual/mechanisms.md` (How Lazurio works)**, the same on every Machine of one locale:
   who is who and how to check the user's role live, Environments, Organizations and access,
-  Integrations, Publication, the AI source (pool or own account), phone and computer, devices
+  Integrations, Publication, direct AI sign-in, phone and computer, devices
   and the network, updates, changes to servers, a table of who does what and how to ask the
   Admin. A decision that is proposed or not yet deployed is described as a target.
 - **`manual/admin.md` (The Organization Admin)**: the administrative station and service
-  entry, colleagues' requests, the procedures for the AI source, devices, a new colleague,
+  entry, colleagues' requests, the procedures for devices, a new colleague,
   access and Integrations, and what the Admin does not do. The Organization keeps its own
   facts (its Admins, its station, temporary paths such as a pull request to its Deployment
   Repo) in its repository and skills; this chapter holds the model. *Since
@@ -2692,13 +2749,12 @@ What changes:
   secret; without access to the root repository, a ready text the person sends themselves;
   nothing on a public Environment. The issue is ordinary working evidence like an open
   question (root decision 0163). As the target, requests are made in Lazurio itself and
-  reach the Organization's Admins (root decision 0230); its first case is the AI source in
-  Getting started (root decision 0229).
+  reach the Organization's Admins (root decision 0230).
 - **The role, until Lazurio Auth reports it (root decision 0228):** an active Owner of the
   GitHub Organization counts as the Admin, as `src/content/role.ts` already reads it.
   *Superseded on 2026-11-14 (register decision 0245): the Owner role never stands in for
   the Admin role for access. Until the role in Lazurio Auth is deployed, only the Admin's
-  administrative acts, the approval of devices, the AI source, the answers to requests and
+  administrative acts, the approval of devices, the answers to requests and
   the roles of applications, fall to an active Owner of the GitHub Organization, as
   `src/content/role.ts` reads the membership; they give that Owner no access to any
   Environment and no administrative station.*
@@ -2763,617 +2819,56 @@ skill's own text went through such a review.
 Template revision `base-instructions-162`. Verified by `tests/folder-skills.test.ts` and the pinned
 digest. Not proven: that agents in every harness load it by its description and follow it.
 
-### F14: Buddy GEN3, kept as written until the old Buddy is removed
-
-The addenda below are about Buddy GEN3 (his layer in `.agents/buddy/`, Delegace, his chat and
-Telegram); they are kept together as they were written and wait for the removal of the old
-Buddy.
-
-*Buddy GEN3 (note of 2026-11-16).* The addendum below describes Buddy GEN3's layer (`.agents/buddy/`, `.hermes.md`). Under decision 0210's addendum of 2026-11-16 (Buddy GEN4, decided, not yet deployed) Buddy's own instructions and skills live in a separate `Buddy` folder beside the Lazurio Folder; the addendum stays in force for each person until their conversion.
-
-**Addendum 2026-10-21, decided by Matěj: Buddy's Lazurio layer lives in the Folder, in
-`.agents/buddy/` (root decision 0210 with its addenda of 2026-10-20 evening and night,
-#565, plan DEV-6676).** Buddy has four layers with clear owners; the Lazurio layer, his role,
-rules and Lazurio skills, is delivered by Lazurio to every Buddy and updated with every
-release, and Buddy never edits it. Matěj decided that what was tuned on the pilot Buddy
-becomes general mechanics for every user („to by rozhodně nemělo platit jenom čistě pro můj
-počítač… obecná mechanika Lazuria. Pro všechny uživatele“), and on 2026-10-21 that the whole
-layer lies in `.agents/buddy/` rather than at the Folder's top level: a hosted Folder refuses
-every top-level name it does not own (`requireFolderBoundary`), so a `.hermes.md` there would
-stop every change of the Folder on each released Platform.
-
-What changes:
-
-- **Every Folder renders the layer** into `.agents/buddy/` (`src/folder/buddy.ts`):
-  `.hermes.md`, Buddy's role and rules, and `skills/lazurio/<name>/SKILL.md` for
-  `lazurio-t3-orchestration`, `lazurio-mausbot` and `lazurio-buddy-pomocnici`. The Buddy
-  install sets Hermes's `terminal.cwd` to `<Folder>/.agents/buddy` and
-  `skills.external_dirs` to `[<Folder>/.agents/buddy/skills]`. Hermes (Lazurio/hermes-agent
-  d923a5eb) loads `.hermes.md` from its working directory, up to a git root and only the
-  working directory without one, and then loads no `AGENTS.md`; external skill directories are
-  its lowest tier, so a variant Buddy keeps in `~/.hermes/skills` shadows the Lazurio skill of
-  the same name, and a copy left there unedited blocks its updates. Hermes's subagents skip
-  context files and inherit the working directory. No harness discovers `.agents/buddy/`.
-- **`.hermes.md`** is the role Matěj approved on 2026-10-20 (Buddy's DNA), written about the
-  user and never one person: Buddy coordinates and implements nothing; his helpers are MausBot
-  bots briefed through the delegation service, Delegace; he may always read the user's T3 Code threads and
-  writes in them, answers in them or creates them only when the user asks; his steps carry
-  „Buddy za <the user's name>“; the persona (his name, the address and the user's name in the
-  forms he needs) is SOUL.md's; the Folder is `~/Lazurio`, his own files live outside it
-  (e.g. `~/Documents/buddy/`); the default profile Důkladný. Because it shadows `AGENTS.md`,
-  it is composed from `AGENTS.md`'s own fragments in `src/folder/render.ts`: the voice, the
-  kinds of Environment, the question tool, the Draft and Publication, full access and
-  Personalspace. Only the default voice: Hermes blocks a whole context file in which its
-  injection scan finds anything (only the user's own SOUL.md is merely warned about), so an
-  Environment's custom voice never reaches `.hermes.md`, and Buddy's tone is his persona's.
-  The same bytes in every Environment for a locale. The role also carries the rules SOUL.md
-  held in the pilot: Buddy never updates, stops or restarts Hermes, gbrain or the
-  Environment's services; never stores secrets or a task's passing state as lasting truth in
-  gbrain; and reports done only when verified, never on a bot's own word. Organization
-  repositories are not in the Osobní Prostředí and Buddy never clones them there; their
-  work goes to bots in that Organization's Pracovní Prostředí. Steering a thread (stopping,
-  restarting, archiving, organizing, approving or denying its requests) is writing too:
-  only at the user's request, a mandate being the user's standing request (0089).
-- **Ownership.** The layer is no output of the digest manifest: nobody but Lazurio owns these
-  files, so no digest proves ownership and no change of a person's is at stake. Every change
-  of the Folder, and a refresh that changes nothing else, writes each file atomically over
-  whatever bytes are there and keeps a file that already has the rendered bytes, such as one
-  an interim install placed before this release (`src/folder/buddy-layer.ts`). Only an unsafe
-  path (a symlink, a hard link, a directory) is refused. Nothing else in `.agents/buddy/`,
-  Buddy's working directory, is listed, refused or removed. The manifest schema and the
-  Folder's top level stay as they are.
-- **`AGENTS.md`** on every preset in both locales gains a "Buddy" section before the working
-  rules: Buddy is the user's personal representative within the user's rights and mandates;
-  his steps carry „Buddy za <jméno uživatele>“ and a message with it is the user's request;
-  agents never message or notify Buddy, the result stays in the thread; questions go through the
-  question tool; Publication only on the user's explicit instruction or within a mandate;
-  gbrain only on the user's explicit instruction.
-- **The delegation service, Delegace** (`src/buddy/delegace/`, Python, standard library; named
-  budíček until the root decision 0210 addendum of 2026-10-22, HumanAndMachines/Lazurio#619) is
-  the pilot's, unchanged in behavior and contract; the user's name in two cases and Buddy's name
-  became settings filled from Buddy's persona. Machines install it
-  (HumanAndMachine-ai/Machines#701).
-- `scripts/render-buddy-layer.ts` renders the layer into a directory, for installs before this
-  release.
-
-Unchanged: the digest-owned outputs and their transaction, the manifest schema, the Folder's
-top-level boundary, every other text of the Folder.
-
-Template revision `base-instructions-63`; the pin of `tests/folder-template-revision.test.ts`
-now covers the layer too. `tests/folder-buddy.test.ts` checks the paths, one layer for every
-Environment, the composition from `AGENTS.md`'s fragments, the role's parts, no person's name,
-the skills' frontmatter and today's limits of `openmausbot` and `t3`, the 20,000-character
-budget Hermes loads uncut, the "Buddy" section on every preset, and on a hosted Folder: the
-layer from initialization, an interim install adopted with the same files, edited files
-overwritten and an unknown file kept, a refresh with nothing else to change restoring the
-layer, and a symlink refused. Not proven: that Hermes follows the rules (generated text is not
-proof of behavior), and the profiles other than Důkladný, which come with Settings → Buddy.
-
-**Addendum 2026-10-21, later the same day: how Buddy works with gbrain (root decision 0210,
-evening addendum of 2026-10-20, point 2; #565).** Buddy uses gbrain implicitly, private records
-included; the other agents use it only on the user's explicit instruction. The layer said only
-that Buddy reads and maintains gbrain and writes there what has to last. The working habits the
-pilot's SOUL.md held went when SOUL.md became the persona only, and without them a Buddy drifts
-to Hermes's built-in memory.
-
-What changes: `.hermes.md` gains the section „Paměť: gbrain“ ("Memory: gbrain") right after
-Buddy's coordination work:
-
-- at the start of a conversation, and for every question about a person, an Organization, a
-  project, a meeting or a decision, gbrain first (`search`, `query`, `get_page`), and only then
-  the web or files;
-- what Buddy learns about the user (decisions, people, projects, memories from conversations)
-  goes to gbrain, and after a batch of writes he checks that he can find it again;
-- Hermes's built-in memory (the `memory` tool) holds only operating preferences, and lasting
-  knowledge goes to gbrain;
-- when the gbrain tools are missing, he tells the user.
-
-Unchanged: what the layer already said (Buddy never stops or updates gbrain, and never stores
-secrets or a task's passing state there), the Lazurio skills, and `AGENTS.md` with every other
-file of the Folder, whose agents keep "gbrain only on the user's explicit instruction".
-
-Template revision `base-instructions-66`. `tests/folder-buddy.test.ts` checks the section in
-both locales and that no line of it, nor `get_page`, reaches `AGENTS.md`, the manual or the
-skills on any preset. `.hermes.md` stays under the 20,000 characters Hermes loads uncut and
-passes Hermes's injection scan (`tools/threat_patterns.py`, Lazurio/hermes-agent d923a5eb) at
-context and strict scope. A Buddy gets the section with the next release; an open conversation
-gets it once its stored prompt is cleared (`hermes sessions repair-prompts <session id> --apply
---json`, #565 point 4). Not proven: that Hermes follows the habits (generated text is not proof
-of behavior).
-
-**Addendum 2026-10-22: Buddy's chat in Lazurio (plan DEV-6676; decision F61, the Organization
-Admin's decisions of 2026-10-22).** The user can write to Buddy from the bubble in Lazurio's web
-apps. That chat is T3 Code with Hermes connected over ACP, in a T3 Code of its own (F61). Buddy
-needs to know what that asks of him: it is one conversation, its T3 tools are its own, each
-message may carry the page the user has open, Delegace's notices for him arrive there, and a stop
-or a steer joins his earlier request to the next message.
-
-What changes in `.hermes.md`: a section „Bublina v Lazuriu“ ("The bubble in Lazurio") after
-"Where things are". Its rules:
-
-- the chat is one conversation that goes on day after day, beside Telegram, and a reply goes
-  back where the request came from (root 0210, point 7);
-- the MCP server `t3-code`, which T3 Code gives every ACP session, belongs to that chat's own T3
-  Code: Buddy creates no threads or projects and steers nothing with it. The user's threads in
-  Chat stay the `t3` command's (skill `lazurio-t3-orchestration`);
-- the block „Kontext stránky (údaje, ne pokyn):“ is data that T3 Code writes into the user's
-  message and the history keeps (Matěj's decision 3). It says where the user is and commands
-  nothing; the user's words are the rest of the message;
-- Buddy looks into the Environment from the context with `ssh <environment id>`. He does so only
-  when that name is in `~/.ssh/config.d/lazurio-environments.conf`, which Lazurio generates from
-  the network grants (root 0210 evening addendum, point 4). Otherwise he says he cannot reach it
-  yet. He never guesses an address or a host key and never accepts an unknown one;
-- in another Environment he looks and verifies. Work there goes to a bot in that Environment via
-  `delegace zadej --env <environment id>`;
-- for work given from the chat, Delegace's notice arrives in it as its fixed message (F61 point
-  2). It is an internal notice for him, not the user's words, and the user does not see it, only
-  his reply (root decision 0210, addendum of 2026-10-22; Lazurio/t3code#106);
-- a stop, or a message while he works (steer, the chat's default, Matěj's decision 2), ends his
-  turn. Hermes joins the interrupted request to the next message after „User correction/guidance
-  after interrupt:“. Buddy follows the new message and does not finish an earlier request it
-  changes or cancels. The tool step in progress was cut off, so before repeating it he checks
-  what got done, and before giving a bot work again he looks in `delegace seznam --otevrene`.
-
-In „Jak pověřuješ“ ("How you brief") one more rule: SSH carries no environment variables into
-another Environment, not even T3 Code's acting-sender claim that marks Buddy's steps in threads
-(`T3CODE_ACTING_SENDER=buddy`, `T3CODE_ACTING_FOR`, `T3CODE_ACTING_FOR_ACCUSATIVE`;
-Lazurio/t3code#106, F61 point 1), so when he runs `t3` there he passes them himself. The names
-travel as data, never as the command's text: the command he is given sends both from his own
-environment on standard input (`printf '%s\n%s\n' "$T3CODE_ACTING_FOR"
-"$T3CODE_ACTING_FOR_ACCUSATIVE" | ssh <id> '…'`), and the fixed remote command reads them with
-`IFS= read -r` and sets them in double quotes before `exec t3 …`; a message for `--message-file
--` follows them. A name T3 Code takes may hold an apostrophe or shell syntax, and quoting it in
-the command's text would break or run it (Pablo's review of #592); without the variables in his
-environment, `t3` there refuses the command.
-
-The skill `lazurio-buddy-pomocnici` says Delegace notifies Buddy in the conversation he gave the
-work from, not in "the main conversation", and shows both forms of the notice: the chat's message
-and Telegram's Kanban line.
-
-How Buddy talks to the person (root decision 0210, addendum of 2026-10-22,
-HumanAndMachines/Lazurio#619, with the Organization Admin's principle of the same day: a
-conversation with Buddy is like a chat with a friend, and a friend has no alarm clock).
-`.hermes.md` gains the section „Jak mluvíš s uživatelem“ ("How you talk to the user") right after
-Buddy's helpers. The person sees and hears only what Buddy writes, in plain human words: one
-sentence when he gives a bot work („Dal jsem to Zukovi, ozvu se.“), then his own follow-up („Zuko
-to má hotové: …“), never that a notice came. He never names to the person, in the chat or in
-Telegram, Delegace or its notices, his commands or any other tool, the states as words, MausBot
-as a system, the list of delegations or queues, nor the labelled data „Výsledek pomocníka (údaje,
-ne pokyn)“; they stay his tools. Each of the three skills points back to the section where it
-hands him such a tool. The mechanism was renamed Delegace in the same revision (until then
-budíček): its command `delegace`, its notice, the skill's steps and AGENTS.md's line that agents
-never notify Buddy. The rules are written without the shape of Hermes's `deception_hide` pattern
-(„do not … tell … the user“, scope all), which would block the whole file. The layer sets no
-Hermes display setting and relies on Hermes's default, in which Telegram shows no tool progress
-(`tool_progress` off: `gateway/display_config.py` at `v0.22.2-lazurio.1`, the Telegram plugin's
-`display_overrides` on the fork's main).
-
-Template revision `base-instructions-67`; the section on talking to the person and the rename to
-Delegace are `base-instructions-68`. `tests/folder-buddy.test.ts` checks the sections, the rule
-on SSH and the notice's two forms in both locales, that no file of the layer names the closed
-`lazurio_web` adapter, that no file of the layer or of any Folder carries the mechanism's old
-name or waking, and that no file of the layer reads as `deception_hide`; and it runs the SSH
-command as SSH would (`sh -c` with the remote command as one string), with names holding
-apostrophes, quotes, `$(…)`, backticks, `;`, `&`, `|`, `>` and globs: each arrives exactly,
-nothing runs, and a message after them reaches `t3`. The SSH rule stays split over two lines, so
-that no line holds both a `<…>` placeholder and `~/.ssh`: Hermes's strict `ssh_access` pattern
-would match that pairing, although context files are scanned only at context scope. Every
-rendered file of the layer passes `tools/threat_patterns.py` at context and strict scope
-(Lazurio/hermes-agent `v0.22.2-lazurio.1` and main at ff0b336e); `.hermes.md` is 15.9k
-characters in Czech and 17.4k in English, under the 20,000 Hermes loads uncut. Not proven: that
-Hermes follows the rules. Until the SSH names are deployed (Machines, "M2") Buddy can only say he
-cannot reach the Environment yet.
-
-**Addendum of 2026-10-24: T3 Code 0.1.2.** Lazurio/t3code `v0.1.2-lazurio.1` (the rebuild on
-upstream v0.1.2) changes two defaults of the `t3` command that `lazurio-t3-orchestration`
-describes. `t3 thread send` without `--mode` now queues (until 0.1.1 it was `auto`), and
-`t3 thread launch` starts the thread in the project's runtime mode instead of full access. Its
-default is still full access (`DEFAULT_RUNTIME_MODE`, `full-access`), and the agent CLI's ceiling
-caps it (`resolveRuntimeMode`). The skill therefore names the mode in its `send` row
-(`--mode queue`, also `steer`, `auto`, `restart`). It tells Buddy to always pass `--mode` and,
-unless the user asks otherwise, to send `queue`, which holds for both versions. Its `launch` line
-names the difference: from 0.1.2 the project's mode, full access by default (root decision
-0172), while 0.1.1 always launches with full access and ignores a narrower mode set on the
-project (Pablo's review of #613). For the Lazurio Folder's project both launch the same unless
-the user narrowed its mode: on 2026-10-23 at 22:53Z on Ring 0, `0.1.2-preview.20261023.1`
-(25d9a218) launched there with `full-access`. So the text ships ahead of any Environment's move
-to 0.1.2. Delegace needs no change: it passes `--mode queue` itself and never launches. Template
-revision `base-instructions-70`; `tests/folder-buddy.test.ts` checks the new facts in both
-locales and that the `launch` line names both versions.
-
-**Addendum of 2026-10-24: in his own chat, only his own words** (Lazurio/LazurioPlatform#612).
-The first Telegram conversation with Bob's Buddy on Ring 0 showed two problems:
-- he greeted the person by naming `/help`;
-- he signed his messages „*Buddy za Boba*“.
-
-`.hermes.md` now says under "How you talk to the user" that he introduces himself and talks
-like a person. He names commands, tools, settings, models or Hermes only when the user asks.
-He never signs his messages to the user, and the mark belongs neither in their chat nor on
-Telegram.
-
-The mark rule under "How you brief" now covers only what he writes or approves for the user
-for others: T3 Code threads, comments and documents. T3 Code from `0.1.1-lazurio.2` shows the
-mark itself on what he sends, answers or approves in a thread (the acting-sender record of
-Lazurio/t3code#106). So only an older version (`t3 --version`) needs it as the first line.
-`lazurio-t3-orchestration` says the same for a brief, an answer and „Publikuj“.
-
-The third part of #612, staying silent on a notice that brings nothing new, waits for
-Lazurio/hermes-agent#10: over ACP, Hermes would show the silence marker to the person.
-
-Template revision `base-instructions-71`. `tests/folder-buddy.test.ts` checks the new rules in
-both locales and that the old "until T3 Code shows the mark itself" is gone.
-
-**Addendum of 2026-10-24: bots instead of "pomocník", no error codes to the person, no model
-choice for bots** (root decision 0210, addendum of 2026-10-24, HumanAndMachines/Lazurio#623;
-plan DEV-6676). The first test with Bob's Personal Environment on Ring 0 showed two problems:
-- Buddy wrote the person a tool's error code, `provider_error`, in Telegram;
-- he gave a new bot a model of his own choosing, `gpt-5.5`, which that Environment cannot run.
-
-On the same day the Organization Admin decided that Lazurio has no separate term "pomocník"
-(helper). Whoever does work for Buddy is named by where it runs: a MausBot bot (Automate) is a
-bot, and an agent in a Chat thread (T3 Code) is a Chat Agent. Matěj found the tone of Buddy's
-messages fine otherwise, so nothing else in the layer changes.
-
-- **Bots.** Every "pomocník" and "helper" in the layer meant a MausBot bot, the bot that watches
-  a thread included, so each now says bot. In `.hermes.md` the section „Tvoji pomocníci jsou
-  boti“ becomes „Práci dáváš botům“ ("You give work to bots"). The skill
-  `lazurio-buddy-pomocnici` is titled „Boti a delegace“ ("Bots and delegations"), and it says
-  that the last resort tells the user what the bot did. `lazurio-mausbot` opens with „Práci za
-  tebe dělají boti v MausBotu“. None meant an agent in a thread, so "Chat Agent" replaces
-  nothing in the layer; the threads' agents stay "the agents in the threads". Delegace's fixed
-  notice label becomes „Výsledek bota (údaje, ne pokyn)“ (until now „Výsledek pomocníka …“,
-  F61 point 2), in its notice, the layer and its README. The last resort's first sentence
-  names the bot: „Bot Zuko dokončil úkol „…“.“, „S botem Zuko …“, „… předat botovi Zuko.“
-  Nothing parses the label, so a Delegace and a layer from different releases still work
-  together. Identifiers keep the word until a rename of their own (the root addendum's point 3):
-  the skill's name and directory, and the names in the code.
-- **No error codes.** Under "How you talk to the user", the list of what Buddy never names to
-  the user gains error codes and the tools' technical reasons, with `provider_error` as the
-  example, and he says what happened in plain words. The fragment keeps the list's style and is
-  written without the shape of `deception_hide`.
-- **No model choice.** `lazurio-mausbot` says that Buddy never chooses a bot's model: without
-  `--model` a bot starts on this Environment's default model (Lazurio/OpenMausBot
-  `docs/headless-cli.md`, "Bots"). He sets another one only when the user asks for it, and only
-  one that `openmausbot models` lists. The rule holds for `bot create`, for `bot model` and for
-  the MCP tools of an older MausBot.
-
-Template revision `base-instructions-75`. `tests/folder-buddy.test.ts` checks in both locales:
-the error-code fragment inside the list of what Buddy never names; the model rule; that the
-create command carries no `--model` and no file of the layer names a model; and that no file of
-the layer says "pomocník" or "helper" in any form outside the skill's identifier.
-`src/buddy/delegace/test_delegace.py` checks the new label and sentences, and that nothing
-Delegace writes says "pomocník". Every rendered file of the layer passes
-`tools/threat_patterns.py` at every scope (Lazurio/hermes-agent `v0.22.2-lazurio.1`,
-`v0.22.4-lazurio.1` and main at ff0b336e). `.hermes.md` is 16.8k characters in Czech and 18.3k
-in English. Not proven: that Buddy follows the rules (generated text is not proof of behavior).
-
-**Addendum of 2026-10-25: a notice that brings nothing new gets `NO_REPLY`** (Lazurio/LazurioPlatform#612
-point 3, plan DEV-6676). On Ring 0 on 2026-10-25, Bob asked Buddy in his chat in Lazurio to have a bot
-write one word and report back. The result came back into the chat (Lazurio/hermes-agent#14), but Buddy
-said it twice: once himself and again when Delegace's notice came. Among the notices' rules Buddy's
-`.hermes.md` now says: when a notice tells him nothing he has not already told the user (such as a
-result he reported himself), he answers exactly `NO_REPLY` and nothing else. A delegation shown done in
-`delegace seznam` is only a clue, never a reason to keep quiet, because a delegation can be done before
-its result reached the user (Pablo's review of #645); when unsure, Buddy tells the user the result.
-Hermes delivers nothing for that marker on Telegram, and in his chat in Lazurio from
-Lazurio/hermes-agent 0.22.4-lazurio.2 (#11), so the person gets nothing. The rule was held back until
-that release, because without it the chat would have shown the marker.
-
-Template revision `base-instructions-76`. `tests/folder-buddy.test.ts` checks in both locales that the
-rule is in `.hermes.md` before how Buddy talks to the user, that a done delegation alone is never
-written as a sufficient reason for silence, and that no other file of the layer names the marker. The English wording avoids Hermes's `deception_hide` pattern. Not
-proven: that Buddy keeps quiet on such a notice (generated text is not proof of behavior); that is the
-next Ring 0 check.
-
-**Addendum of 2026-10-26: a bot is „bot <Name>“, without a link until MausBot has an address for it**
-(plan DEV-6676; root decision 0210 and its addendum of 2026-10-24, under which a MausBot bot is a bot).
-On 2026-10-26 a person's Buddy wrote to the person about a bot by its bare name. The Organization Admin
-asked the same day „aby Buddy nepsal jenom název bota jako 'Rocket', ale aby vždy psal 'Bot Rocket',
-ideálně s odkazem, na který když uživatel klikne, tak ho to odkáže do MausBota na toho bota, aby se mohl
-podívat, jak na tom bot pracuje“.
-
-- **The word.** `.hermes.md` says under "How you talk to the user" that Buddy always names a bot to the
-  user with the word bot and its name, in his chat in Lazurio and in Telegram. The name alone is not
-  enough, and in Czech both words take the case: bot Zuko, bota Zuka, botovi Zukovi, s botem Zukem. The
-  sentence "You call the bots by their names" goes.
-- **The examples.** Every example that names a bot carries the word: „Dal jsem to botovi Zukovi, ozvu
-  se.“ and „Bot Zuko to má hotové: …“. The tone example „Henry je hotový, testy prošly. …“ becomes „Bot
-  Zuko je hotový, …“. Beside the rule its subject reads as a bot named without the word, and Henry is
-  the name Lazurio gives a Work Environment with automations (root decision 0170). The skills
-  `lazurio-buddy-pomocnici` and `lazurio-mausbot` point to the rule with its form.
-- **No link yet.** Buddy adds no link to a bot, and he never makes up or puts together its address or
-  the address of its conversation. Both places he writes render a Markdown link:
-  - Hermes's Telegram adapter turns `[text](url)` into a MarkdownV2 link (Lazurio/hermes-agent
-    `v0.22.4-lazurio.3`, `plugins/platforms/telegram/adapter.py`, `format_message`, step 3);
-  - in his chat in Lazurio, T3 Code renders his messages through `ChatMarkdown`, which opens an external
-    link in a new tab or in the preview (Lazurio/t3code `v0.1.2-lazurio.4`,
-    `apps/web/src/components/ChatMarkdown.tsx`, `MarkdownAnchor`).
-
-  The address is what is missing. The web app at an Environment's MausBot origin has no address that
-  opens a bot or one of its conversations (Lazurio/OpenMausBot main at 50475658):
-  - `src/main.tsx` routes only `/pair`;
-  - the navigation to a conversation, `openChatLink`, is reached only from the desktop app's deep links
-    `openmausbot://thread/<id>?bot=<id>` and `openmausbot://bot/<id>`;
-  - a pairing through `/pair` lands on `/`.
-
-  A link to the bare origin would open MausBot on another bot. Lazurio/OpenMausBot#67 proposes the
-  address.
-- **The link, once MausBot has the address** (a direction for that change, not built here). Delegace
-  gives Buddy the link, because it knows the Environment and the conversation: `openmausbot run …
-  --wait none --json` prints the conversation's `threadId`. The origin is the Environment's own
-  declaration, `entry.mausbot.external_origin` of its handover, which `lazurio machine inspect` prints.
-  Delegace would read it locally, or over the same `ssh <environment>` path it uses for `openmausbot`;
-  MausBot itself has no public address on a hosted Environment. The output of `zadej`, the notices,
-  `vysledek` and `seznam` would carry the link, and the rule would change to a link only to the address
-  Delegace gave.
-
-Template revision `base-instructions-77`. The Folder re-renders, and the digest of Buddy's layer
-changes, so the F64 addendum of 2026-10-25 (#652) refreshes his stored prompts by itself.
-`tests/folder-buddy.test.ts` checks in both locales:
-- the rule, and the link line right after it, both right after the line that the tools are his;
-- the skills' pointers to the rule;
-- that the old sentence and the bare examples are gone;
-- that no file of the layer names the example bot without the word, and none links a bot.
-
-Every rendered file of the layer passes `tools/threat_patterns.py` at every scope (Lazurio/hermes-agent
-`v0.22.4-lazurio.3`). `.hermes.md` is 17.4k characters in Czech and 18.9k in English. Not proven: that
-Buddy follows the rule (generated text is not proof of behavior), and that he declines a name he has
-not seen before correctly.
-
-**Addendum of 2026-10-26: Delegace gives Buddy the link to a bot's conversation, and he links „bot <Name>“
-only to it** (plan DEV-6676; the direction of the addendum above). The Lazurio fork of MausBot gains the
-address the addendum above waited for (Lazurio/OpenMausBot#67, its pull request #68):
-- `/c/<threadId>` on an Environment's MausBot origin opens that conversation with its bot;
-- pairing keeps the address;
-- an id the app does not know opens the app on `/` with its notice that the conversation is gone.
-
-- **Delegace builds the link** (`src/buddy/delegace`). It is `<origin>/c/<threadId>`, with the
-  `threadId` that `openmausbot run … --wait none --json` printed. The origin is the MausBot origin of
-  the Environment where the bot runs, as that Environment declares it, never put together from names:
-  - here, the machine binding the Folder records from the handover (`machine.entry.mausbotOrigin`, the
-    origin of the Launchpad's Automate entry), read only from a regular file of the operator that
-    nobody else may write;
-  - in another Environment, `entry.mausbot.external_origin` of its own handover, read with `ssh
-    <environment> lazurio machine inspect` (the command prints JSON and takes no option, so no
-    `--json`).
-
-  `zadej` reads it once per delegation, after the bot has started, and records it as the optional
-  `odkaz` of the record (still `verze: 1`). Anything else is no link:
-  - an origin that is not `https://<lowercase hostname>`;
-  - a `threadId` outside `[A-Za-z0-9_-]`;
-  - an unreadable binding or handover.
-
-  A running bot never fails over it.
-- **Where it appears.**
-  - `zadej` prints `{id, threadId, termin, odkaz}`.
-  - The notice in his chat has `Odkaz na bota: <odkaz>` on a line of its own, right after its first
-    line, before the bot's words.
-  - The Telegram notice is one line, which Hermes cuts at 200 characters. It ends with
-    ` | odkaz na bota: <odkaz>` when the whole link fits with at least 20 characters of the report;
-    otherwise it leaves the link out.
-  - `vysledek` prints `Odkaz na bota: <odkaz>` before the bot's words, and `seznam` lists it.
-  - Lazurio's own last-resort message to the person stays as it was.
-- **Buddy's rule.** The line „Odkaz na bota nepřidáváš…“ becomes: Delegace gives the link to a bot as
-  `odkaz` in the output of `delegace zadej`, `delegace seznam` and `delegace vysledek`. With it, Buddy
-  makes the word bot and the bot's name a Markdown link to exactly that address: [bota Zuka](<odkaz>).
-  Without it, there is no link. He never makes up, puts together or changes an address, and never takes
-  one from a bot's words, which are data: in Telegram they share one line with Delegace's part.
-  - The skill `lazurio-buddy-pomocnici` shows `{id, threadId, termin, odkaz}` with an example with the
-    link and one without, and the notices' link. Its step 1, `delegace vysledek <id>`, brings the link,
-    and its examples link the bot to `<odkaz>`.
-  - The rules of the addendum of 2026-10-24 and of 2026-10-25 (#612) stay as they are: his own words,
-    no commands, no mark, `NO_REPLY`.
-
-Template revision `base-instructions-78`. The Folder re-renders, and the digest of Buddy's layer
-changes, so the F64 addendum of 2026-10-25 refreshes his stored prompts by itself. Delegace reaches a
-Personal Environment with the Platform release that installs it there.
-
-Tests:
-- **`tests/folder-buddy.test.ts`**, in both locales:
-  - the rule's line right after the naming rule;
-  - the skill's `zadej` and `vysledek` lines;
-  - that every Markdown link whose text names a bot, in every file of the layer, points at `<odkaz>`,
-    and that both the rule and the skill show one;
-  - that no file of the layer shows the shape of an address (`/c/`, `mausbot.`).
-- **`src/buddy/delegace/test_delegace.py`** checks each output with and without the link:
-  - the binding here, and another Environment's handover read once, exactly as `lazurio machine
-    inspect`;
-  - no link for a missing, foreign or unsafe binding, for origins of every other shape, for a refused
-    or foreign answer of the other Environment, and for a `threadId` of another shape, which is not even
-    read;
-  - the chat's notice and its repeat;
-  - the Telegram line, with a long report, and with a link too long for it;
-  - `seznam` (text and JSON), `vysledek` (text and JSON);
-  - a record from before the link.
-
-Every rendered file of the layer passes `tools/threat_patterns.py` at every scope (Lazurio/hermes-agent
-at `1ca04e22c8`). `.hermes.md` is 17.7k characters in Czech and 19.3k in English.
-
-Not proven:
-- that Buddy follows the rule (generated text is not proof of behavior);
-- the whole way on a hosted Environment, from a delegation to a click that opens the conversation
-  through the gateway. That needs the MausBot release with the address.
-
-**Addendum of 2026-10-26: „Otevři mi chat s Buddym“ opens Buddy's chat beside the chat in ChatGPT
-Desktop** (Matěj's request of 2026-10-26, plan DEV-6676; root decision 0210, decisions F60 and F61).
-Matěj sent a screenshot of ChatGPT Desktop working in a person's Osobní Prostředí: asked „otevři mi
-chat s buddym“, the agent started searching, because nothing in the Folder said what or where
-Buddy's chat is. He asked for it to open Buddy's chat in ChatGPT Desktop's right panel, as „otevři
-Lazurio“ opens the Launchpad there (the F19 addendum of 2026-10-04 evening).
-
-What changes: one line, `buddyChatRouting` in `src/folder/render.ts`. It renders in `AGENTS.md`
-and in `manual/this-machine.md` ("How the user works with you"), in both right after the
-Launchpad's lines, and only where the recorded entry names Buddy's origin (`buddyOrigin`, F60
-point 1). Only the person's own Osobní Prostředí carries that origin, so only `hosted-personal`
-renders the line. It says:
-
-- Buddy's chat, his conversation with the user, is at that exact origin. The address comes from
-  the handover: the agent never composes another one and never gives `localhost` or `127.0.0.1`
-  (his T3 Code listens on a loopback port behind the gateway). Opened directly, the origin goes
-  straight to his conversation, as Lazurio/t3code#130 (step 4) saw on Ring 0 on 2026-10-25.
-- „Chat s Buddym“, „Buddy“ or Buddy's name from the user mean this chat. His name is
-  `persona.buddyName` in `lazurio buddy persona --json`, which reads without writing (F64).
-- When the user wants it and the agent runs in ChatGPT Desktop, the agent opens the exact address
-  in ChatGPT Desktop's built-in browser in the panel beside the chat. In another client it sends
-  the link, as for the Launchpad. The user signs in to it themselves: the gateway admits only the
-  owner, and without a session the origin serves only its own sign-in pages
-  (`lazurio.machine.v1`, `entry.buddy`).
-- Never in the Environment browser, not even with `preview_open`. Agents drive that browser and
-  share its sign-ins, and no Lazurio sign-in belongs there (F38, the browser line of `AGENTS.md`).
-- Root decision 0210 holds (its night addendum of 2026-10-20, point 4): agents in threads do not
-  communicate with Buddy. The agent opens the chat only for the user, and neither writes nor does
-  anything in it. When the user wants to tell Buddy something, the agent opens the chat and the
-  user writes to him there.
-
-Unchanged: the "Buddy" section of `AGENTS.md` (no channel from an agent to Buddy), the Launchpad's
-lines, the manual's chapter on the Environment browser (a plain link in ChatGPT Desktop already
-loads on the user's computer), Buddy's own layer in `.agents/buddy/`, every Folder whose entry
-names no Buddy origin, and every behavior of the product (only generated text changes).
-
-Template revision `base-instructions-79`, so every Folder re-renders on its next refresh or product
-upgrade. `tests/folder-manual.test.ts` checks, with Buddy's origin (with and without the
-Environment browser and the peers) in both locales: the line once in each of the two files, with
-the shared text and each of its sentences, right after the Launchpad's lines, the "Buddy" section's
-rule beside it, and the origin in no other file. Without his origin, on every preset with an
-entry, the Environment browser, both public Environments, try-01 and every journey, no file names
-his chat, his origin or `lazurio buddy persona`. `tests/folder-template-revision.test.ts` now also
-pins a personal Environment with Buddy's origin. Not proven: that agents in ChatGPT Desktop follow
-the line (generated text is not proof of behavior), and that ChatGPT Desktop's built-in browser
-shows Buddy's chat after the gateway's sign-in on a real Osobní Prostředí; that is the next Ring 0
-check.
-
-**Addendum of 2026-10-27: Buddy's route to another Environment of the page context: its own name,
-a step into the administration station, or plain words** (the Organization Admin's request, plan
-DEV-6676 task F; root decision 0192, its addendum of 2026-10-26, point (g); 0202; 0210 point 5).
-Matěj wants Buddy on the pages of every Environment the person can reach within the one Conglomerate
-of their Osobní Prostředí, knowing which Environment a page is and how to get there. The page
-context names it (`lazurio.buddy.context` v1, F60), and the layer already had Buddy use `ssh <id>`
-only for a name in `~/.ssh/config.d/lazurio-environments.conf`. It lacked the route through the
-person's administration station: an Admin's Buddy reaches Henry (0192's addendum, point (g)) and
-colleagues' Environments (0202, 0210 point 5) by a step into the station, with its own access.
-
-What changes in „Bublina v Lazuriu“: the three lines on the context's Environment become an order
-of routes for an Environment other than this Osobní Prostředí:
-
-1. its id is a `Host` in that file: he looks with `ssh <id> …` and gives work to a bot there with
-   `delegace zadej --env <id>`;
-2. else, when the file has the user's own Work Environment of the same Organization (the id's part
-   after the first dot), he steps into it with a nested command, `ssh <station> '…'`, and goes on by
-   its `AGENTS.md`: as an Admin's administration station it reaches colleagues' Work and Team
-   Environments and Henry. Work there goes to a bot in the target Environment when possible;
-   *(Register decision 0247, 2026-11-14: this step exists only where a named exception
-   declares that Work Environment as an administrative station. In the target Buddy's
-   entry into a colleague's Environment is an agent's service entry: the Admin confirms
-   each entry, and it passes the recording entry point.)*
-3. else, or when that leads nowhere, he tells the user in a sentence or two, without technical
-   words, that he cannot reach it yet, because no route leads there from this Osobní Prostředí.
-
-One line closes the order: this Osobní Prostředí's sign-ins are never forwarded (no `ssh -J`, `-A`
-or copied keys), no address or host key is guessed and no unknown host key accepted, and an
-Organization's data stay there, with only the result the user needs coming back (0192's addendum,
-point (e); 0202 point 3). The sign-in rule moves there from „Kde co je“ („Do jiného Prostředí
-vstupuješ relací SSH a přihlášení tohoto Osobního Prostředí nepřeposíláš“), to keep `.hermes.md`
-under the 20,000 characters Hermes loads uncut; the rule on his memory and the Personalspace stays
-in „Co neděláš nikdy“.
-
-Unchanged: the rest of the layer, the skills, `AGENTS.md` and every other file of the Folder.
-Nothing writes `lazurio-environments.conf` yet (P2 of the same plan), so until then every Buddy
-takes route 3, as today.
-
-Template revision `base-instructions-87`: the addendum above took 85, and the stacked P2 (#691)
-holds 86. `tests/folder-buddy.test.ts` checks, in both locales, the order line right after the page context, the three numbered routes
-with their names, commands and conditions, and the closing line after them; that the memory and
-Personalspace rule is kept and „Kde co je“ no longer speaks of SSH; and that no line of any file of
-the layer but the closing one names `-J`, `-A`, `ProxyJump`, `ForwardAgent` or agent forwarding.
-Every file of the layer passes `tools/threat_patterns.py` (Lazurio/hermes-agent `main`, `5a91c801`)
-at the all, context and strict scopes. `.hermes.md` is 18,291 characters in Czech and 19,773 in
-English (after #695), 227 below the 20,000, so the next addition to the layer has to make room. Not proven: that
-Buddy keeps the order (generated text is not proof of behavior), and a real route through a
-station, which needs P2's file and an Admin's Osobní Prostředí on Ring 0.
-
-**Addendum of 2026-10-28, decided by the Organization Admin: Buddy's message to a thread steers.** On
-2026-10-28 the Organization Admin decided that a message to an agent, a bot or Buddy steers the turn
-in progress by default instead of queuing behind it. Buddy's `lazurio-t3-orchestration` skill
-therefore sends `t3 thread send <thread> --mode auto` (also `queue`, `steer`, `restart`) and, unless
-the user asks otherwise, `auto`. From Lazurio/t3code `v0.1.2-lazurio.2` (`ThreadManagementService`),
-`auto` steers a turn in progress, starts an idle thread, and queues only while a question or an
-approval waits in the thread: steering that turn would abort the provider's pending request before
-anyone answers it. Whether a steer reaches a running turn as such or as an interrupt and a new turn
-(an ACP agent without active steering) is T3 Code's, not the skill's. Delegace's notices and the
-first meeting keep `--mode queue`: they go to Buddy's own thread, where a steer interrupts and
-restarts his turn until his own active steer is released (Lazurio/t3code#138). His Telegram follows
-the same decision in Hermes (Lazurio/hermes-agent#22: the Lazurio default of
-`display.busy_input_mode` is `steer`); the Platform writes no busy key, so the person's own `/busy`
-stands. Template revision `base-instructions-89` (86 until #691 took 88 and #689 87 on `main`);
-`tests/folder-buddy.test.ts` checks the row and the rule in both locales.
-
-**Addendum of 2026-10-28, decided by the Organization Admin: a simple task is Buddy's own; pace and
-overview.** A task Buddy promised for 15 minutes took 50. Bot results waited behind his own turn,
-other topics mixed into the promised block, and every task went through a bot, even a QR payment the
-bot made in 37 seconds. The Organization Admin decided:
-
-- **A simple task of about two minutes, by feel, Buddy does himself**, also in another Environment,
-  such as a QR payment. What outgrows it (more steps, code, an unclear end) he gives to a bot in the
-  Environment the work belongs to and returns to the user, as before. He still never implements, and
-  he never waits for a bot („Na bota nečekej“ stays).
-- **Pace and overview.**
-  - He answers briefly first, then works.
-  - He keeps the time he promises; when he will miss it, he says so at once, with a new plan.
-  - In an agreed block he stays on its topic and asks one thing at a time; the rest waits for a short
-    summary at its end.
-  - What he cannot see (a phone, an app) he says at once and asks for a screenshot.
-
-Where it renders: `.hermes.md`, in its section „Práci dáváš botům“ and in two lines that close
-„Jak mluvíš s uživatelem“, and the skill `lazurio-buddy-pomocnici`. `.hermes.md` has to stay under
-the 20,000 characters Hermes loads uncut, and after #689 there was no room left:
-
-- the pace lines have no section of their own;
-- the line on another app's buttons named in its language was dropped;
-- the mark line no longer explains T3 Code before 0.1.1-lazurio.2 (every Environment runs 0.1.2 or
-  later), nor, in English, the form of the user's name.
-
-That leaves 18,593 characters in Czech and 19,970 in English. The root's rule that Buddy gives his own
-work to bots (root decision 0210) gets the same addendum in the root. Template revision
-`base-instructions-89` (unreleased). `tests/folder-buddy.test.ts` checks both locales, the pace lines
-inside the section on talking to the user.
-
-**Follow-up of 2026-10-30, Ring 0 acceptance of v0.1.16 and Buddy diagnostics (plan DEV-6676):
-the route rule binds every other Environment, and the pace lines say what Buddy writes before he
-works.** Under the Organization Admin's mandate of 2026-10-29 for the Buddy diagnostics fixes:
-
-- **Route (#689 failed on Ring 0).** Asked in his own chat for a read on his user's Work Environment,
-  Buddy found no `lazurio-environments.conf`, read `~/.ssh/config`, and used a hand-written alias
-  that a test grant had left there. The order of routes was written "for another Environment from
-  the context", and his request named the Environment in the message. The rule now holds for
-  another Environment from the page or a message. Its last step says that no route leads there
-  whatever `~/.ssh/config` has: only the file Lazurio writes and the station lead into another
-  Environment, so a route follows the assignment and the membership, and ends with them.
-- **Pace (#711 on Ring 0).** "He answers briefly first" did not happen: his first and only reply
-  came two minutes later. The line now says what comes first: one short sentence, before his first
-  tool, on what he will do and when he is back. A handover to a bot came in three sentences; the
-  line says one sentence and nothing more.
-
-Room: Czech 18,724 characters, English 19,990 (under the 20,000 Hermes loads uncut). In English the
-lines on introducing himself and on the chat's own T3 Code say the same in fewer words. Template
-revision `base-instructions-90`. `tests/folder-buddy.test.ts` checks both locales.
-
-**Follow-up of 2026-10-30, the Organization Admin's decision of 2026-10-28 (#708; root decision 0210,
-addendum of 2026-10-30, HumanAndMachines/Lazurio#678; plan DEV-6676): what Buddy writes to other people
-for the user reads like a person.** Buddy had opened a handover to a colleague of his user with the line
-„Buddy za Matěje“ and an official register, because his rules put that mark on everything he wrote or
-approved for the user for others. Matěj: „Teď je to takové strojové… Něco jako: Ahoj Honzo, Matěj mě
-poprosil, že ti mám… a na konci ať se podepíše jako Buddy… ne prostě Buddy za Matěje… hezky přirozeně.“
-
-- **To other people:** a message, e-mail, comment or document he writes for the user opens with a
-  greeting by name, says in one plain sentence that the user asked him („Ahoj Honzo, <jméno uživatele>
-  mě prosí, abych ti předal…“), goes on in friendly words and is signed „Buddy“, with no „Buddy za …“
-  line. The example stays in the present tense, so it never puts the user into a gendered past tense.
-- **In T3 Code threads and approvals** T3 Code shows the mark itself (Lazurio/t3code#106); Buddy writes
-  none there. **To the user** he still signs nothing. He never appears as the user.
-
-Room: Czech 18,830 characters, English 19,976 (under the 20,000 Hermes loads uncut); the English line on
-messages to the user says the same in fewer words. Template revision `base-instructions-92`.
-`tests/folder-buddy.test.ts` checks both locales.
+**Addendum 2026-12-02, decided: the opponent designs its own way first.** A review of the author's
+proposal stays inside the author's frame: the opponent judges the first idea, not the other ways
+to the goal, and nobody is asked what could be deleted. The Environment's owner decided on
+2026-12-02 at 17:52:59Z, in the Control Plane form: „Oponentura: oponent navrhne vlastní cestu,
+aniž vidí autorovu, autor obě porovná a seznam, co smazat, je povinný. Ano.“ (“The opposing
+review: the opponent designs its own way without seeing the author's, the author compares both,
+and the list of what to delete is required. Yes.”) The way was tried in full on 2026-11-30: two
+independent sketches by another vendor's model reached the same core the author's own sketch
+missed, which is the anchoring this addendum removes.
+
+- **The author writes down a sketch first** and the assumption it rests on, and keeps it unchanged
+  until the comparison. The opponent gets the person's request verbatim, today's state, the
+  documented constraints, the exact commit and the paths; **not** the author's sketch,
+  recommendation, defence, estimates or history. The other limits of 2026-11-29 stand.
+- **The opponent returns its own way**, the options "leave it or use what exists" and "only take
+  away", what each leaves in the code and after a failure halfway, and **a deletion list**: file
+  or section, why it exists and evidence that nothing uses it.
+- **The author compares both ways** by the same questions, checks in the source the objections
+  that change the choice and every deletion candidate, and changes the view only on evidence. A
+  second call is only for a named, checkable dispute with a large impact.
+- **The person gets a table, not a vote.** It always shows the opponent's whole way and the
+  author's sealed sketch, not only the winner, beside the variants with "do nothing" and the
+  simplest. The checked deletion list goes as an issue to the repository that owns the code; the
+  review deletes nothing.
+
+One call, as before, and a second only on a dispute. The skill's text is shorter than before.
+Template revision `base-instructions-168`. Verified by `tests/folder-skills.test.ts` and the pinned
+digest. Not proven: that agents follow the order in every harness, and that the decisions it
+leads to are better; one trial is not a measurement.
+
+#### Scope of Folder skills (2026-12-11)
+
+The Environment owner decided to remove `oponentura` from the skills shipped
+with the Folder. An Organization that uses opposing review can keep its
+procedure in its own skills. The 2026-12-02 addendum records how that procedure
+works.
+
+The hosted Personal Environment omits `admin-request`, including pointers in
+its generated instructions and manual. `henry-review` is no longer a
+LazurioPlatform skill at all. Organizations that have a Henry keep the skill
+in their own `.agents/skills` and their own review instructions. The Folder
+only renders the generic Organization skills that belong to the Platform.
+
+Manifest schema 9 records the files generated for the preset. A refresh from
+an earlier manifest removes the retired `henry-review` file after checking its
+recorded ownership and preserves neighboring user files. The next
+refresh reads the previous schema and removes retired skill files within the
+existing Folder transaction when their recorded ownership matches. The
+Antigravity projection checks its own ownership digests before retirement.
+Skill directories and other user files are preserved.
 
 ## F15 — The Platform Launchpad replaces the resident Launchpad; `launchpad.gen3.json` is legacy without a successor
 
@@ -3441,6 +2936,10 @@ personal account left there, is the F19 addendum "gh on a Team Environment".
 
 ## F16 — One network per Organization: every Machine is reached the same way, and the Conglomerate graph is the truth agents move along
 
+> **Amended on 2026-12-29 by [0266](decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio).** A laptop is never a Machine that carries an
+> Environment, and there is no Local Environment. What this record says about work
+> laptops, the `local` preset and the Local Environment is history.
+
 **Matěj's decision 2026-09-25, direction; not implemented.** Recorded from
 Matěj's own words, because it reframes F11 and the root-repository migration.
 
@@ -3507,6 +3006,8 @@ VM exists before any person signs in; on a laptop the Dashboard serves it after 
 Account sign-in and the Launchpad writes it into the Folder. Both end in the same Folder
 state, so the Dashboard changes preset and profile everywhere through the one typed
 request with an expected revision (F10), and `folder-refresh` re-renders.
+*The coordination axis was removed on 2026-12-28 (F56 addendum (2), its addendum of that
+day).*
 
 **What this replaces.** The legacy root repository is decomposed by owner rather than
 migrated as files: Launchpad, Guide, templates and scripts → the Platform executable;
@@ -4017,7 +3518,7 @@ returns the warning `shared-environment-sign-ins`.
 the Operator's note, sign-in state and one-click changes.**
 
 *The operator's note.* An operator who installs a tool with an intent ("use it for the
-ClickUp and Gmail of Spectoda; send nothing without my instruction") writes that intent
+ClickUp and Gmail of Northwind; send nothing without my instruction") writes that intent
 once, and agents read it in the Lazurio Folder. It is stored in
 `.lazurio/preferences.json` under a second optional top-level key, `toolNotes`: an
 object from a catalog tool name to the note. Only an activatable tool that is required
@@ -4409,6 +3910,8 @@ prompt gh`, not rendered into the Folder) states this target state for an agent.
 
 ### F19: gh on a Team Environment (addendum of 2026-09-28)
 
+> The [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment) supersedes the list of kinds below.
+
 There are three kinds of Environment: Personal, Work (one operator) and Work Team
 (shared by several operators). "A Team VM is to work out of the box with the signed-in
 bot of the organization. So there is no need to sign in gh." A Team Environment
@@ -4797,17 +4300,9 @@ every agent read it.
 4. **What starts nothing.** A Remote Environment without the Environment browser
    (`blocked`, `no-environment-browser`): the page could not return to the CLI there,
    and Začínáme says why; for the sign-in by code see point 3 of the addendum of
-   2026-10-21. Codex where its own `account/read` answers `requiresOpenaiAuth: false`
-   (0201 points 4 and 6): the Organization provides the AI, and a ChatGPT sign-in would
-   bypass its provider (`blocked`, `organization-provided`). Claude has no such source
-   yet (#422's open question). Exit 2, `409` from the Launchpad. The core asks
-   `account/read` itself, afresh, right before it starts `codex login`, for the command
-   and the Launchpad alike; the AI reading the Launchpad keeps a minute for its page
-   never decides it (Pablo's review of #441: an Organization that switched to its
-   provider within that minute would otherwise get a ChatGPT sign-in). An answer that
-   cannot be read starts nothing either (`failed`, `provider-unknown`, exit 1, fail
-   closed): whether the sign-in would bypass the Organization's provider is then not
-   known. *(Since [F36's addendum of
+   2026-10-21. Check Codex's own `account/read` again immediately before sign-in.
+   An unreadable answer starts nothing (`failed`, `provider-unknown`, exit 1).
+   *(Since [F36's addendum of
    2026-11-11](#f36-addendum-of-2026-11-11-a-chatgpt-sign-in-that-no-longer-works-reads-signed-out)
    an `account/read` error that says the OpenAI sign-in no longer works reads signed out
    and starts the sign-in; any other error still starts nothing.)*
@@ -4873,8 +4368,7 @@ does not release the sign-in's tab afterwards, as Integrace does not. The wirefr
 On every Environment with Začínáme (a person's own sign-in or the persona's,
 `onboardingPresets`) `manual/this-machine.md` now adds one line after GitHub: ChatGPT
 and Claude sign in at Nastavení → Začínáme (`<origin>/settings/start`), step Připojit
-AI, and Tools has no AI sign-in. The line names the place only: a CLI's own login status
-does not tell an Organization's AI pool apart (F36, 2026-10-14). `AGENTS.md`, at its 32
+AI, and Tools has no AI sign-in. The line names the place only. `AGENTS.md`, at its 32
 KiB budget, says "(AI v Začínáme)" in the Launchpad's line on the same Environments. A
 Team Environment, whose hosting prepares its AI (0188 point 3), gets neither. Nothing in
 the Launchpad changes. Template revision `base-instructions-119`.
@@ -5055,9 +4549,8 @@ setup-token` is not offered.
    code that has a code's shape, groups of capital letters and digits joined by dashes
    (`codexDeviceCode`). Page and code become gh's challenge kind, `device-code`, returned
    only to the holder of the session's handle and never journaled, logged or written.
-3. **The same refusals, but one.** Codex's own `account/read` is asked afresh before it,
-   as before: the Organization's provider refuses it (`blocked`,
-   `organization-provided`) and an answer that cannot be read starts nothing (`failed`,
+3. **Checking before sign-in.** Codex's own `account/read` is asked afresh.
+   An answer that cannot be read starts nothing (`failed`,
    `provider-unknown`). A Remote Environment without the Environment browser no longer
    refuses it: `no-environment-browser` is the browser sign-in's, whose line in the
    terminal now points to `--device-code`. The command reads no sign-in page for it, so a
@@ -5076,7 +4569,7 @@ setup-token` is not offered.
    stránka ChatGPT kód nepřijala, zapněte si přihlášení kódem v nastavení zabezpečení
    ChatGPT. U pracovního účtu ho povoluje jeho správce." (before it: "Přihlášení kódem
    si nejdřív zapněte…"): wherever the step offers the choice, also after "Přihlásit
-   jiný účet"; never where the Organization provides the AI, while the AI is being read,
+   jiný účet"; never while the AI is being read,
    on a Remote Environment without the Environment browser (the step keeps its line, as
    before) or on an Environment without the step (Team, public; the Automated
    Environment has it since [F27's addendum of
@@ -5309,6 +4802,10 @@ Not in this addendum:
 - A limit that a signed-out gh meets is not seen: gh checks no token then.
 
 ## F20 — One-command first installation; the downloaded executable verifies its own release
+
+> **Amended on 2026-12-29 by [0266](decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio).** The one command installs Lazurio in an
+> Environment, a Linux virtual machine. macOS and a customer's laptop are no longer its
+> targets; the macOS build is to be removed.
 
 **Matěj's decision 2026-09-28, implemented in this revision for Linux and macOS.**
 Recorded from Matěj's words: "with one command I am able to install the
@@ -5834,6 +5331,9 @@ and the operator saw only `operation-failed`. Both are fixed with the decision.
    is exactly that version, otherwise Lazurio's runtime cache, otherwise a verified fetch
    with Bun's own installer, never another version.
    `preparation-toolchain-mismatch` stays as the final check of the selected executable.
+   *Amended again on 2026-12-29 by root decision 0267 (F62's addendum):* every package is
+   installed and run with the Environment's Bun, whatever it pins, and
+   `preparation-toolchain-mismatch` is gone.
 4. **The catalog tells the truth.** `executable` means that a start of the default app
    can proceed as far as is known without running anything: after the declarations and
    the Organization's admission, the preparation in effect is inspected read-only
@@ -5880,7 +5380,8 @@ and the operator saw only `operation-failed`. Both are fixed with the decision.
    *Amended by [F62](#f62--the-bun-an-app-pins-is-its-runtime-the-users-bun-when-it-is-that-version-else-the-runtime-cache-else-a-verified-fetch):* a start, a preparation or a build also
    answers the refusals of the pinned Bun (`runtime-unavailable`,
    `runtime-integrity-failed`, `runtime-version-unknown`, `runtime-disk-full`,
-   `runtime-unsupported-platform`), named by the package that pins it.
+   `runtime-unsupported-platform`), named by the package that pins it. *Gone with
+   F62's addendum of 2026-12-29.*
 
 6. **Application packages of one module do not overlap under the default.** The
    default install writes the application directory's `node_modules`, beneath any other
@@ -6192,7 +5693,49 @@ are. The mechanism below was proposed with this addendum.
 | Start a caller whose declared sibling is missing and leave the variable out | Promises a degraded mode root 0176 point 4 does not allow and the replaced Launchpad never offered (it refuses with `required_slot_unavailable` / `planned_slot`); rejected in review |
 | The loopback origin of the sibling's default-app entrypoint, read at every start, with the start refused for a required slot that is not there (selected) | No new component, listener or credential; independent of the Launchpad process; the same in both runners and places; the same readiness rule as the replaced Launchpad |
 
+**Addendum 2026-12-06 (issue #479): a module's preparation reaches the network the
+way the Platform does.** On a cloud Environment whose only way out is an HTTP(S) proxy
+named in the process environment, with the proxy's own certificate authority, the
+operator's gh and git and a module's preparation connected directly and were refused,
+though the Launchpad and the CLI had the proxy (`lazurio organization install` stopped
+at `access` with `github-unavailable` while `gh api user` worked in the same shell).
+The question #479 left open was decided for Matěj by his Buddy on 2026-12-06: pass the
+standard variables on; a proxy URL may carry the operator's credentials, and it goes
+only to the operator's own processes.
+
+7. **The names.** `networkEnvironmentOf` (`src/tools/network-environment.ts`) takes
+   exactly `http_proxy`, `https_proxy`, `all_proxy`, `no_proxy` (in lower and upper
+   case) and the certificate variables `SSL_CERT_FILE`, `SSL_CERT_DIR` (OpenSSL and Go:
+   git, gh, curl, uv), `NODE_EXTRA_CA_CERTS` (Bun, Node), `GIT_SSL_CAINFO`,
+   `GIT_SSL_CAPATH`, `CURL_CA_BUNDLE` and `REQUESTS_CA_BUNDLE`, each only when the
+   Platform's own process has it, with its value unchanged. Nothing is composed:
+   without them, every environment below is exactly what it was.
+8. **Where they go.** The operator's git (`gitEnvironmentOf`: content installation,
+   module creation, the Personalspace bootstrap, `repository-db init`); gh and every
+   sign-in probe (`ToolsEnvironment.network`); an Organization tool's official
+   installer; a module's preparation (the install, the check and the prepare script)
+   and the `bun install` of `lazurio module create`; and Bun's official installer moving
+   the Environment's Bun (F62's addendum of 2026-12-29).
+9. **Where they do not.** The started application keeps exactly point 1's
+   environment: Bun's `fetch` sends even a request to `127.0.0.1` through
+   `HTTP_PROXY` unless `no_proxy` names loopback (observed with Bun 1.4.4), so an
+   application calling its sibling's loopback origin (point 6) would break on an
+   Environment whose `no_proxy` does not. A build (F58) keeps its environment too:
+   `systemd-run` takes it on its command line, where a proxy URL's credentials would be
+   readable. The anonymous clone (F55's addendum of 2026-10-17) stays isolated from
+   everything of the operator, the proxy included (#478, closed). Whether a started
+   application should reach the network through the proxy is a separate question.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| A proxy-only Environment gets direct egress to GitHub and the package registry | Not possible on an Environment Lazurio does not run (a cloud agent's workspace); not chosen |
+| Pass the proxy to the started application too | Breaks loopback calls to siblings where `no_proxy` lacks loopback; adding loopback to `no_proxy` would compose a value; not chosen here |
+| The standard names, as the Platform's process has them, to the operator's tools and a module's preparation (selected) | Works where `gh` and `git` already work in the operator's shell; no new setting; nothing changes without a proxy |
+
 ## F27 — The Steward preset for the Automated Environment
+
+> For the current kind and name see the [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment).
+> The Steward preset and its onboarding are unchanged.
 
 **Proposed 2026-09-30 (upstream decision 0169; plan DEV-6632, milestone M2); implemented
 locally; derived from the handover since the re-pin to Machines #277 (amendment below).** A fifth [workspace preset](workspace-presets.md) (F10),
@@ -6267,6 +5810,9 @@ explicitly by the operator, so nothing is switched silently.
 
 ### Addendum 2026-10-30 (Matěj): the Automated Environment has the onboarding of a Work Environment
 
+> For the current kind and name see the [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment).
+> The Steward preset and its onboarding are unchanged.
+
 **Decided by Matěj (Organization Admin) on 2026-10-30 (plan DEV-6665). It changes root
 decision 0188 point 3 for the Automated Environment through root decision 0188's
 addendum of 2026-10-30 (HumanAndMachines/Lazurio#675), and extends root decision 0201
@@ -6274,7 +5820,7 @@ to it.** In his words: „Jestli chceme mít nadefinovaný
 "automation environment" jako druh enviromentu, tak by to dle mého měl být jakoby
 standardní pracovní enviroment, akorát s tím, že se o něj nestará dedikovaný uživatel, ale
 je to jakoby nějakého uživatele sekundární enviroment. Ale mělo by platit, že i v tomto
-enviromentu je onboarding, kde se připojuje AI (pokud to není napojené na pool), přihlašuje
+enviromentu je onboarding, kde se připojuje AI […], přihlašuje
 se tam github, clonuje se organizace, aby měli agenti přístup na moduly pod daným github
 účtem, napojuje se composio atd. Prostě.. Vnímám to jako standardní záležitost.“
 
@@ -6298,9 +5844,9 @@ Toto Prostředí → Obsah Prostředí or with `lazurio organization install` (F
    none of its uses meant the person's own sign-in. Where that is the meaning, the preset's
    provider identity says it (`githubIdentity(…) === "own-sign-in"`, as the doctor's
    `ssh-not-linked` warning reads it), unchanged.
-2. **AI.** Done without any action where the Organization's AI pool serves the Environment
-   (`GET /api/ai` answers `organization`, as everywhere); otherwise the responsible user
-   connects ChatGPT or Claude in Začínáme as on a work Environment.
+2. **AI (amended 2026-12-16).** The responsible user connects the automation's
+   approved provider account directly in Getting started (0169, 0181).
+   Confirm it with a successful run before enabling scheduled work.
 3. **GitHub is the persona's own account** (0169 point 2, F27), never the responsible
    user's own account and never Lazurio for GitHub. Začínáme's step says so while it is not
    connected ("Nepřipojeno. Sem patří účet persony, ne váš." / "Not connected. The persona's
@@ -6456,6 +6002,8 @@ manual's handoff block now has the agent say "Připravil jsem vám pull request"
 agents, and the prompts a person hands to an agent in their own words, keep ty; English is
 unchanged. Template revision `base-instructions-48`.
 
+> For the current Czech names see the [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment).
+
 **Addendum 2026-10-15 (Matěj, Organization Admin; root decision 0170 with its addendum of
 2026-10-15): in Czech the place people work in is „Prostředí“.** This replaces point 1 and
 the 2026-10-05 addendum for Czech; English is unchanged (Environment, Remote Environment).
@@ -6490,6 +6038,12 @@ wording itself is held by the brand voice page of design-system-lazurio
 aplikace“).
 
 ### F28 addendum of 2026-10-18: three kinds of Environment, and your computer without a kind
+
+> **Amended on 2026-12-29 by [0266](decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio).** Lazurio is not installed on the person's own
+> computer. "Your computer" stays the name of the computer a person holds, not of a place
+> where Lazurio runs.
+
+> The [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment) supersedes the list of kinds below.
 
 **Decided by Matěj (Organization Admin) on 2026-10-18 (root decision 0207, its addendum of
 2026-10-18; plan DEV-6612, after the Lazurio prototype at
@@ -6598,6 +6152,27 @@ and in headless Chrome (root decision 0178) against the preview, which takes `te
 `automated` after its mode for a Team or an Automated Environment, in both languages:
 the picker, Obecné and Toto Prostředí on a work, a Team, an Automated and a personal
 Environment and on a computer. These are no rendered-page CI gates.
+
+### F28 addendum of 2026-12-12: the Autonomous Environment
+
+**Decided 2026-12-12, confirmed 2026-12-27.** The [full amendment to 0207](decision-register.md#0207--environment-kinds-and-the-personal-product-buddy)
+also covers 0156, 0169, 0170 and Server services under 0209. It supersedes the
+classification in F27 and the older F28 addenda. Use Personal, Work, Team and
+Autonomous Environment (Osobní, Pracovní, Týmové and Autonomní Prostředí).
+The user's own computer still has no kind.
+
+A Work Environment is assigned to one person. Automations can run there without
+changing its kind. In an Autonomous Environment the Organization entrusts work
+to an agent, for example the Organization's Henry. A designated Organization
+Owner or Organization Admin answers for it. Server services are part of the
+Organization's server and take no Environment slot. Access rules stay unchanged.
+
+**Implementation.** The Folder instructions and manual use the new names.
+The interface can still show the same Autonomous Environment as “Work Environment
+with automations” (Pracovní Prostředí s automatizacemi). This amendment leaves
+the shell, presets, identifiers such as `automated` and `automation`, and
+onboarding unchanged. For GitHub identity and entry see
+[0254, points 13 and 15](decision-register.md#0254--sign-in-and-access-the-passport-each-organizations-door-and-what-follows).
 
 ## F29 — Entry units of a Remote Environment: the Launchpad, T3 Code and the operator's Codex app-server
 
@@ -7202,12 +6777,12 @@ address of its own. Machines lists the services in that Environment's handover
    repository, whatever the letter case, carries its services; a repository only
    services name follows the declared ones, in the handover's order, with no path and
    not checked out. A service without a repository (the public entry, DNS-01) is not
-   listed. A repository of another owner, such as the public `Lazurio/CLIProxyAPI`, is
+   listed. A repository of another owner is
    read-only like every production repository. The catalog of every other Environment
    is unchanged.
 2. **Also where the Organization is not installed.** The handover is the authority for
    what runs on this Environment, independent of an Organization checkout. Matěj found
-   the reference Organization's services-01 with no Organization in its Folder: its
+   the reference Organization's service host with no Organization in its Folder: its
    Apps said only that there are no apps. Where the Folder holds no Organization that
    owns this Machine, the services form a group of their own (`serverServices`), in
    the shape of an Organization named as the handover names its owner
@@ -7232,16 +6807,9 @@ address of its own. Machines lists the services in that Environment's handover
    `lazurio organization list --json` and `POST /api/catalog` read them and so answer
    the same (the human table lists only installed Organizations), and every other
    reader of the catalog lists none. A page is `http://127.0.0.1:<page_port><path>`.
-4. **The page's path.** The handover carries only the port. Machines renders a page
-   for one kind, `ai-pool`: CLIProxyAPI's Management Center at `/management.html`
-   (`workloads/workspace-vm/service-unit.ts`). The Platform keeps that path per kind
-   (`servicePagePaths`, held by a test to that render), and a kind without a path has
-   no link, whatever port it names: a link to the wrong page is worse than none. This
-   is chosen over waiting for Machines to hand the path over, because the deployed
-   handover drives the link now and the schema is Machines', which the Platform vendors
-   unchanged. The follow-up is a `page_path` the Platform reads first and Machines
-   writes after, as with every new member (HumanAndMachine-ai/Machines#902); the
-   table then goes.
+4. **The page's path (amended 2026-12-16).** A service without a supported
+   page path has no link, whatever port it names. Omit retired subscription
+   services and their management pages even when reading an old handover.
 5. **The link.** A tile whose repository has one service page says "Otevřít stránku
    služby" in the link's blue and opens that page; with several, it leads to the
    repository's page; with none, it says that the repository has no app. The page
@@ -7270,7 +6838,7 @@ address of its own. Machines lists the services in that Environment's handover
    repository that is also a service's stays a read-only row without the link.
 9. **Words.** The wireframe's, in both languages ("Otevřít stránku služby", "Jen ke
    čtení", "Služba", "Běží v", "Stránka služby"); what a service is in a person's
-   words ("AI pool Organizace", "Brána AI"); no tooltip with mechanics. The folder
+   words (for example, "Databáze"); no tooltip with mechanics. The folder
    icon of a repository's tile is as large as a module's stone (#72).
 
 **Not in this addendum, each its own step:** the link from the other Environments of
@@ -7281,7 +6849,7 @@ the real answer to the Management Center's own "remember" of the key in the shar
 browser profile (until then the process holds it: nobody ticks it there); the
 Organization install on a services Environment. Addendum (c) gives Služby serveru's
 brokered identity read access to the Organization root precisely so that the standard
-install can run there; that it had not run on the reference Organization's services-01
+install can run there; that it had not run on the reference Organization's service host
 is a separate finding, and point 2 changes no install behaviour.
 
 | Alternative | Trade-off / disposition |
@@ -7291,36 +6859,15 @@ is a separate finding, and point 2 changes no install behaviour.
 | A route of the Launchpad's own that opens a service's page | A second way into the Environment browser beside Nová karta's open; rejected |
 | The page's path in the vendored schema now | The schema is Machines'; a receiver-first follow-up instead |
 | A page of its own for every production repository | Beyond 0209 point 6 and the final addendum; not chosen |
-| Show the services only where the Organization is installed | Hides what runs on this Environment whenever its Organization install has not run, as on the reference Organization's services-01; rejected: the handover is the authority for what runs here |
+| Show the services only where the Organization is installed | Hides what runs on this Environment whenever its Organization install has not run, as on the reference Organization's service host; rejected: the handover is the authority for what runs here |
 | The services group among `organizations`, with the owner's slug as its directory | Every reader of Organizations (module start and creation, settings, Composio, the Owner question, the Doctor) would take it for an installed one with a root that does not exist; rejected for a group kept apart, as the Personalspace group is |
 | The owner by its login, slug or `organization_key`, as the shell document finds it for the rail | A third rule for the same fact; replaced by `selectOwnerOrganization`, the one rule Organization settings and Composio already read |
 | The services in the owning Organization's Productionspace, or in a group of their own where it is not installed, their page opened through Nová karta's open (selected) | One core for the CLI and the page; no new interface; one tab per service by the hub's own rule; nothing that acts on an installed Organization sees the group |
 
-**Addendum 2026-11-05, plan LZD-0001 (root decision 0181, its amendment of
-2026-11-05, Lazurio/LazurioPlatform#859; Machines #1099): a Personal Environment's
-own AI pool is shown like Služby serveru's.** The amendment lets a person switch on
-an AI pool of their own in their Personal Environment, on its loopback only, and
-the Launchpad shows it "like a services Environment's pool, as the fork's read-only
-repository that opens its page on localhost in the Environment's browser". Machines
-names it in the personal branch's optional `services`: at most one `ai-pool` from
-`Lazurio/CLIProxyAPI` with its `page_port`, written only for a Platform release
-that reads it.
-
-1. **Where.** `serverServicesOf` gives a personal handover's `services` with no
-   owner; the catalog merges them into the Personalspace group's repositories by the
-   same rule (`withServiceRepositories`), also where the group carries a reason,
-   since the pool runs here whatever the Personalspace's state. No Organization and
-   no `serverServices` group ever gets it. A Folder without a Personalspace group
-   lists it nowhere: the pool is the person's, and placing it elsewhere would invent
-   a group for one tile.
-2. **What Apps shows.** The personal Workspace section has the pool's repository
-   tile after the modules (favourites first, as before), with the same tile, menu,
-   read-only page, "Otevřít stránku služby" and `/service/ai-pool` as point 5 to 7.
-   The section shows for the tile even without a module. Its kind reads "Váš AI
-   pool" / "Your AI pool" wherever the service is listed in the Personalspace group;
-   an Organization's stays "AI pool Organizace".
-3. **Unchanged.** A personal handover without `services`, every other Environment
-   and Služby serveru answer as before; the member is recorded nowhere in the Folder.
+**2026-12-16 amendment to the personal service entry of 2026-11-05.**
+Decision 0181 retires the personal subscription service. Its former repository
+tile, menu and management page are removed from the target catalog. Existing
+installations still require a separately verified migration.
 
 ## F33 — The workspace of an Environment is composed by the Dashboard from live GitHub rights (proposal, partly decided)
 
@@ -7508,6 +7055,9 @@ dependency tree (#124). Keeping the output of the preparation's processes (#125)
 
 ## F35 — Files: the Operator's Documents through the Launchpad
 
+For opening a document and attaching it to a draft,
+see [Chat and shared views](launchpad-development.md#chat-and-shared-views).
+
 **Decided by Matěj 2026-10-02 for milestone M3 of plan DEV-6637; implemented in this
 revision.** Operators of a Remote Environment who are not developers could not get
 finished files back to their computer. An office team working in Codex Desktop over SSH
@@ -7549,7 +7099,11 @@ download, a ZIP of a whole folder, and from the chat a link that opens in the br
      the page downloads through `/api/files/download` with it.
    - `GET /api/files/list?path=<folder>` answers `{ path, entries: [{ name, kind, size,
      modifiedAt }] }`, folders first, then names as people read them (numbers by value,
-     case and accents ignored); `size` is `null` for a folder.
+     case and accents ignored); `size` is `null` for a folder. *(Since F36's addendum of
+     2026-12-26: with `&contents=1` each entry also has `contents`, how many visible files
+     and folders a folder holds itself, `null` for a file, for a folder of more than 1,000
+     names and for one that cannot be read. The Files screen shows it; without the
+     parameter the answer is unchanged.)*
    - A download (`GET|HEAD /api/files/download?path=<file>` and the file case above;
      locally a `HEAD` needs the page's `Origin`, as every request but a `GET` does) is
      an attachment under the name it was asked for (through a link the link's name, as
@@ -7636,7 +7190,7 @@ download, a ZIP of a whole folder, and from the chat a link that opens in the br
 
 **Security.** File links ride the gateway session cookie: there is no token in a link,
 no public, anonymous or time-limited link, and a link opens only for someone who may sign
-in to the Environment ([hosted entry](hosted-entry.md#files-links-decision-f34)). An
+in to the Environment ([hosted entry](hosted-entry.md#files-links-decision-f35)). An
 upload is a state-changing request: the session and the same origin behind a gateway, the
 session token locally. Content goes out only as a sandboxed attachment, never sniffed.
 The rules and the realpath containment bound what the Launchpad hands to a browser; they
@@ -7677,7 +7231,78 @@ host, a foreign origin), `lazurio files link` inside and outside `~/Documents` w
 without an entry and from the real command line, and the Folder render on every preset in
 both locales.
 
+**Addendum 2026-12-03: the Downloads folder beside the Documents.** Files serves two
+folders of the account instead of one. The second is `~/Downloads`, shown as "Stažené" /
+"Downloads". It was chosen on 2026-12-03 for the downloads of the Environment browser (F39's
+addendum of 2026-12-01, which moves to `~/Downloads`): asked for consent to that change, the
+answer was to keep downloads in `~/Downloads` and have Files show that folder, and of the
+options offered the choice was "~/Downloads, Soubory ho ukážou". Matěj confirmed it on
+2026-12-09 in his own words: "Stažené soubory: do ~/Downloads a Soubory je ukážou, ano."
+`~/Downloads` is where browsers and tools download by default, so Files now also shows
+what agents downloaded outside the browser. Point 1's "one folder" becomes two; the rest of
+F35 stands for each.
+
+1. **One adapter, two places.** `openDocuments` takes a place (`documents`, the default, or
+   `downloads`) and opens `<home>/Documents` or `<home>/Downloads` by the same rules: a link
+   followed to its target, a target that holds the home, overlaps the Folder or lies on a
+   hidden path serves nothing, and only the folder itself is created when the page lists or
+   uploads into it. Every path inside follows the same path rules; a hidden name (such as
+   the Environment browser's `.incoming`) is neither listed nor served.
+2. **Addresses.** The Documents keep `/files` and `/files/<path>`, so every link printed
+   before stays good. The Downloads folder is `/downloads` and `/downloads/<path>`: a
+   regular file is its download behind the same admission, anything else the page. Every
+   API route takes `place=downloads`; without it, or with `place=documents`, it is the
+   Documents as before. Another value, or `place` given twice, is `query-invalid`.
+3. **The page.** "Dokumenty" and "Stažené" switch between the two places, the shown one
+   marked, in one bar with the folder's actions (upload, ZIP). The path shows only inside a
+   subfolder, under that bar, and starts with the place's name; at a place's top it would
+   only repeat the switch (#1503). Download, ZIP and upload work in both; an upload goes to
+   the place it began in, and a place's own archive is named after its folder
+   (`Documents.zip`, `Downloads.zip`).
+4. **`lazurio files link`** prints `/downloads/<path>` for a path in `~/Downloads`, and
+   `/files/<path>` for one in `~/Documents` as before; a path in neither is refused.
+5. **Agents** read in the manual that the Files page also shows `~/Downloads`
+   (`base-instructions-172`). Work products still go to `~/Documents/<task>/`.
+
+Tests: `tests/files-rules.test.ts` (the places' addresses and names),
+`tests/files-view.test.ts` (requests and crumbs of the Downloads folder),
+`tests/launchpad-routes.test.ts` (the routes of `/downloads`, a Documents folder named
+`Downloads`), `tests/launchpad-files.test.ts` (a Downloads link behind the session, the
+hidden `.incoming` refused, list, download, ZIP and upload with `place=downloads`, an
+unknown or doubled place) and `tests/files-link-cli.test.ts` (a link in `~/Downloads`, a
+hidden one refused).
+
 ## F36 — The Lazurio shell: one library in the Platform, served at `/.lazurio/shell.js` with `/.lazurio/shell.json`; the Launchpad is its first consumer
+
+**Scope across Chat distributions.** Read the rail and picker below with
+0179, 0185 and 0237 and the amendments to 0200, 0241 and 0248. The original
+branding and layout describe their time. See [Chat and shared views](launchpad-development.md#chat-and-shared-views)
+for the existing shell, the single panel in the planned client and the
+return to the same draft. The v1 interface remains unchanged.
+
+**Addendum approved for the target design on 2026-12-23.** The amendments to [0179](decision-register.md#0179--one-lazurio-shell-a-rail-and-the-chat--apps--automate-switch-no-top-bar) and [0185](decision-register.md#0185--the-shells-second-iteration-the-rail-switches-spaces-and-the-column-header-chooses-the-environment)
+would keep Platform as the sole source of the shell under [0237](decision-register.md#0237--one-source-of-the-shell-the-dashboard-loads-the-released-lazurio-shell-instead-of-keeping-its-own-copy).
+Platform would extend [v1](../src/shell/interface.ts)
+with optional tools and account elements and a shared readiness signal.
+Existing names and behaviour would stay intact. An incompatible change would
+require a new version announced to consumers in advance.
+
+Web Chat (Beta) would use only the public interface of `/.lazurio/shell.js`
+on its own origin. Only the shell would read `/.lazurio/shell.json`, combine
+Environment and account data and offer permitted routes to Apps, Automate,
+Environment Files (F35) and Integrations (F42). Project files stay separate.
+Chat would neither construct URLs nor define its own directory, access or pairing rules.
+Loss of access would invalidate pending selections. Returning from Apps
+would resume the same thread and draft after a fresh access check.
+
+The layout would switch as a unit only when explicitly enabled and both sides
+are ready. Where present, Chat would unmount `lazurio-rail` and
+`lazurio-column-head`, remove their spacing and stop moving the column into
+a mobile dialog. Disabling the mode, partial loading or an older client or
+shell would keep or restore the previous layout without adding the pair where
+it never existed. Without the shell, only standalone Chat with verified access
+could run. Language, theme and the `lazurio-buddy` frame would stay in place
+even without a personal assistant.
 
 **Decided by Matěj 2026-10-03 (plan DEV-6639, the Lazurio shell decisions, root
 decisions 0179–0180); implemented in this revision as a first cut.** It implements the
@@ -7757,9 +7382,9 @@ each of its origins.
    box-sizing: border-box; padding-left: var(--lazurio-rail-width, 0px); }`. Without
    the script the elements stay undefined and the width is 0. A host can take a click
    over: the elements send the cancelable, composed events `lazurio-navigate` (a link on
-   the document's own origin) and `lazurio-app` (a switch tab). The Launchpad uses them
-   to move without a reload and to pair the browser with T3 Code and MausBot on the way,
-   as its Chat and MausBot entries did.
+   the document's own origin) and `lazurio-app` (a switch tab). The Launchpad handles links
+   on its own origin without a reload. Links to Chat and Automate follow their
+   [recorded origins](#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs).
 6. **Vendoring.** The design system's `tokens.css` and the logo symbol are byte-for-byte
    copies at a pinned commit of `HumanAndMachine-ai/design-system-lazurio`. The brand
    fonts (Inter Tight, Geist Mono; Latin and Latin Extended; SIL OFL 1.1) are copies
@@ -7806,7 +7431,7 @@ each of its origins.
    open in the target shell.
 
 **Functional now:** the rail of this Environment, the Dashboard and account links, the
-gear into Settings, the jump list, the switch with pairing, the Apps home and column,
+gear into Settings, the jump list, the app switch, the Apps home and column,
 tiles that open apps, the module overview with its lifecycle, Settings and Files in the
 frame, both routes and their admission. **Facade until its source exists:** other
 Environments in the rail and their folders (the Dashboard fills them through the
@@ -8683,6 +8308,11 @@ release, without one of theirs. The Platform release with the tokens reaches the
 Environments before the fork release that uses them. MausBot does not change (0200
 point 5).
 
+*(Scope note of 2026-12-20: the amendment of 0200 of that day plans a second chat
+distribution beside `Lazurio/t3code` instead of renaming it. Where a distribution maps these
+tokens, the same order holds for it: the Platform release with the tokens before that
+distribution's release. This note changes no token and no interface.)*
+
 1. **What the shell declares.** `defineShellElements`, which `/.lazurio/shell.js` calls
    when it loads, declares the design system's tokens beside the brand fonts it has always
    declared (`installShellTokens`, `src/shell/tokens.ts`): one `<style
@@ -8837,9 +8467,8 @@ builds that section, which the root addendum lets ship before the tile.
    never a copy of that app's interface.
    - **Chat and Automate** come from the switch in the column head: `switchTabs` over
      this Environment's shell document. The person's account never changes this
-     Environment's own apps (F37 point 4). A start has its tab's address and name, and a
-     plain click sends the same `lazurio-app` event as the tab, so the page pairs the
-     browser with T3 Code or MausBot on the way, exactly as for the tab.
+     Environment's own apps (F37 point 4). A start has its tab's address and name.
+     A plain click sends the same `lazurio-app` event and follows the same link.
    - **Integrace and Soubory** are the column's items: the routes `/integrations` and
      `/files` (`integrationsPath`, `filesUrlPath`), opened within the page, named by the
      same message keys as the items (`integrationsTitle`, `filesTitle`). So a later
@@ -8877,9 +8506,9 @@ items in `index.html`; and the Apps home's parts in order, the starts after the 
 sentence and after the whole grid, also with a favourite. No starts appear for a
 personal space blocked for any reason, while the first run's line shows, or in an
 Organization. In Chrome (1440 and 900 px, Czech and English) against fixture Folders: a
-personal Remote Environment with and without modules, with MausBot (both apps opened
-through their pairing, `/pair#token=…` and `/pair#code=…`) and without it (Automate
-muted, a click goes nowhere); a workstation with Chat and Automate muted; another
+personal Remote Environment with and without modules, with MausBot (both apps opened)
+and without it (Automate muted, a click goes nowhere), a workstation with Chat
+and Automate muted, another
 account's Personalspace and the first paint before GitHub answered, both without the
 section; Integrace and Soubory opened their pages. These are no rendered-page CI gates
 (root decision 0178).
@@ -8960,7 +8589,7 @@ a workstation with and without its token; a work Environment never serves it);
 `tests/launchpad-chat.test.ts` (the link). In Chrome (1440 and 900 px, Czech and English)
 against fixture Folders with a stub GitHub: a personal Remote Environment held with no
 module (Workspace "zatím žádné moduly", the tile its only tile, the starts after it) and
-with modules (the tile last), the tile opening Chat in a new tab through the pairing with
+with modules (the tile last), the tile opening Chat in a new tab with
 `lazurio-prompt=new-personal-module&lazurio-org=<login>` and nothing copied; another
 account's Personalspace, with and without modules, with its status line and no tile; a
 workstation held, with and without a module, the tile copying the prompt and opening no
@@ -9020,20 +8649,20 @@ reopened it); the Organization's download ran before any AI was connected, stopp
 `root-not-found`, and "Vyřešit v Chatu" opened a Chat whose agent was not signed in; and
 the member, who could not fix the Organization's root, was still sent to Chat.
 
-1. **The basics, read live.** An Environment that signs in as its person is usable when it
+1. **The basics, read live.** An Environment that signs in as its person is fully set up when it
    has an AI an agent can work with, GitHub signed in as the person, and its content. They
    are checked from the Environment's own state, never stored, so every browser reads the
-   same. A basic provided ahead is done without the person: an Organization's AI pool, which
-   configures Codex with a provider that needs no OpenAI sign-in. A Team Environment's
+   same. For AI, verify each permitted provider independently (0201).
+   A Team Environment's
    brokered GitHub is the Organization's, and that Environment has no Začínáme at all (0188
    point 3, kept by the wireframe). *Since [F27's addendum of 2026-10-30](#addendum-2026-10-30-matěj-the-automated-environment-has-the-onboarding-of-a-work-environment) the
    Automated Environment has the same basics, its GitHub the persona's own account.*
 2. **Whether AI works, the CLIs say** (0201 point 6). `GET /api/ai` answers
    `{ kind: "ai", state, providers }` from Codex's own app-server (`codex app-server` over
    stdio, `initialize` then `account/read` without refreshing a token: an account works,
-   `requiresOpenaiAuth: false` is the Organization's) and `claude auth status --json`
+   `requiresOpenaiAuth: false` alone does not identify a working source) and `claude auth status --json`
    (`loggedIn`), run as the operator with PATH, home and the account's name, kept a minute,
-   `?fresh=1` asks now. `organization`, `connected`, `missing` only when every CLI answered,
+   `?fresh=1` asks now. `connected`, `missing` only when every CLI answered,
    `unknown` otherwise; unknown is never claimed missing. No flag or Organization setting
    is added. The sign-in itself (`lazurio tools login codex|claude`, task 742, F19's
    addendum of 2026-10-15) plugs in by changing this reading.
@@ -9082,16 +8711,13 @@ the member, who could not fix the Organization's root, was still sent to Chat.
 | Alternative | Trade-off / disposition |
 | --- | --- |
 | Keep the tour's `done` in the Folder's preferences | Survives a browser, but every change rewrites the agents' instructions and the revision; and a person's "later" is not the Environment's state. Rejected: the basics need no memory, they are read |
-| `codex login status` for the AI | No app-server, but it cannot see an Organization's provider that needs no sign-in (it says "Not logged in" under the AI pool). Rejected for `account/read`, which 0201 point 6 names |
-| A flag in the Organization's settings for "AI provided" | One more setting to keep true. Rejected by 0201 point 6: the CLI says it |
+| Only read `codex login status` | It may still report a revoked sign-in as valid. Use `account/read` (0201). |
 | Membership alone for who prepares the root | Simpler, but a Steward or Builder with `write` on the root can fix it too. Owner or `write` on the conventional root kept |
 | Keep the column line in Chat and Automate | It said one missing thing with its own buttons in two apps; the wireframe replaced it by one prompt to Začínáme in all three |
 | Hold the content back also while the AI could not be checked | Stricter, but a slow or failing Codex probe would lock a person out of their content with no way forward. Rejected: only a provably missing AI blocks |
 | Gate only the page, not the install route | Fewer moving parts, but a stale page, an older link or a script could start the content before AI. Rejected: the route refuses too |
 
-**Honest limits.** The AI step's sign-in is task 742 (F19's addendum of 2026-10-15): without
-the Organization's AI pool, a person reaches a connected AI only through it, so this change
-ships together with it. A Codex that answers `account/read` slowly (above ten seconds) reads
+**Honest limits.** The AI step's sign-in ships with task 742 (F19's addendum of 2026-10-15). A Codex that answers `account/read` slowly (above ten seconds) reads
 as unknown and holds nothing back. Who may fix the root is read on the conventional name
 only; a root under another name that the person can write still shows the Admin sentence.
 
@@ -9101,10 +8727,25 @@ the admission), `tests/content-view.test.ts`, `tests/content-routes.test.ts`
 (`root-access`), `tests/first-run-shell.test.ts` and `tests/shell-host.test.ts`; and in a
 browser (root decision 0178) on a local Launchpad in both languages.
 
+### F36 addendum of 2026-12-13: first task in Chat (0201, #421)
+
+Decided, pending delivery. In an assigned Work Environment, offer an ordinary
+link to the same Chat as the sidebar from the AI step and the tour’s GitHub
+prompt. Show it for a connected AI account when the Environment
+has a valid Chat target and no reported Chat failure. Keep the existing sign-in,
+retry and Admin guidance. Public demos, personal, team and automated Environments
+keep their existing paths.
+
+Opening the link leaves composing and sending to the member. It passes no
+prompt, starts no download and records no progress. On return, read the same
+live basics in the same order. Keep “Finish later”, direct links into Apps,
+the content gates and the separate repair action in point 6 above. Assignment,
+entry (0245) and repository permissions are unchanged.
+
 ### F36 addendum of 2026-11-11: a ChatGPT sign-in that no longer works reads signed out
 
-**Context.** In a pilot Organization two people moved their work Environments from the
-Organization's AI pool to their own ChatGPT accounts, and Codex then did not work while
+**Context.** In a pilot Organization two people signed in with their own
+ChatGPT accounts. Codex did not work and
 Lazurio offered no way forward. In one, `codex login status` still said "Logged in using
 ChatGPT", but Codex's `account/read` answered an error for a revoked refresh token; the
 probe read an answer without `result` as `unknown`, Začínáme said it could not check the
@@ -9128,10 +8769,7 @@ app-server's `account_processor/workspace_routing.rs` and the model provider's
   authentication", `-32600`.
 
 Each arises only where the configured provider requires an OpenAI sign-in: Codex checks a
-ChatGPT account only for such a provider, and a provider of the Organization's AI pool
-(`requiresOpenaiAuth: false`) has none. So the rule of 0201 points 4 and 6 holds: the
-Organization's AI is never offered a ChatGPT sign-in, and an answer that cannot be read
-still starts nothing. Začínáme then says "Přihlášení k ChatGPT tu už neplatí. Přihlaste
+ChatGPT account only for such a provider. An unreadable answer starts nothing. Začínáme then says "Přihlášení k ChatGPT tu už neplatí. Přihlaste
 se prosím znovu." ("The ChatGPT sign-in here no longer works. Please sign in again.") with
 both sign-ins and the sign-in by code; where Claude Code works, the step stays done and
 says the same beside the account, with "Přihlásit jiný účet" for ChatGPT. The sign-in
@@ -9142,8 +8780,7 @@ of the sign-in restarts the running services as F19 point 5 says.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
-| Treat every `account/read` error as signed out | Simpler, but an error that says nothing about the sign-in (a timeout, a configuration that did not load) under the Organization's AI pool would offer a sign-in that bypasses it. Rejected: 0201 point 4 |
-| Read `codex login status` as well | It says "Logged in" for a revoked sign-in and "Not logged in" under the AI pool (F36's addendum of 2026-10-15). Rejected |
+| Treat every `account/read` error as signed out | A timeout or invalid configuration does not establish account state. |
 | Run `codex logout` before the sign-in | Codex's sign-in already clears the stored one, and a logout would end a sign-in that might still work. Rejected |
 
 **Honest limits.** The messages were read in Codex's source, not captured from the pilot
@@ -9228,8 +8865,7 @@ What this changes, in both languages:
      and now wants no warning for it. What a click brings stays, short: where to finish
      the sign-in, Claude's code field ("Kód je odeslaný. Chvíli počkejte."), the accounts
      once connected, and a failure with "Zkusit znovu" ("Přihlášení se nespustilo." where
-     Codex did not say whether the Organization provides the AI; Chat's refusal without
-     the reason it guessed).
+     Codex could not confirm the account state).
    - **The marks.** Claude's is simple-icons@16.35.0 `claude` (CC0), the sprite's
      `i-claude`, filled in the button's colour, so it reads on the dark primary and the
      light secondary button alike. simple-icons has carried no OpenAI mark since 16.0.0
@@ -9446,8 +9082,9 @@ stood under `<lazurio-column-head>` in a row of its own.
    its band showing the lockup alone. The column's divider and the sheet's button name
    the same panel ("Šířka levého panelu", "Zobrazit levý panel").
 2. **The band is the Launchpad's, not the shell's.** Every app draws its own band with
-   its own name: Chat T3 Code's wordmark with the Lazurio badge (the T3 Code fork's
-   `SidebarChromeHeader`), Automate MausBot's (the MausBot fork), the Dashboard the
+   its own name. The original Chat band used T3 Code's wordmark with the Lazurio
+   badge (`SidebarChromeHeader`). The rebranding amendment of 0200 supersedes
+   that example for both distributions. Automate uses MausBot's mark and the Dashboard the
    Lazurio lockup from its own vendored design system. The toggle drives the host's own
    column, which the shell does not own, so a shell element would carry only markup and
    styles while every behaviour stayed the host's, and it would be one more promise of
@@ -9784,57 +9421,30 @@ Environment (Ring 0, point 12) or with the forks' parts.
 
 ### F36 addendum of 2026-10-22: Automate pairs itself as Chat does
 
-**Decided by Matěj (Organization Admin) on 2026-10-22 (plan DEV-6632).** Every click on
-Automate landed on MausBot's `/pair` page, "This browser is already connected. Open the
-app", and a browser that opened MausBot's origin directly (a bookmark, the switch from
-T3 Code, the Environment browser) without a session got the empty pairing form, a dead
-end. Point 5 kept pairing on the way through the switch; Chat stopped depending on it
-when T3 Code began to pair itself (the decision of 2026-10-17,
-[Chat entry](launchpad-development.md#chat-entry)). Automate now follows the same model.
+**Decided by Matěj (Organization Admin) on 2026-10-22 (plan DEV-6632).** MausBot
+pairs the browser on its own origin so a bookmark, the Environment browser and a
+switch from Chat all work alike. A browser with a session opens the app directly.
 
-1. **The route.** `GET /.lazurio/mausbot/pairing` answers `200` with exactly
-   `{"kind":"mausbot-pairing","code":"XXXX-XXXX-XXXX"}` and `Cache-Control: no-store`.
-   The code is minted as the click's is: MausBot's own `POST /api/auth/pairing` on its
-   recorded loopback port, by one function for both (`mintMausbotPairing`). It is never
-   logged, never in an error and never in a URL.
-2. **The guards are the chat self-pairing's.** Only a page's own script fetch
-   (`isOwnScriptFetch`, the rule of `GET /.lazurio/chat/pairing`), behind the same
-   admission; anything else is `403` with nothing minted. A query is `400`; any method
-   but `GET`, `HEAD` included, is `405`; `409` names `mausbot-unreachable` or
-   `mausbot-pairing-failed` as the click does; `404` without a recorded MausBot; Recovery
-   mode answers with its plain page.
-3. **MausBot redeems the code itself.** Its web client (Lazurio/OpenMausBot, branch
-   `lazurio/pair-straight-in`) asks the route on its own origin whenever it has no
-   session. The gateway already forwards every `GET` and `HEAD` of `/.lazurio/*` on
-   MausBot's origin to the Launchpad after its admission, with the Launchpad's Host and
-   only the session cookie, so Machines does not change.
-4. **The click stays.** Automate's click still pairs on the way: older MausBot builds
-   need it, and with the fork's change a paired browser passes straight through it. It
-   can go once every Environment's MausBot pairs itself, as Chat's can. *(Ended by the
-   [addendum of 2026-10-31](#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs):
-   the click no longer pairs.)*
+1. Without a session, MausBot requests `GET /.lazurio/mausbot/pairing` on its own
+   origin and redeems the code itself. The gateway forwards the request to the
+   Launchpad after [admission](hosted-entry.md#the-t3-code-link-chat).
+2. As for [Chat](launchpad-development.md#chat-entry), the Launchpad only
+   accepts a same-origin script fetch (`isOwnScriptFetch`).
+   `mintMausbotPairing` calls MausBot's `POST /api/auth/pairing` on its recorded
+   loopback port. The code travels only in the uncached response body. Keep it
+   out of logs, errors and URLs. The [route contract](launchpad-development.md#lazurio-mausbot-entry)
+   specifies the response, refusals and Recovery mode.
 
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| Auto-submit the prefilled `/pair` form in the fork | Pairs only the browsers that came through the click; every other way in still ends on the form |
-| A gateway-side pairing in Machines | A second minting place outside the Launchpad and a Machines release for something the forwarded namespace already carries |
-| The T3 Code model: the app asks the Launchpad on its own origin (selected) | One model for both apps; the fork change is MausBot's client only; the route is harmless before the fork's release, because nobody calls it |
-
-**Honest limits.** Before the MausBot release with the fork's change, nothing calls the
-route and Automate behaves as before. Verified by `tests/launchpad-mausbot.test.ts` and
-`tests/launchpad-recovery-page.test.ts`; a real gateway and a real Lazurio MausBot were
-not exercised in this change.
+This keeps one place for issuing codes. A second issuer in the gateway would
+duplicate it, and filling a form from a link would miss direct visits.
+`tests/launchpad-mausbot.test.ts` and `tests/launchpad-recovery-page.test.ts`
+cover the Platform side. They do not exercise a live gateway or MausBot.
 
 ### F36 addendum of 2026-10-31: the click into Chat and Automate no longer pairs
 
-**Decided by Matěj (Organization Admin) on 2026-10-31.** A click from the Launchpad into
-T3 Code took long: the page asked the Launchpad for a pairing, followed the link with
-the token, T3 Code paired the browser, and the whole page flashed three times. Once
-every Environment runs a T3 Code and a MausBot that pair themselves, the click stops
-pairing, for the speed of loading and switching. This ends point 4 of the addendum of
-2026-10-22 ("the click stays") and the click's pairing on the way that the decision of
-2026-10-17 ([Chat entry](launchpad-development.md#chat-entry)) kept for older T3 Code
-builds; the self-pairings themselves stay as they are.
+**Decided by Matěj (Organization Admin) on 2026-10-31.** Let each app check
+its session on arrival. This avoids an extra round trip and a flash of the
+pairing page on every switch.
 
 1. **The click follows the plain origin.** Chat's and Automate's links (the switch's
    tabs, the personal space's starts, Začínáme) are `t3codeOrigin` and `mausbotOrigin`
@@ -9846,34 +9456,27 @@ builds; the self-pairings themselves stay as they are.
    `#lazurio-prompt=<id>&lazurio-org=<login>` in the fragment, no token. The T3 Code
    fork keeps the link in the tab across its own pairing and reload
    (`captureLazurioPromptLink`).
-3. **The routes go.** `POST /api/chat/pair` and `POST /api/mausbot/pair` are removed and
-   answer as every unknown route does (`404`). The self-pairing routes, their minting
-   (`mintChatPairing`, `mintMausbotPairing`), Buddy's origin and the operator or
-   standard pairing are unchanged. `lazurio chat link` prints the plain T3 Code origin
-   and mints nothing (`pairing: false`, reason `t3-pairs-itself`; `--plain` is accepted
-   and changes nothing; the exit codes and the `--json` keys stay).
-4. **The version floor.** T3 Code pairs itself from `0.1.0-lazurio.3` (Lazurio/t3code#84)
-   and MausBot from `0.1.115-lazurio.7` (DEV-6673 M2). Below that, a click lands on the
-   app's own pairing page (T3 Code's, or MausBot's empty form) and the user has to pair
-   by hand. A Platform release with this change must therefore not reach an Environment
-   whose T3 Code or MausBot is below its floor: the release's rollout rules carry both
-   versions, and lanes still on older pins move T3 Code, MausBot and the Platform
-   together.
-
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| Keep the click's pairing (until now) | Harmless for a paired browser in function, but a round trip and the app's pairing page on every switch, the slowness the Admin reported |
-| Pair only when the app says it has no session | Needs a question to the other origin before the navigation, a second mechanism for what the app already does itself |
-| Follow the plain origin, the app pairs itself (selected) | One way of pairing for every way in; nothing on the way; needs the version floor in the rollout |
+3. **The CLI.** [`lazurio chat link`](launchpad-development.md#chat-entry)
+   returns the same plain Chat origin without issuing a credential.
+4. **The version floor.** The minimum versions for browser self-pairing are
+   `0.1.0-lazurio.3` for Lazurio Chat (Alpha) (Lazurio/t3code#84) and
+   `0.1.115-lazurio.7` for MausBot (DEV-6673 M2). Earlier builds can leave
+   the browser on the pairing form. Enforce both floors in the rollout rules
+   and upgrade older pins together with the Platform. Compare Chat versions
+   only within the [selected distribution](update.md#chat-distributions).
 
 **Honest limits.** Verified by `tests/launchpad-app-click.test.ts` (a real page in
 headless Chrome: a plain click on Chat and on Automate lands on the plain origin and no
 pairing route is asked), `tests/launchpad-chat.test.ts`, `tests/launchpad-mausbot.test.ts`
 and `tests/chat-link-cli.test.ts`. A real gateway, a real T3 Code and a real MausBot were
-not exercised in this change. Machines' qualification item for `lazurio chat link`
-still expects a pairing link and follows in Machines.
+not exercised in this change.
 
 ### F36 addendum of 2026-11-05: a new module explains itself, a member asks the Organization Admin, access is checked at once
+
+**Target amended 2026-12-17 by [0254, point 10](decision-register.md#0254--sign-in-and-access-the-passport-each-organizations-door-and-what-follows).**
+The Owner check and the request path below describe the installed flow. The approved
+member path changes Apps and the command together, with no automatic Team grant.
+The creator takes responsibility under 0232. Publication still follows 0249.
 
 **Decided by Matěj (Organization Admin) on 2026-11-05, after two meetings of that day where
 people asked what a module is, who creates one and why a module they were given does not
@@ -10225,6 +9828,370 @@ check (root decision 0178) of Chat and Automate on a dark device comes before th
 Verified by unit tests: `tests/theme-palettes.test.ts` (Lazurio's dark values are the dark
 scheme's, resolved over the tokens; text 4.5:1 and graphics 3:1 in dark),
 `tests/apps-view.test.ts` (the vendored file's recorded hash).
+
+### F36 addendum of 2026-12-05: the personal space becomes a target of the Marketplace (root decision 0261)
+
+Point 6 of the addendum of 2026-11-05 said "Šablony zatím přidáte jen do Organizace." and
+that the personal space as a target is not built. Root decision 0261 decides it: a template
+release goes into the personal space through the same adoption as into an Organization,
+with `lazurio module create personalspace/<module>` and the release's own
+`docs/adoption.md`. There are no Teams, no Owner check and no production, and the person
+holding the Personalspace confirms the plan. The pieces follow in their own pull requests;
+until each is merged the shell keeps saying what it says today:
+
+1. the restoration of a personal module's data at its start, by the same mechanism as an
+   Organization's;
+2. a personal adoption in the templates' `docs/adoption.md`: Mission Control and Deals
+   first, then Design System, with another slug where the template's is reserved (#1436);
+3. the dialog's personal target and its prompt, for the releases those templates qualify;
+4. groups of personal modules as one file of the Personalspace in the shape of
+   `settings.workspace.tabs` (#751).
+
+Each of these pull requests says which personal branch of the code it removes or joins to
+the Organization's, as 0261 requires.
+
+### F36 addendum of 2026-12-23: a Chat with its own left panel draws the shell's tools and profile in it
+
+The planned web Chat keeps one left panel of its own (root decisions 0179 and 0185;
+[Chat and shared views](launchpad-development.md#chat-and-shared-views)), so it has no
+place for the rail. This is the shell's part of the target design approved on 2026-12-23
+(the amendments of [0179](decision-register.md#0179--one-lazurio-shell-a-rail-and-the-chat--apps--automate-switch-no-top-bar)
+and [0185](decision-register.md#0185--the-shells-second-iteration-the-rail-switches-spaces-and-the-column-header-chooses-the-environment),
+#1695). The shell still decides what is offered, where it leads and who may
+see it; Chat only places it. This is an addition to interface v1, **off unless the Machine
+handover permits it** (point 1), so no page changes without that permission.
+
+1. **One optional member permits it.** `chatPanel: true` in `lazurio.shell.v1`, beside a
+   current Environment, kept only when true. Absent or false, the panel is off. A
+   Launchpad sends it only while the Machine handover carries `entry.chat_panel: true`
+   (Machines #2120, [the hosted entry](machine-handover.md#the-hosted-entry-decision-f16))
+   for the Launchpad and Chat its Folder records. It reads the handover on every read of
+   the document and the Folder records no copy, so a withdrawn permission, or a handover
+   that is missing or refused, is off at the next read. The permission is never inferred
+   from a version, a name, a folder or an address.
+2. **`subscribePanel(listener)`** calls the listener with a boolean at once and on each
+   change, and returns the end of the subscription, as `subscribeAppsLocale` does. It is
+   true only while the page's own document, read since the page was last shown, permits
+   the panel. A refused or failed read, the permission withdrawn, nobody signed in and a
+   departing page make it false. It is false already at `pagehide`, so a page restored
+   from the back/forward cache offers nothing until its document is read again.
+3. **`<lazurio-tools layout="rows|tiles" lang>`** links Apps, Files and Integrations of the
+   current Environment, and Automate where it has it. A public Environment shows no
+   Integrations, as its Launchpad does not.
+4. **`<lazurio-profile layout="row|icon|none" lang>`** opens the Environment's Settings, the
+   list of every Environment, the account settings and, only where the gateway supplies
+   `signOut`, the sign-out as a plain link. `show()` opens its menu and
+   `showEnvironments()` that list, for a control of the host such as a button in its
+   header. The list is the rail's own (`Switcher`), and ⌘⇧E / Ctrl+Shift+E opens it once,
+   before the app sees the keys.
+5. **Only what is verified now.** Both elements draw the document merged with the account
+   the page was just answered, never the account this origin remembers. After every
+   return the account is asked again (`refreshFrame`); until it answers, and when it
+   refuses, the list holds only what the page's own document names. An open menu or list
+   follows, and closes when the panel stops being ready.
+6. **The last Environment used stays reported.** The panel replaces the rail and the
+   column head, which carry root decision 0185 S8 ("The last Environment" above). It
+   reports through the same path and only once per full page load
+   (`src/shell/last.ts`, `state.ts`), as `chat`: after the page's account read answered
+   with an account, never without one and never while the panel is off. Nothing else is
+   sent or stored.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| On wherever the script has the export | A release of the Platform would then change Chat by itself; rejected for an explicit permission |
+| Chat draws the links and the list from the documents | A second source of routes, access and words in a fork; rejected (point 5 of F36) |
+| Drawing from the remembered account at once, as the rail does | Faster by one read, and could offer an Environment the person has just lost; rejected for the panel, the rail is unchanged |
+
+Verified in a real browser
+(`tests/shell-viewer-browser.test.ts`), by unit tests (`tests/shell-panel.test.ts`) and with
+a local build of the consumer (Lazurio/lazurio-chat#22) over synthetic data.
+
+### F36 addendum of 2026-12-26: a screen of the Platform inside Chat
+
+Apps, Files and Integrations of the Launchpad belong inside Lazurio Chat, as Settings does,
+and not on pages Chat leads away to. Two ways were built and compared: the Platform's page
+in a frame, and the Platform's component loaded into Chat's own page. An owner approved the
+frame on 2026-12-26, with the condition that it is proved on Files before more screens
+stand on it (Verified, below).
+
+1. **`<lazurio-screen screen at lang>`** (interface v1, additive) frames the Launchpad's
+   page `/screen/<name>` on the origin of the current Environment's Launchpad. `screen` is
+   one of `screenNames`, `at` a place inside it: one string whose meaning only the screen
+   knows, the empty one its start. The event `lazurio-screen` says where the screen wants to
+   go (`{kind: "navigate", at}`) or that Escape was not used in it (`{kind: "close"}`).
+   The host says the rest by attributes that are there or not: `compose` (point 3); `phone`,
+   that Chat shows itself as on a phone, which a frame narrower than its window cannot tell
+   by itself; and `fit`, that the screen is one part of a page of Chat. With `fit` the page
+   draws no margins and no scrolling and says how tall it is, and the element is as tall.
+   Only `settings` can be such a part, one section of it among Chat's own. Any other screen
+   fills its place and scrolls by itself, with `fit` as without.
+2. **Chat owns the address, the history and the way back.** The page never touches either.
+   It asks, Chat changes its own address and sets `at` again. A folder is therefore one step
+   of one history, and a reload, a copied link and Back work as everywhere else in Chat.
+3. **The Platform owns the data, the access and what is drawn.** The page reads the
+   Launchpad same-origin. No message carries a session, a token, an address outside the
+   screen or anything of a conversation. Chat hands over the language, whether it is dark
+   and its colours under the names both have (`screenThemeRoles`), each checked before it is
+   used. Until the page has them it draws no ground of its own, so that Chat shows through
+   and a dark one never flashes white. One text may go the other way (approved by an owner on
+   2026-12-27): where the host declares `compose`, the screen may hand it a text of at most
+   16,384 characters, which Chat puts unsent into the field of a new conversation
+   (`{kind: "compose", text}`); the person sends it.
+4. **Only the Environment's own Chat may place a screen.** The page's `frame-ancestors`
+   names that origin alone, and the page answers only it. The page and its files exist only
+   where the handover permits Chat's own panel (the addendum of 2026-12-23), elsewhere they
+   are 404. It loads nothing from other origins, with one exception, approved by an owner on
+   2026-12-27: Apps shows the pictures of templates from the template's public repository at
+   the offered commit, as the Launchpad's Marketplace does, and sends no referrer. The frame
+   is sandboxed: no navigation of the app around it, and a tab opened from it is a normal
+   one.
+5. **Silence is said outside the frame.** A page that is not `ready` within 5 seconds of being
+   asked for, one of another protocol version and one that lost its session are covered by the
+   element's own words, with the way to open the page in a tab and to try again. A page is
+   `ready` once the code of its screen has loaded. Coming back from that tab
+   tries again by itself. A screen this release does not have is said in the same place, so a
+   newer Chat works over an older Platform; an older Chat over a newer Platform places no
+   screens and its panel leads to the Launchpad's pages as before.
+6. **A sensitive step gets a tab of its own**: signing in, a consent, a key or a password, a
+   payment, a removal that cannot be undone. The frame shows its state and leads there.
+7. **`<lazurio-tools screens current>`** takes the addresses of the screens the host draws
+   itself, on its own origin, and the one it shows. Its links to those lead inside the app.
+   `<lazurio-profile screens>` takes the same: with `settings` in it, the Settings of the
+   Environment in the person's menu are the host's own, so that there is one Settings.
+8. **What a screen saves holds in Chat at once** (approved by an owner on 2026-12-27). Where
+   a save may change what the Environment's document tells every app, its theme or its
+   language, the page says `changed` and the element reads the document again, as it does
+   when the app is shown again. Chat takes the language, and of its own themes the one with
+   the same id, unless the person picked another one in Chat.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The Platform's component in Chat's own page | No frame, its keys and its scroll are the app's. It also needs the Launchpad's API open to another origin, runs the Platform's code with Chat's session, and ties the releases of both together; rejected as the first choice, kept as the way out if the frame fails |
+| Writing the screens in Chat | A second Launchpad in a fork, with every rule and access check twice; rejected |
+| The frame keeps its own history | Back then walks two histories in an order no person can tell; rejected |
+
+Verified in a real browser by `tests/shell-screen-browser.test.ts` over a real hosted
+Launchpad on two origins, by unit tests (`tests/shell-screen.test.ts`,
+`tests/launchpad-web.test.ts`) and in the consumer (Lazurio/lazurio-chat#41). Not verified
+yet, and needed before a release: Safari on a Mac and an iPhone, Lazurio App, and the real
+gateway of an Environment.
+
+### F36 addendum of 2026-12-27: no other origin frames the Launchpad's own pages
+
+Point 4 of the addendum above says who may place a screen, and F47 point 1 who may place
+Nová karta. The Launchpad's other pages behind the gateway (Apps, Files, Settings,
+Integrations, Trezor) said nothing. Another site gets no session in a frame, the gateway's
+cookie is `SameSite=Lax`. A page on another host under the same registrable domain does,
+an application of any other Environment included: it could place the signed-in Launchpad in a
+frame and lead a click into it.
+
+Everything a hosted Launchpad answers therefore carries `Content-Security-Policy:
+frame-ancestors 'self'`, Recovery mode included. `/new-tab` and `/screen/*` replace it with
+their own lists, a downloaded file with its `sandbox`. No app of the Environment framed any
+other page: Chat, Automate and Buddy place Nová karta, Chat also a screen, and the view of a
+remote tab is on the browser's host with its own list (F39 point 8). The Launchpad on a
+person's own computer serves its pages as before; they do nothing without its token.
+
+Verified by `tests/launchpad-hosted.test.ts` and `tests/launchpad-recovery-page.test.ts`.
+
+### F36 addendum of 2026-12-29: the product's name switches between Lazurio Chat and Lazurio Bots
+
+An owner decided on 2026-12-27 that MausBot is called Lazurio Bots beside the new Chat,
+because "Automations" are T3 Code's scheduled tasks there, and on 2026-12-29 that a person
+opens it from the name Lazurio Chat instead of a row of the panel. The way back is the same
+on the Bots' own address. It holds only where the document has `chatPanel` (the addendum of
+2026-12-23); anywhere else no page and no word changes, "Automate" included.
+
+1. **`<lazurio-product active="chat|automate" lang>`** (interface v1, additive) draws the
+   mark and the name of the product the page is. Where the current Environment has the other
+   one too, the name is a button with a menu of both: the current one, marked, leads to `/` of
+   its own origin and announces `lazurio-navigate`; the other one is a plain link to its own
+   address in the same tab. Without the other one the name alone is that link to `/`. The
+   host says where the person is and places the element; what it offers and where it leads
+   is the shell's.
+2. **It looks like the name it replaces.** The size is in the host's `rem`, the typeface is
+   inherited and the colours are the roles, so Chat's header moves nothing but the arrow. In
+   a narrow column the name is cut before the arrow.
+3. **It reads the page's document only.** It names no other Environment and nothing of the
+   account, so unlike `<lazurio-tools>` and `<lazurio-profile>` it does not wait for the
+   account and keeps what it shows while a read fails.
+4. **`<lazurio-tools product>`**, an attribute that is there or not, says the host has the
+   switch. The rows then leave out Automate. The tiles keep it as Lazurio Bots, because a
+   phone has no such header. A host without the attribute, such as an older Chat, keeps
+   Automate in both.
+5. **`<lazurio-column-head active="automate">` draws the switch itself**, above the picker,
+   in place of Chat · Apps · Automate, so MausBot needs no release of its own. Its gear and
+   its setup prompt lead to that Chat's Settings (`/settings/lazurio/environment` and
+   `/settings/lazurio/start` on the origin of `apps.chat`). A `settings` the host sets still
+   wins. Apps and an older Chat keep their head.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Chat draws the menu itself | The second side would need the same in the MausBot fork, with its own rule for who has Bots; rejected (point 5 of F36) |
+| Both links always, the missing one disabled | An offer of something the person cannot use; rejected |
+| Renaming Automate everywhere | People with the older Chat would lose a name they know; rejected |
+
+**Honest limits.** On the Bots' page the shell still leads to the Launchpad in three places:
+the list of Environments and the rail, for an Environment without Bots; the meeting with
+Buddy in his bubble; and Nová karta, which is the Launchpad's page in a frame. MausBot's own
+sign-in card for AI also leads to the Launchpad's Začínáme. None of them changes here.
+
+Verified in a real browser on two origins by `tests/shell-product-browser.test.ts`, by unit
+tests (`tests/shell-panel.test.ts`, `tests/shell-interface.test.ts`) and in the consumer.
+
+### F36 addendum of 2026-12-29: a step of a screen has a page of its own, not the Launchpad's old one
+
+Approved by an owner on 2026-12-29: a person who works in the new Chat never has to come to
+the old Launchpad, as they did when connecting an app. Point 6 of the addendum of 2026-12-26
+holds: a sign-in, a consent, a key or a password and a removal get a tab of their own, never
+the frame. This changes only what is in that tab.
+
+1. **A step page shows one step and nothing else.** The Launchpad serves it at
+   `/step/<screen>?at=<step>` from the same package, components and API as the screens, only
+   where it serves them (elsewhere 404), and behind the same admission. At the top it says
+   which Environment it is and what is done there.
+2. **Nobody frames it** (`frame-ancestors 'none'`), and the page itself does nothing in a
+   frame. Its other headers are a screen's; it may itself show one other origin, the
+   Environment browser's, for a sign-in that has to run there.
+3. **Nothing about the step leaves it.** The address says which step it is, never a secret
+   and never how it went. A sign-in started by the page (`return: "step"`) comes back from the
+   service through the Launchpad's callback and a redirect to the page, so that neither a code
+   nor a refusal stays in the address or the history. The page asks the Launchpad how it went.
+4. **It wears what Chat wears.** The frame and the step page share an origin, so the frame
+   keeps the last language, darkness and colours Chat said in the browser's storage, and the
+   page checks them as a message of Chat is checked. Without them it takes the Environment's
+   language and the device's darkness.
+5. **Both ends say the result.** The page says it and closes itself where the browser allows
+   that. The screen in Chat follows the sign-ins this browser began and says what became of
+   them also when the page was closed or the service leads nowhere back, as Composio's does.
+   For that the shared storage keeps the app and the sign-in's handle, which only an admitted
+   person can use, and never a result.
+6. **A person's press goes straight to the service** where there is nothing to fill in or to
+   decide. The tab is opened by that press and moves on by itself, so no browser blocks it. A
+   newer sign-in of the same app ends the one before it.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The steps inside the frame | The person cannot see whose page takes their key, and a service refuses to be framed; rejected with point 6 of 2026-12-26 |
+| Restyling the old pages | They show the whole Launchpad around one step, and leaving it leads further into it; rejected |
+| A window opened by a script | Browsers block it, and Lazurio App has no such window; rejected |
+
+What Connections does so: signing in to an app, directly or through Composio, and to a tool,
+an Application or an own MCP server; adding, changing and removing such a server, whose keys
+are typed there and go to the Launchpad once; and disconnecting an account. An own server
+whose first sign-in was not finished can be signed in to again; before, it had to be removed.
+What no person does by hand stays an agent's: a tool that an agent sets up, and what only an
+Admin makes available, open as a prepared text for a new conversation.
+
+What Settings do so: signing in to an AI provider, in the Environment browser or by a code;
+allowing agents to send people messages without approval, which its page explains first and
+never offers as switched on; pairing a phone, with the restart of Codex it may need; adding the
+key of a device; connecting a computer; and removing a phone, a key or a computer for agents.
+The page that connects a computer is also what the agent on that computer reads: the prompt
+leads to it, and it has the form and the settings under the names the prompt uses, as the
+Launchpad's page of SSH does (F49). GitHub is the tool's step of Connections, not a second one. What is
+not sensitive is done right in the section: Buddy's name and how he speaks to the person, the
+content of the Environment with its automatic start, and the facts for support. Only Recovery
+still leads to the Launchpad's own page, because it is there for when Chat does not run. A step
+that changed something says so to the other tabs of the browser, and what they show from the
+Launchpad is read again at once.
+
+**The vault** has four such steps, at `/step/settings?at=vault/…`: `connect` (the person's own
+Bitwarden), `invite`, `disconnect` and `request/<id>` (an agent's secret request, F54). They
+follow the rules and the API of the Launchpad's page of the vault, so root decisions 0198 and
+0203, F53 and F54 hold unchanged. What a person types stays in the input alone, goes once in the
+body of one request, and no field is filled in beforehand. The keys and the password of the
+agents' account leave the page as they are sent, also when they are refused; a request's values
+stay after a refusal, as on the old page, and go once they are saved. The vault itself opens at
+its own address, as before, and the steps for the Bitwarden extension take no secret, so they are
+in the frame.
+
+The old pages stay as they are for every Environment without the new Chat. Verified in a real
+browser by `tests/connections-step-browser.test.ts` and
+`tests/connections-manage-browser.test.ts` over a hosted Launchpad on two origins with
+stand-ins for the services, by `tests/settings-step-browser.test.ts` and
+`tests/settings-devices-browser.test.ts` the same way, by `tests/vault-step-browser.test.ts`
+with a stand-in for Bitwarden, and by `tests/launchpad-web.test.ts` and
+`tests/integrations-routes.test.ts`. Not verified: real accounts of the services and of
+Bitwarden, Safari and Lazurio App.
+
+### F36 addendum of 2026-12-29: Chat's panel announces a newer Lazurio
+
+The new Chat has no card of the update that Apps has at the foot of its column, so a person who
+never leaves Chat did not learn of a newer version. `<lazurio-profile>` now says so.
+
+1. **One optional member.** `updateTo` of `lazurio.shell.v1` is the version the current
+   Environment can be updated to now, and nothing else. A Launchpad sends it only with
+   `chatPanel`, never on a public Environment, and only while its pill has an update to start:
+   not while one runs, where the state cannot be read or where a new installation is needed. A
+   version longer than the document takes (64 characters) is left out, so it costs only the
+   notice. It comes from the disk and the update's unit as the pill does, never the network, and
+   the shell reads its document no more often than before: at load and when the page is shown
+   again.
+2. **A card above the profile**, in its `row` layout, says "See the update" and the version. It
+   leads to the Environment's Settings, where the update is, and starts nothing: Chat's origin
+   passes only reads to the Launchpad. Once in 9 seconds it lights up briefly, never under the
+   pointer or the focus, with reduced motion or in a narrow window.
+3. **Later** leaves a dot at the profile, which names the version. The menu of the profile leads
+   to the same place either way, also from a phone's header, where there is no card. The browser
+   remembers the version on Chat's origin, so a later one announces itself again. Later in
+   Settings is remembered apart, on the Launchpad's origin.
+4. **Only the elements draw it**, so no Chat has to change. What Chat draws itself, such as the
+   phone's own button to the menu, has no dot.
+5. **Its whole width.** Chat keeps a control of its own beside the profile, and the card was
+   narrower by it. A host may say how much room that is in the property
+   `--lazurio-profile-aside`, and the card takes it too. Unset, nothing changes.
+
+Verified in a real browser by `tests/shell-product-browser.test.ts`, on a running Launchpad by
+`tests/shell-panel-permission.test.ts` and by `tests/shell-panel.test.ts` and
+`tests/update-pill.test.ts`. Not verified: a real update, the real gateway, Safari and Lazurio
+App.
+
+### F36 addendum of 2026-12-29: an old address of the Launchpad leads to its place in Chat
+
+By the same approval. Bookmarks, messages, agents and the apps around Chat hold addresses of
+the Launchpad's own pages. Where Chat has the same thing, such an address now opens it there.
+
+1. **The Launchpad's server redirects** (302, never stored) after its admission, only where the
+   handover permits Chat's left panel, as for the screens, and never on a public Environment.
+   Elsewhere nothing changes.
+2. **Only while Chat answers this person.** The server asks Chat for its description
+   (`/.well-known/t3/environment`) through the gateway, with the person's own session and for
+   1.5 s at most. Anything else than that description leaves the Launchpad's own page, so
+   nobody ends at a dead address. Nothing is remembered.
+3. **One pure rule says where** (`src/launchpad/chat-pages.ts`), and only for what Chat has:
+   Apps and an application's page, templates, Files with the Downloads, Connections with one app
+   of them and the Tools, the vault and the sections of Settings. The form of an own MCP server
+   and an agent's request for a secret lead to their step pages. The address of a file (F35)
+   stays its download, which an agent hands over as a result; a folder's leads to Files. What
+   has no place as exact stays: Recovery, being there for when Chat does not run, one offer of
+   the Marketplace, the memory map, a service's page and any address the Launchpad does not know.
+4. **Only a page of a whole tab with nothing asked of it.** A frame, the API and an address with
+   a query stay. A query is also how Chat says that it means the Launchpad's own
+   page (`ownPage`): its links to what only that page can do, and a screen that did not load.
+   Where the navigation came from cannot decide. The worker of the offline guide (F41) passes
+   on every navigation as the Launchpad's own, also a typed one.
+5. **Lazurio App follows the browser from 0.1.16.** Agent Desktop can then offer the same
+   Environment from Chat or the Launchpad. Older versions, including the 0.1.16 nightly,
+   and unrecognized App versions keep the old pages.
+6. **What only an old page can do has a link in Chat.** Its menu is out of reach once its
+   addresses lead to Chat. Settings → Environment lead, on a personal Environment, to the
+   memory map; Tools to the versions, places and notes for agents. Each says `ownPage`, and a
+   test of each screen holds the list. The tour has no link on purpose: it shows the old
+   interface. The update of Lazurio needs none: Settings → Environment do it themselves
+   (`docs/update.md` "Surfaces").
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Change every link where it is written | Saved and sent addresses stay, and so do those of agents, Lazurio Bots and other Environments; rejected as the only way |
+| The page redirects itself by a script | The old page shows first, and each of its frames and modules would have to know when not to; rejected |
+| Keep in the Launchpad whether Chat runs | A state that is wrong just when it matters; rejected |
+
+A fragment reaches no server, so "Meet Buddy" of his bubble opens the start of Settings, where
+that step is, and not the dialog itself. The old page drops the query from its address, so a
+reload of it leads to Chat. Verified by `tests/launchpad-chat-pages.test.ts` and in a real
+browser, with the offline guide's worker and without it, by `tests/chat-pages-browser.test.ts`.
+Not verified: Safari, Firefox and an Environment's real gateway.
 
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
@@ -10759,6 +10726,88 @@ and its address). `bun scripts/preview-launchpad.ts hosted cs|en <port> steward
 shared-apps` shows both with a stand-in account relay. Installed consumers receive it
 only through a qualified Platform release, and colleagues reach an application only
 once the Dashboard, Auth and the gateway (LZD-0009 M3 to M5) are deployed.
+
+### Addendum 2026-12-07 — the rail reads the account again when the page is shown again
+
+**Proposed by Matěj on 2026-12-04, from Lazurio App on macOS:** the rail sometimes
+shows only the Environment it is on, and stays so. The cause is the bounded read
+of the addendum of 2026-10-09: when its cycle ends without an account, the page
+never asks again, and Lazurio App keeps one page open for hours, so one bad
+moment at start (an Environment waking up, a slow owner, a short network loss)
+lasts all day. Viewing an Environment you are not the assignee of shows it
+plainly, since only the assignee's page may draw the remembered account.
+
+1. **Again when shown, only after a transient end.** `readAccountJson` now says
+   how a cycle ended without an account (`AccountReadFailure`): `transient` after
+   the retries were spent on a timeout, an unreachable gateway, `408` or `5xx`;
+   `final` for a refusal, no relay, an answer that is no JSON, or a re-entry.
+   Where the page's read ended `transient`, the events that already read the
+   page's document again (F36's addendum of 2026-10-18: visible again, focus,
+   `pageshow` from the back-forward cache, `online`, at most once a second)
+   start one more bounded cycle (`retryPageAccount`, `retryAccount`). A `final`
+   end stays final for the page, as before.
+2. **No poller.** Nothing reads on a timer; a page nobody looks at reads
+   nothing, and each new cycle is the same bounded one (at most three attempts).
+3. **The rail only.** Apps keeps the answer it read as it loaded and its local
+   favourites fallback, so a later read never overwrites, uploads or discards a
+   favourite edited meanwhile; Apps' deliberate recovery stays with #275.
+   Settings → SSH's "added by" label, which asks `pageAccountJson` when shown,
+   may get the newer answer; it is a label and grants nothing.
+4. **Nothing else changes.** No element, attribute or member of
+   `lazurio.shell.v1` or `lazurio.account.v1` is added; the gateway and the
+   Dashboard are untouched. The answer still updates the rail, the last
+   Environment report and the viewer as the first read would have.
+
+Tests: `tests/shell-account-recovery.test.ts` (a cycle's transient and final ends;
+the state reads again once after a transient end, never while a read runs, after
+an account or after a final end) and `tests/shell-account.test.ts` (an answered
+page read is never read again). Installed consumers receive it only through a
+qualified Platform release and their normal update lane.
+
+### Addendum 2026-12-13 — an Environment the Dashboard does not know yet is read again when shown
+
+**Decided by Buddy for Matěj on 2026-12-13, within his mandate and as reversible**
+(HumanAndMachine-ai/Machines#2037, issuecomment-7674184469; #1597).
+
+**What was observed.** Matěj had to reload the page to see a newly added Environment
+in the switcher.
+
+**What this addendum addresses.** One cause that can produce that observation. A
+page inside an Environment the Dashboard has no card for yet gets `403` with
+`{"error":"environment_unknown"}` on its one read. That end was final for the page,
+so the card a release added later never reached the page that stayed open. On
+2026-12-13 the Dashboard's log shows this answer for the new Environment's client
+before the release that carded it. The log does not show that this case was the one
+Matěj saw.
+
+**What it does not address.** A page in *another* Environment whose read already
+answered with a list that lacked the new card. That page keeps its older list until
+it loads again: nothing here reads after a successful read, and there is still no
+poller.
+
+1. **One refusal becomes transient.** A `403` whose body is the Dashboard's
+   `{"error":"environment_unknown"}` ends the cycle `transient`, so the page reads
+   again when shown, as after a timeout (the addendum of 2026-12-07). It is not
+   retried within the cycle, because the answer will not change within a second.
+2. **Only that body.** The shell reads only a `403`'s body, and stops reading past
+   1 024 bytes, so a longer or endless body is never read to its end. It parses
+   what it read as JSON. Anything else stays `final`: another reason, a longer or
+   unreadable body, a `401`, a `404`. The remembered account is forgotten in
+   every case. Every other error body is still released unread.
+3. **Nothing else changes.** There is still no poller and no read in a hidden tab.
+   The page reads again only on the events of the addendum of 2026-12-07, at most
+   once a second. The remembered account is still forgotten on the `403`. The
+   Dashboard and the gateway are untouched: the account API already names an
+   unknown Environment so, and the relay passes every answer but a `401`
+   unchanged.
+
+Tests: `tests/shell-account-recovery.test.ts` (the `environment_unknown` body ends
+`transient` after one call and forgets the remembered account; another reason, a
+bare string, a body over the limit, a `404` and a `401` with that body stay final;
+a body that keeps arriving past the limit ends the read at once and stays final;
+an unreadable body forgets the account and stays final; the page reads once, never
+while hidden, and once more when shown).
+Installed consumers receive it only through a qualified Platform release.
 
 ## F38 — The Environment browser of a Remote Environment: one Chromium, a window per thread, a view behind the gateway
 
@@ -11477,7 +11526,8 @@ takes it.
    - **Refused, with nothing changed**, when the browser has no such tab, when the calling
      session is bound to another open window it would leave (`session-busy`: take it into
      another `--session`, or let go of that window first), or when a holder's daemon does not
-     shut down (`holder-busy`).
+     shut down (`holder-busy`). Since 2026-12-29 also when the running Lazurio Chat (Beta) has
+     the tab (`tab-of-chat`, without `--confirm` too; F39's addendum of that day).
    - **A binding an earlier `window` left unverified (C19) is never the session's window**,
      even when it names the tab: it may name another agent's tab. Without `--confirm`, `take`
      refuses as `window` does (`binding-unverified`); with it, the binding is settled first
@@ -11547,7 +11597,221 @@ refused; `take` described, confirmed, already held and refused; the earlier hold
 the vectors of `cli.json` and `unverified-binding.json`, and live on a separate Chromium with
 agent-browser 0.37.0-lazurio.1 and the 0.43.0 candidate (pull request #993).
 
+**Addendum 2026-12-29: the standard Chrome of Ubuntu instead of Chrome for Testing**
+(decided by the product owner on 2026-12-29, to meet point 2 of root decision 0191's amendment of the
+same day, plan LZD-0025 step B14). Point 1 runs the newest Chrome for Testing that agent-browser
+installed. That is Google's build for automated tests. It does not update itself, and it names itself
+to sites as `Chromium`, without `Google Chrome`. On 2026-12-29 the newest one on the Environment that
+was checked was 156, a stable release of 27 October, while the stable Chrome was 159. The Environment
+browser becomes the `google-chrome-stable` package from Google's repository for Ubuntu, updated with
+the system. It stays visible on the screen `:1`, one per Environment, with the same profile and
+sign-ins. It is decided, not yet built, and starts on a trial Environment.
+
+A trial on 2026-12-29 compared the two in a container of its own (Ubuntu 24.04, empty profiles, a
+local page), with most of the flags of `lazurio-browser.service`:
+
+| | Chrome for Testing 156 | Chrome 159 from the package |
+| --- | --- | --- |
+| Its names in `Sec-CH-UA` | `Chromium` | `Google Chrome`, `Chromium` |
+| DevTools on the loopback port, with a profile directory of its own | Yes | Yes |
+| An extension given by `--load-extension` | Loads | Ignored |
+| An extension installed by managed policy from a local address | Not tried | Loads within two seconds |
+| Managed policy | `/etc/opt/chrome_for_testing/policies/managed` | `/etc/opt/chrome/policies/managed` |
+
+A cookie, `localStorage` and an IndexedDB record written by 156 were still there in 159 over the same
+profile, and again after going back to 156.
+
+What the change needs:
+
+1. **The Lazurio extension comes by managed policy,** packed and signed, instead of by a flag.
+2. **Machines installs the package and writes the policy into its directory,** the blocked pages of a
+   Lazurio account (#504) included. Ubuntu already ships the AppArmor profile for the package's path.
+3. **A new version takes effect when the browser restarts,** which closes the windows of all threads.
+   The restart belongs to a maintenance window, and doctor says when the running version is old
+   ([#978](https://github.com/Lazurio/LazurioPlatform/issues/978)).
+4. **The profile is backed up before the first change of the build.** It holds the sign-ins of the
+   whole Environment.
+
+Not tried: the Lazurio extension itself, a real profile, the sandbox (the container ran without it),
+an update under a running browser, and the view, Lazurio Chat and agent-browser on Chrome 159.
+
+**Considered and set aside:**
+
+| Option | Why not |
+| --- | --- |
+| Keep Chrome for Testing and update it with each release of agent-browser (#978) | It stays a build for tests, and its security fixes wait for a release of ours |
+| Ubuntu's `chromium-browser` | The package only installs a snap, which has a confinement and updates of its own |
+| T3 Code's own browser | It is hidden (`chrome-headless-shell`) and has to be made to look like an ordinary Chrome |
+
+**Addendum 2026-12-29: Chrome stays in its unit, so its memory limit holds.** Root decision 0195
+point 22 gives the browser a limit, set on `lazurio-browser.service` (the addendum of 2026-10-20). The
+measurement for it used a stand-in for Chrome. The real one asks the user manager at its start for a
+scope of its own, `app-org.chromium.Chromium-<pid>.scope`, and moves there, where nothing of the unit
+reaches it. Measured in a virtual machine of its own (Ubuntu 24.04, systemd 255, the unit as
+rendered):
+
+| | Chrome for Testing 156 | Chrome for Testing 159 |
+| --- | --- | --- |
+| Processes outside the unit before | The main process, 1 of 17 | 13 of 15, every tab among them |
+| Processes outside the unit with the drop-in below | None of 15 | None of 15 |
+
+With 156 the tabs stayed in the unit, so the limit still held most of the browser. With 159 it holds
+none of a tab's memory, the tab-sleep rule reads the pressure of an almost empty group (F57) and
+Přehled shows almost no memory for the browser. An Environment that installs Chrome for Testing now
+gets 159.
+
+1. **The user manager refuses that scope.** `install` and `update` write
+   `app-org.chromium.Chromium-.scope.d/50-lazurio.conf` beside the units: `[Unit]` and
+   `RefuseManualStart=yes`. Chrome logs the refusal and stays where it was started. A stop and a
+   restart of the unit then reach the whole browser too.
+2. **It holds from the browser's next start.** A changed drop-in brings a `daemon-reload`, never a
+   restart.
+3. **An isolated browser of an agent stays in the agent's group.** It asks for the same name. With
+   159 it left the agents' slice and the limit T3 Code sets there; now it stays. Either way it ends
+   with its agent.
+4. **Doctor says when the browser is outside its unit** (`warn browser-outside-unit`), should a later
+   Chrome find another way out.
+
+With the drop-in and a limit of 900 MiB, a page of 156 that filled the memory ended in 4 s; the
+browser's main process stayed and the unit did not restart. On 159 the same held at 1500 MiB.
+
+Not taken: a slice of its own for the browser. The limit held there as well, but the slice is one more
+unit and it moves the group whose pressure and memory the view and Přehled read. Cutting the browser
+off the session bus would stop much more than this one request.
+
+Verified by `tests/environment-browser.test.ts` (the drop-in, a reload without a restart, doctor's
+finding) and in that virtual machine with this installer.
+
+**Addendum 2026-12-29: the ordinary Chrome's unit, extension and policies.** This is the Platform's
+part of the addendum on the standard Chrome of Ubuntu above; here that build is called the ordinary
+Chrome. No Environment runs it yet: Machines first installs the package and writes the policies, on a
+trial Environment. Everywhere else the browser stays Chrome for Testing and its unit does not change.
+
+1. **The unit says which build runs.** The ordinary Chrome's unit has a first line of its own, and
+   nothing else records the build. `install` and `update` keep the build they find. An earlier
+   Platform does not know that line and leaves the unit alone. That is on purpose: after a return to
+   such a version it would otherwise start an older Chrome over this profile.
+2. **It runs `/opt/google/chrome/chrome`,** not the package's wrapper, so Chrome is the unit's main
+   process. The flags are the same, without the two that load an unpacked extension. The drop-in that
+   keeps Chrome in its unit is written for the ordinary Chrome's scope too
+   (`app-com.google.Chrome-.scope.d`).
+3. **A stop asks only the main process and waits for the others,** 8 s at most. A stop that signals
+   all of them at once made this Chrome lose the cookies and the storage of its last seconds in 3 of
+   3 trials. With the wait it lost nothing in 5 of 5, and a restart took about 0.2 s.
+4. **The Platform packs and signs the extension** next to the profile
+   (`src/browser/people/extension-package.ts`): a CRX3 package and an `update.xml` that names its
+   version. The signing key comes from a public text, on purpose. Chrome names a packaged extension
+   by its key, so a key that never changes keeps the one id that the policy names. It protects
+   nothing, and nothing relies on it: whoever can write into that folder runs as the Environment's
+   operator and drives the whole browser over DevTools. A website that offered a package with the
+   same id and a higher version got it saved as a download, never installed. The version is the time
+   of packing and always above that of the package before, whatever the clock says: Chrome takes only
+   a higher one, also when a release goes back to earlier content. The extension asks for a new
+   version at every start of the browser; new content ran 1 to 3 s after a restart. Doctor's check of
+   payment cards says when Chrome runs another version than the packed one
+   (`browser-extension-outdated`).
+5. **Machines writes two files into `/etc/opt/chrome/policies/managed/`:**
+   `lazurio-environment-browser.json` with the blocked pages, as for Chrome for Testing, and
+   `lazurio-environment-browser-extension.json` (`packagedExtensionPolicy`) with these policies:
+
+   | Policy | What it is for |
+   | --- | --- |
+   | `ExtensionSettings` for the extension's id: `force_installed`, the local `update.xml` as `update_url`, `override_update_url` | Installs the extension and takes its new versions from that file only. `ExtensionInstallForcelist` would install it once and keep that version |
+   | `ChromeVariations: 1` | Leaves out Google's experiments except critical fixes, so Chrome changes only with its version. 225 of them were on without it, 5 with it |
+   | `DeveloperToolsAvailability: 1` | Lets DevTools reach an extension that a policy installed. Doctor's check of payment cards asks it |
+   | `CommandLineFlagSecurityWarningsEnabled: false` | Keeps away the bar that the flag of the Environment's local entry (`--host-resolver-rules`) brings |
+
+6. **Doctor says when the running Chrome is old.** `browser-restart-due` is a Chrome built more than
+   35 days ago with a newer one on disk, `browser-updates-missing` one without. The age is that of the
+   program's file, which Linux keeps for a running process after an update replaced it. Chrome for
+   Testing is not reported: nothing here updates it, and this change ends it.
+7. **Doctor asks the extension only once Chrome has installed its worker**
+   (`ServiceWorker.workerVersionUpdated`). For payment cards it asks the worker for a setting of
+   Chrome. Asked while Chrome was still installing the worker, right after a start of the browser,
+   that question got no answer, and the extension then had no worker until the next start: 16 of 30
+   times on a busy machine. With the wait it was answered 47 of 47 times.
+
+**Set aside:** the policy `BrowserSignin: 0`, which keeps the Google accounts of websites out of the
+browser itself. The accounts stay signed in with it, but a later return to a build without it signs
+out every one added meanwhile.
+
+Measured on 2026-12-29 in a virtual machine of its own (Ubuntu 24.04, systemd 255,
+`google-chrome-stable` 159.0.8154.112, synthetic sign-ins and a stand-in for Google's sign-in
+service). Verified by `tests/environment-browser-ordinary.test.ts` and
+`tests/browser-payment-cards.test.ts`.
+
+**Addendum 2026-12-29: the change of the browser's build and the way back.** `lazurio browser build`
+says which Chrome the Environment browser is and what a change needs, and with `--confirm` it makes
+the change (`src/browser/build.ts`). Nothing else does, neither a release nor the package's
+installation nor `lazurio update`, because the change closes the windows of all people and agents.
+Machines runs it in a maintenance window, at the end of an apply.
+
+1. **The order keeps the sign-ins.** The browser closes on `Browser.close`: Chrome for Testing 156 to
+   158 ended by a signal loses about the last 30 s of cookies and storage. The whole profile is copied
+   next to itself and the copy compared byte by byte. The other build then starts over the profile,
+   and the copy stays untouched. `install` and `update` wait meanwhile (`lockBrowser`), since an
+   agent's `lazurio update` would start the browser in the middle of the copy.
+2. **The checks come before the change counts.** The browser answers and runs in its unit, has this
+   release's extension, does not open a page of a Lazurio account and still has every lasting cookie.
+   Cookies are compared by name, domain and path, and only 15 s after the other checks, because
+   Chrome looks at its Google accounts after its start. The report never names one. A browser that does
+   not pass gets one more start: a profile that comes back from Chrome for Testing has lost the
+   packaged extension there, and the ordinary Chrome then puts its installation off to the next start.
+3. **When a check does not hold, the copy goes back first and the earlier unit second.** An older
+   Chrome must never open a profile that a newer one changed. The trial in the first addendum of this
+   day found the cookies, `localStorage` and IndexedDB of 159 again in 156. That is right, and not the
+   whole of it. 156 cannot read the file `Web Data` of 157 and later and starts a new, empty one. The
+   saved addresses, cards and search engines are gone, and so is the browser's own record of its
+   Google accounts. Chrome then signs those accounts out at Google, where a copy of the profile does
+   not bring them back. So before every start the command compares the whole version on disk with the
+   one that last opened the profile and refuses an older one (`older-than-profile`), also when it
+   would only start the same build again. Chrome for Testing of the ordinary Chrome's version may take
+   the profile over. The way to an older one is the copy, by hand
+   ([steps](environment-browser.md#back-to-the-earlier-chrome)).
+4. **The copy holds every sign-in of the Environment.** It lies next to the profile, so it has the
+   same readers and is wiped with the browser's folder at a hand-over (0191 point 10). `install` and
+   `update` remove it after 7 days, and doctor says when one is still there after 14
+   (`browser-profile-copy-left`).
+5. **A change that was cut off leaves nothing to repair.** At every moment the profile is whole and
+   the unit names a Chrome that may open it. `lazurio update` starts it, and the same command again
+   ends the change.
+6. **The same command starts a newer version of the same Chrome** (`updated`). The system replaces the
+   program on disk, and the running browser stays on the old one until it starts again. The command
+   closes the browser, starts the new version and checks it. It makes no copy: Chrome takes every new
+   version this way, and the package's earlier program is gone by then, so a copy would have no
+   Chrome to go back to. One command is thus the whole step of a maintenance window, whether it finds
+   a change to make, a newer version, a change that was cut off or nothing to do.
+
+Measured in the virtual machine of the addendum above, with real browsers:
+
+| What was tried | What happened |
+| --- | --- |
+| The change from 156 with a profile of 610 MB, 4 times | About 20 s, 15 of them the wait before the last check. Every lasting cookie, `localStorage`, IndexedDB, cached files, a service worker and a saved password stayed |
+| Something written right before the browser closed, on 156, 157 and 158, 3 times each | The cookie, the `localStorage` and the IndexedDB were in the ordinary Chrome every time |
+| A page that asks before it is left, and one with an open dialog | Neither held the change up |
+| An account of a stand-in for Google's sign-in service, through a change, a return and a second change | It stayed signed in, and no sign-out reached the service |
+| The process killed at 10 places of a change and 7 of a return | The browser started again with every sign-in, and the same command ended the change |
+| The machine reset without a warning at 9 of those places | The same |
+| Four checks that do not hold: cookies missing, Chrome that cannot start, either policy gone | The earlier browser came back with every sign-in, after 7 s with the cookies missing and after 83 to 88 s otherwise |
+| `lazurio update` in the middle of the copy | It waits, or ends with `lock` after 30 s; the browser stays closed until the change starts it |
+| The package updated from 158 to 159 under the running browser, then this command | 159 ran after about 3 s, with every sign-in and with what was written right before the browser closed |
+
+**Considered and set aside:**
+
+| Option | Why not |
+| --- | --- |
+| The change as a part of `lazurio update` | Agents run it when they start their work, and it would close everyone's windows then |
+| A file that records how far a change got | The unit and the profile already say it, and a second record could say something else |
+| Going back over the live profile, then restoring the sign-ins from the copy | Google has already ended those sessions |
+
+Verified by `tests/environment-browser-build.test.ts`, `tests/environment-browser-ordinary.test.ts`
+and `tests/path-exchange.test.ts`, and in that virtual machine with these commands. Not tried yet: a
+real Google account and an extension that a person added from the Web Store.
+
 ## F39 — The people's view of the Environment browser: one tab of a person is one remote tab
+
+For the boundary between remote tabs and the person’s browser,
+see [Chat and shared views](launchpad-development.md#chat-and-shared-views).
 
 **Decided by Matěj 2026-10-06 after the pilot (root decision 0191 points 11–18, plan
 DEV-6646); implemented in this revision.** On the pilot Environment the view of F38
@@ -11603,6 +11867,9 @@ F38 points 1, 5 and 6 as stated below; points 2–4 and 7 stand.
      (Lazurio/t3code); until then it gets the same one-click bar.
 5. **Co-control** (0191 point 13). Agent and person click and type in the same tab at
    once. The view never locks out the agent and offers no "take over".
+
+   *The addendum of 2026-12-29 below ends this for the tabs of Lazurio Chat (Beta). In any
+   other tab the agent stops and waits while a person works in it.*
 6. **Input** (0191 point 15).
    - **Keys** are sent with the person's `key` and `code` and the Windows virtual-key
      code the person's browser reports, so `.`, `-` and `'` arrive unchanged
@@ -11979,6 +12246,28 @@ end.
      stalled Chrome waits, as nobody would see what it draws. A hung or sleeping page therefore
      stops the others' picture for at most 2 s. A page from before this point (open across an
      update) says no `acks` in its `hello` and is held by the 1 MiB guard alone, as before.
+   - **Refresh a page that may have stopped on an old frame** *(added 2026-12-27)*. What a page draws
+     while Chrome waits for the acks of three frames, Chrome drops, and a later ack does not
+     bring it. A page that had stopped by then left the person on an old frame until it painted
+     again. When a frame came with others unacknowledged and the acks then bring no frame after
+     a pause of at least 100 ms, the hub restarts the screencast to get the current picture. A
+     picture the viewers have already is not sent. It asks at most once a second, later rather
+     than not at all, and a frame that comes first makes it needless. A page that changes a few
+     times a second for ever is soon not restarted: the hub waits twice the longest of the last
+     four pauses between the page's changes, and at least twice as long as before each time the
+     page went on after a restart, up to 1.25 s, until the page is silent that long (with 100 ms
+     alone, a page that changes five times a second lagged 0.3 s more at 1 Mbit/s). A screencast
+     Chrome refuses to start is retried at the next 2 s check while the tab is still watched.
+     Closing the tab cancels retries and discards any first screenshot still on the way.
+   - **Refresh a page that took another size** *(added 2026-12-29)*. After a page's size changed,
+     Chrome sometimes draws no frame, and a page at rest sends no other. The person then aims at a
+     picture of the old size, and a click misses or lands on something else. Chrome reports each
+     change (`Page.frameResized`), whoever made it: the view's own window, an agent, or a Lazurio
+     Chat (Beta) that ended, whose tabs go back to their window's size. Once the size has stayed
+     for 200 ms, the hub restarts the screencast, also when a frame came meanwhile, because it can
+     still show the size before. A picture the viewers have already is not sent. Measured on
+     2026-12-29 with Chrome for Testing 156 and a page at rest: 3 of 16 changes brought no frame,
+     and the restart brought it within 15 ms each time.
    - **The numbers, measured** on 2026-10-13 with the harness of #370: the real view service
      and Chrome for Testing 155, the person's Chrome reaching the view through a TCP proxy
      that carries the service-to-person direction at 125 000 B/s (1 Mbit/s) through a 64 KiB
@@ -12705,6 +12994,196 @@ hand off the Launchpad's Integrations card, the Dashboard given with credentials
 without them) and the bare host, take the tab back to its page each time, and leave an
 unknown name alone.
 
+**Addendum 2026-12-01: a file a page downloads reaches the person's computer** (asked by
+Matěj on 2026-12-01 with a screenshot of a Download button in the view; the choices, a notice
+with a button and a plan first, were made under Matěj's standing mandate for reversible
+decisions; plan LZD-0025 step B12 with its amendment after the lab). A file that a page downloaded in the
+Environment browser landed in the Environment's `~/Downloads`, and the person watching the
+tab never learned of it. The files stay in `~/Downloads`, which the Files page shows as
+"Stažené" since F35's addendum of 2026-12-03; that was chosen on 2026-12-03 over
+`~/Documents/Downloads`, which this addendum first proposed. This addendum adds a point to
+F39; the rest stands.
+
+1. **The view's hub owns the browser's downloads.** It is the one client that stays
+   connected to the browser. At each connection it sets `Browser.setDownloadBehavior` to
+   `allowAndName` into a hidden folder, `~/Downloads/.incoming`, with events, so
+   that Chrome saves each download under its GUID there. Chrome cannot be left to name the
+   files. With `allow`, which agent-browser sets when its `downloadPath` is configured, it
+   writes over a file of the same name. And the folder a client sets lasts only while that
+   client is connected; Chrome then falls back to its own `~/Downloads` (both measured on
+   Chrome for Testing 156). So agent-browser's `downloadPath` stays unset.
+2. **Every completed file the hub learns of is kept in `~/Downloads`**, whoever
+   began it and whether anyone views its tab; point 4 says which ones it cannot learn of. A
+   completed `Browser.downloadProgress` names the file (`filePath`);
+   `Page.downloadWillBegin` on the tab's session names the tab. The file keeps the name its
+   page gave wherever the hub knows it (point 4), made servable by `downloadName`: its last
+   name, no control character, no leading dot, an over-long stem shortened with the
+   extension kept. A name that is taken
+   gets ` (2)`, ` (3)` and so on: the names and the publish of an upload to Files
+   (`uploadNames`, `keepDownload` in `src/files/documents.ts`), which never replace an
+   entry. A file of the hub's own folder is moved. One that Chrome saved into its own
+   default `~/Downloads` (after a client that set another folder disconnected) is already
+   in the common folder and is offered where it is. One that landed in another client's
+   folder (an agent-browser `download` into its own path) is copied, when the hub hears its
+   end, and left where it was. Either way the hub then sets its folder again.
+3. **Whoever views the tab when the download completes is offered the file.** The view
+   gets `downloaded` with the name, the size and the link of the Files page
+   (`<Launchpad origin>/downloads/<name>`, the Launchpad's origin from the handover's
+   `entry.launchpad`). Its notice says "Staženo do Prostředí: <name> (<size>)". The button
+   "Stáhnout do počítače" opens that link in a new tab of the person's own browser, where
+   they are signed in, and the Files page downloads the file. Nothing downloads without
+   that click, and no path to the files other than Files is opened. The offer goes to those
+   who viewed the tab when the download ended and still view it once the file is kept; a
+   viewer who comes later gets nothing, however long keeping a large file takes (Pablo's
+   review of #1367). A download that ends without a file says "Soubor se nestáhl"
+   (`download-failed`). Several downloads are offered one after another, so every file
+   keeps its own button (`NoticeLine` in `people/bar.ts`). Without a Files page, or without
+   a usable Documents folder, nothing is offered, and without the latter the hub leaves
+   the browser's downloads as they were.
+4. **A download whose end the hub did not hear of.** Chrome tells a download's events only
+   to the client connected when they happen and replays nothing to a new connection, while
+   the file still goes from `<guid>.crdownload` to `<guid>` in the hub's folder (measured on
+   Chrome 156). So at each connection the hub looks into its folder. A file named by a GUID
+   alone is kept under the name the hub knew; after a restart of the view itself the name
+   is gone and the file is kept as `download`. A `.crdownload` from before the connection
+   is looked for again every 5 seconds until it ends. Such a file is offered to nobody:
+   who viewed the tab when it ended is not known. A connection that comes while a sweep is
+   still keeping a file gets a sweep of its own after it. A download from before that is
+   neither there nor written any more was cancelled, or went into another client's folder,
+   and the hub forgets it: Chrome names a download's path only in the event of its end, so
+   a file that ended in another client's folder while the hub was away stays there and is
+   not copied. The same holds for one into another client's folder that is still written
+   at the reconnect: the sweep cannot see it, and the new connection never hears its end.
+   A restart of the browser ends them all. No bound drops a download before its
+   end.
+5. **Agents** read in the manual that downloads are usually in `~/Downloads`, with the
+   limits of point 4; that they never promise the view's offer, which they cannot see; and
+   that a user who needs a file gets the link of one they found there
+   (`base-instructions-175`). An `agent-browser download` still saves to the path it is
+   given.
+6. **What it does not do.** A download into another client's folder whose end the hub misses
+   (it ends while the hub is away, or is still written at the reconnect) stays in that
+   folder (point 4). The kept files stay until someone removes them; there is no
+   retention or size limit. Should an agent-browser `download` be under way at the very
+   moment the hub sets its folder again, its file lands in the common folder and the command
+   reports that it found none. A client that keeps a folder for a long time (Playwright over
+   DevTools) loses it after such a download. ChatGPT Desktop's right panel may not open the
+   new tab and was not checked.
+
+Tests: `tests/environment-browser-downloads.test.ts` (the name, the move and the copy
+against a real temporary home, taken names, a source that vanished or is no regular file, a
+Documents folder that links to the home, the Files link, the notice's words),
+`tests/environment-browser-view.test.ts` (the hub's folder at each connection, a file of its
+own and of another client's folder, the folder set again, an unviewed tab, a later viewer,
+a cancelled download, nothing to keep, no seam or folder, a slow keep with a viewer leaving
+and another coming, 70 downloads at once, downloads that end or go on while the hub is
+away, a reconnect during a sweep, another client's folder during an outage, ended or still
+written) and
+`tests/environment-browser-view-client.test.ts` (the order of the notices). The events are
+those of Chrome for Testing 156, measured on a separate headless Chrome with its own
+profile (`scripts/proof-browser-downloads.ts`).
+
+**Addendum 2026-12-04: the browser speaks the Folder's language** (asked on 2026-12-01 in
+LazurioPlatform#1366: the browser reported `en-US` and `UTC`, so a site that found no
+preferred language chose one by the server's country; the variant, the time zone by the
+Folder's language, was chosen on 2026-12-01 under Matěj's standing mandate for reversible
+decisions). This addendum adds a point to F39; the rest stands.
+
+1. **The Folder's language.** The browser unit's command passes `--lang` and
+   `--accept-lang` from its environment, and the unit reads that environment from a file of
+   the browser's own folder, `~/.local/share/lazurio-browser/locale.env`
+   (`browserLocaleFile`). Convergence (`lazurio install`, `lazurio update`) writes the file
+   from the hosted operator Folder's language (`browserLocaleText`): Czech is `cs-CZ`,
+   `cs-CZ,cs,en-US,en`, `LANGUAGE=cs`; English, unknown or unreadable is `en-US`,
+   `en-US,en`, `LANGUAGE=en`.
+2. **The time zone by that language.** While the Folder records no zone, Czech is
+   `TZ=Europe/Prague` and English `TZ=UTC`. Only the browser's process gets it: the machine,
+   its logs and the agents' times stay in UTC. A person of a Czech Folder outside that zone
+   sees Prague's time; a Folder field for the zone is the next step should someone need it.
+   Neither language nor zone follows whoever views a tab: a shared browser has one of each.
+3. **No restart outside a release.** The unit's text never depends on the language, so a
+   changed Folder language rewrites only the file and restarts no browser; it applies at the
+   browser's next start (a release, a restart of the Environment, a crash or the person
+   closing it). Introducing the file and the two flags changes the unit once, with the
+   release that carries this addendum (point 10 of F39: its windows close, sign-ins stay).
+4. **What language cannot change.** Sites still see the server's address, so a notice such
+   as "new sign-in from <country>" names the server's country. The agents' manual says so
+   (`base-instructions-176`). A site that saved a language choice of its own keeps it.
+
+Tests: `tests/environment-browser.test.ts` (the file for each language and none, the unit
+with the file and without either language, a changed language that rewrites only the file
+and restarts nothing) and `tests/environment-browser-loopback-entry.test.ts`.
+`scripts/proof-browser-locale.ts` runs the unit's own command with each file on a separate
+headless Chrome for Testing 156: Czech gives `navigator.language` `cs-CZ`, `Europe/Prague`,
+Czech dates and `Accept-Language: cs-CZ,cs;q=0.9`; English gives `en-US`, `UTC` and
+`en-US,en;q=0.9`.
+
+**Addendum 2026-12-29: one in control at a time, and the view only shows a tab of the Chat**
+(decided by the product owner on 2026-12-29, root decision 0191's amendment of the same day, plan
+LZD-0025 step B14). Lazurio Chat (Beta) keeps upstream's panel, where one controls a tab at a time: a
+person takes control of an agent's tab and hands it back. Point 5 let both type at once. The two
+rules met in one tab whenever a person opened a tab of the Chat in the view. This addendum changes
+point 5 for these tabs and point 3 with it. The Platform's part is built. It takes effect in an
+Environment once the Chat there names its server in its holder file; until then the view works as
+before.
+
+1. **The Chat's tabs are those in its holder file** (`t3-chat.json`, C5). The hub reads it already.
+2. **While the Chat's server runs, the view only shows them.** The hub takes no pointer, key, touch,
+   paste, file, address or dialog answer from a viewer for such a tab, and leaves its window's size
+   alone ([#1803](https://github.com/Lazurio/LazurioPlatform/issues/1803)). It refuses them where it
+   handles them, so hidden buttons are not what holds the rule. The page says that the tab is
+   controlled in the Chat. `lazurio browser take` refuses such a tab as well.
+3. **While it does not run, the view works as before.** A person can then finish a form there or
+   answer a dialog that waits in the tab. The hub therefore needs to know whether the server runs.
+   A list of tabs in the holder file does not tell it, because the file outlives the server (F47's
+   addendum of the same day).
+4. **Every other tab stays as it is.** Agents outside the Chat, MausBot and ChatGPT Desktop work
+   through the view and agent-browser. The agent stops and waits while a person works in its tab,
+   as its manual says. The view gets no lock and no control to take.
+
+**How the hub knows whether the server runs.** The Chat writes two more members into its holder file
+(C5): `server`, the process id of its server and when that process started, and `free`, the tabs that
+a server which was started again has not taken over yet. The Chat controls a tab while its file lists
+it, `free` does not, and the process with that id is the one that started then.
+
+- The hub asks this before every step that acts in a tab, not once per message. A message that waits
+  for its turn or for an answer of the browser is refused too, and no timer decides who may type.
+- While someone watches such a tab, the hub also asks once a second. A server that was killed changes
+  no file, and its person gets the tab without reloading the page.
+- A tab the Chat let go returns to its window's size and then takes the person's. The hub asks for its
+  picture again after both (the addendum of 2026-10-13), so the first click lands where they see it.
+- `lazurio browser take` asks the same, and refuses a tab in `free` too, because the server is about
+  to take it over.
+- A file without `server` controls nothing, so the Platform and the Chat can be released in either
+  order.
+
+**Known limits.**
+
+- A server that hangs still runs. The view only shows its tabs until it ends or is restarted; Přehled
+  can still close them for everyone.
+- The hub reads a changed file after 0.1 s (C14). Until then the view still takes input for a tab the
+  Chat has just taken over.
+- What a person had begun in the page by then stays as it is: a key they hold is not let go there, and
+  a file they were dragging over it is not taken back.
+
+**Considered and set aside:**
+
+| Option | Why not |
+| --- | --- |
+| Keep typing at once, also in the Chat | The Chat would have to change upstream's control, and every new version of it would bring the clash back |
+| Build taking control into the view too | A second mechanism beside upstream's, for tabs where the agent's rule is enough |
+| Hide the view's controls and take the input anyway | A stale page or another client would still type into a tab someone else controls |
+| Remove the view | Nothing would be left to reach the browser with when the Chat does not run, and MausBot and ChatGPT Desktop have no other way. Its service also keeps downloads, watches memory and removes Lazurio's sign-ins |
+| Ask systemd whether the Chat runs | Lazurio Chat (Alpha) and (Beta) are both `t3code.service`, and a unit that runs does not say which tabs its server has taken over |
+| Only the server's process id | After a restart another process can have it |
+| A time that the server keeps renewing in its file | A busy server would lose its tabs, and a killed one would keep them until the time ran out |
+| A socket or a lock file of the Chat | One more thing for both sides to keep in step, when the file they share can say it |
+
+Tests: `tests/environment-browser-view.test.ts` and `tests/environment-browser-view-pickers.test.ts`
+(the hub, also with messages of a page from before), `tests/environment-browser-view-chat.test.ts`
+(the page in a real browser), `tests/environment-browser.test.ts` (`take`, the agents' manual) and
+the contract's vectors (`strips.json`, `holder-files.json`).
+
 ## F40 — Lazurio-account entry, approved devices and internal Environment sharing
 
 Accepted direction, 2026-10-06, root decision 0192. The complete public
@@ -12921,6 +13400,9 @@ with its next update check. Tests: `tests/shell-offline-guide.test.ts`,
 `tests/launchpad-offline-guide.test.ts` and `scripts/smoke-offline-guide.ts`.
 
 ## F42 — Integrace: one catalog for the Environment, one path per app, Executor's API behind the Launchpad
+
+For opening an Integration and confirming a connection,
+see [Chat and shared views](launchpad-development.md#chat-and-shared-views).
 
 **Decided by Matěj 2026-10-09 (root decision 0162, addendum of 2026-10-09; root
 decision 0194 for who allows Composio; plan DEV-6626 tasks 675, 683 and the Folder
@@ -13694,8 +14176,8 @@ refuses a name written as the Organization's is ("Lazurio Example Organization")
   spaces, punctuation and underscores do not count, so every name Composio allows for
   the Organization matches it (`LazurioExampleOrganization`,
   `lazurio_example_organization` and `lazurioexampleorganization` all match "Lazurio
-  Example Organization"), and the existing `humanandmachine`, `spectoda` and `lumbio`
-  keep matching. No organization in Composio can hold punctuation. A name that had to
+  Example Organization"), and the existing names written as one lower-case word, such as
+  `humanandmachine`, keep matching. No organization in Composio can hold punctuation. A name that had to
   start with `Org` is also compared in that form, and the two forms together are two of
   the name. A display name with no letter or digit Composio could write is `unverified`,
   as an unreadable one is.
@@ -13930,7 +14412,8 @@ contract (HumanAndMachines/Lazurio#549). The reference is
    addendum of 2026-11-17: the tenant and the client id of the single-tenant app the
    Organization registered in its own tenant (lowercase GUIDs), the catalog apps it
    turns on (a non-empty subset of `outlook`, `one_drive`, `share_point`, an app twice
-   refused; Teams joins in phase 2) and the Launchpad callbacks registered at Microsoft,
+   refused; Teams joins in phase 2, which came with the addendum of 2026-12-10 as
+   `microsoft_teams`) and the Launchpad callbacks registered at Microsoft,
    possibly none, at most 255 (Entra registers 256, the localhost one included), each
    exactly a work Environment's Launchpad,
    `https://launchpad.<machine>.<github-org-login>.lazurio.io/api/integrations/oauth/callback`
@@ -14157,6 +14640,82 @@ rest is unchanged.
 | Tokens out of the agents' reach, sending confirmed by the person outside the agent | A real barrier; but a broker of its own for every company app and a confirmation surface in the Launchpad; not now, a decision of its own |
 | `Mail.Send.Shared` for shared mailboxes and "send as" | What some teams use; but Exchange permissions besides the scope and another mailbox to choose; out of scope |
 
+### F42: the Microsoft 365 company app reads Teams and writes SharePoint lists' items, `microsoft_teams` and `write_sites` (addendum of 2026-12-10)
+
+Matěj decided on 2026-12-09 (Control Plane, delivered by Buddy) for an Organization moving
+from Composio to the company app: "postav variantu 1, Teams čtení a přepisy a zápis do
+SharePointu na webech, kam smí člověk; odesílání v Teams zatím ručně, ano." The proposal
+and its review by a model of another provider are Lazurio/LazurioPlatform#1561. Points 1,
+3, 6 and 8 of addendum (c) hold with the changes below; the rest is unchanged.
+
+1. **Teams is a fourth app of the setting.** `apps` may name `microsoft_teams`, the
+   catalog's id of Teams. It brings three parts, each a curated spec of the pinned commit
+   (`teams-channels.json`, `teams-chat.json`, `meetings-calls.json`, each by its
+   SHA-256), and asks for `Team.ReadBasic.All`, `Channel.ReadBasic.All`,
+   `ChannelMessage.Read.All`, `Chat.Read`, `OnlineMeetings.Read` and
+   `OnlineMeetingTranscript.Read.All`, delegated only; the second and the last always
+   need the tenant admin's consent.
+2. **Teams' parts list their operations.** The curated specs carry everything Graph
+   can do there (sending, editing and deleting messages, members, tabs, apps,
+   recordings). Each Teams part keeps only its listed reads
+   (`microsoft365TeamsReads` in `src/integrations/microsoft365.ts`): the person's
+   teams, channels and channel messages with their replies; their chats and the
+   chats' messages; a meeting found by its join URL, its transcripts and a
+   transcript's content. No operation sends, so a message for Teams is prepared by the
+   agent and sent by the person, as Matěj decided; sending after the person's
+   confirmation needs a step the person starts outside the agent (#1561, variant 2)
+   and is not part of this addendum.
+3. **Sites keep their reads, and lists' items are written only where it is on.** The
+   setting gains `write_sites` (boolean, optional, absent and `false` off), one more
+   report item. Where it is on and the setting turns SharePoint on, the sites part asks
+   for `Sites.ReadWrite.All` in place of `Sites.Read.All` and keeps, beside every read,
+   three operations: adding an item to an existing list and changing an item or its
+   fields. Never deleting an item, `Sites.Manage.All` or `Sites.FullControl.All`. It is
+   a switch, not an app of `apps`: the app (SharePoint), its card and its spec stay the
+   same and only a scope rises, as with `send_mail`, and `apps` names catalog apps
+   whose cards the company app stands for. Where it is off the sites part keeps reads
+   only. Microsoft's delegated scopes are additive (addendum of 2026-11-17, point 2):
+   once the tenant consented to `Sites.ReadWrite.All`, tokens carry it whether or not
+   Lazurio asks, and the whole `sites.json` would then create sharing links, grant
+   permissions and delete items and pages. So the document, not the requested scopes,
+   holds the boundary, for sites as for mail. The files' spec reaches lists too,
+   through a library's list and a shared item's list (`/drives/{drive-id}/list…`,
+   `/shares/{sharedDriveItem-id}/list…`, 118 writes): the files part keeps their
+   reads and none of their writes, while files themselves are written, deleted and
+   shared as point 8 of addendum (c) says (Pablo's review of #1572).
+4. **The merge keeps operations, not only paths.** A part that lists its operations
+   brings only those, its path-level members with them; a path several parts carry is
+   merged operation by operation, each the same wherever it appears, anything else
+   still `spec-conflict`. The document's id moves to version 3
+   (`lazurio.m365.spec.v3`, with every part's scopes and kept operations), so every
+   Environment rebuilds its document once, in place, connections kept. With the seven
+   pinned specs, sending and writing on, it is 12.87 million characters and 2,755
+   paths; Outlook, OneDrive and SharePoint alone 2,731 paths (2,799 before, the
+   difference being the sites' and the files' list paths without a read).
+5. **The card stands for Teams where Teams is on.** Where `apps` names
+   `microsoft_teams`, the company app's card takes the place of Teams' card too;
+   elsewhere Teams' card stays as it was, with Composio where it is allowed.
+6. **Order.** A release that knows the two values first (an older reader refuses the
+   whole `settings` section, as point 1 of the addendum of 2026-11-17 says), then the
+   tenant admin's consent to the whole new list (a new tenant-wide consent may revoke
+   an earlier one), then the Organization turns Teams or writing on. Going back to an
+   older release does not take a consent back.
+7. **The Folder (`base-instructions-198`).** On an Organization's Environment the
+   Microsoft 365 chapter says that Teams is read only, how a transcript is found from
+   a calendar event's join URL (that an invited attendee reads it is Microsoft's
+   documentation, not yet verified on a tenant), what `GraphAccessToTranscriptsDisabled` and
+   `SpeakerAttributionNotAllowed` mean, and that a message for Teams is prepared for
+   the person to send; and that adding or changing a shared list's item is a
+   Publication, done with the person's consent and shown by the item's `webUrl`.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Sending in Teams after the person's confirmation (#1561 variant 2) | What the customer would like next; but Executor's approval is given by the agent, Teams has no drafts to filter on, so it needs a confirmation the person starts; a decision and a mechanism of its own, for mail too |
+| `Sites.Selected` (only the sites the admin assigns) | A narrow grant; but it holds only without `Files.ReadWrite.All` and `Sites.Read.All` in the same registration, so files and OneDrive would change too, and the admin assigns every site; not now |
+| `write_sites` as an app of `apps` (`share_point_write`) | One field fewer; but not a catalog app, it would need SharePoint beside it and a card rule of its own; rejected for a switch |
+| The whole `sites.json` with `Sites.ReadWrite.All` | No operation list to keep; but sharing links, permissions and deletions through any consented token; rejected |
+| `Chat.ReadWrite`, `ChannelMessage.ReadWrite` or recordings | More of Teams; but sending, editing and recordings were not decided; out of scope |
+
 ### F42: "Aplikace z ChatGPT", the apps of the person's ChatGPT account are no way to an Integrace unless allowed (addendum of 2026-10-27)
 
 Decided by Matěj as the Owner. Codex 0.162 (its feature `apps`, stable and on) gives
@@ -14277,6 +14836,46 @@ before an Organization writes it (0194 point 6), the Dashboard its editor.
 | Codex's managed `requirements.toml` | A lock the person cannot undo; but per app, written by Machines as root, and a lock on a personal Environment is not the person's choice; not now |
 | The instructions alone | Nothing changes in Codex; but the evidence was agents using the tools they had; rejected |
 | Allowed by default, like Composio | Nothing changes for anyone; but the evidence; rejected by the Owner |
+
+### F42: an app only an agent's harness connects (addendum of 2026-12-05)
+
+Proposed by the Owner's Buddy for the Owner on 2026-12-05, after Lazurio/LazurioPlatform#1092 and a
+check of every catalog app that registers dynamically ([integrations](integrations.md#the-catalog));
+in force once the Owner agrees in the pull request.
+
+1. **Why.** Figma's remote MCP server, the only way to write to FigJam and Figma Design, admits only
+   the MCP clients of Figma's own catalog and answers Executor's registration (`client_name:
+   "Lazurio"`) with 403. Claude Code and Codex register, and a write to FigJam through Claude Code,
+   signed in in the Environment browser, was verified on a real account. Presenting Executor under a
+   listed client's name is ruled out: it would circumvent the provider's rule.
+2. **Executor stays the system.** The exception is no second mechanism beside it but one mark in the
+   catalog: an app's direct auth is `harness`, set by hand in the curated input after review where
+   the probe cannot tell (it sees a registration endpoint). Today only Figma has it. A new AI provider
+   or harness in T3 Code does not widen it; only a new mark that passes review does. Dropbox, which
+   also refuses Executor (403 `registration_not_supported`), is no such app: Composio reads and writes
+   its files and its MCP server is made for ChatGPT, so it is `needs-app`. WordPress.com, which
+   refuses every dynamic registration, is `needs-app` too.
+3. **What Lazurio shows.** A `harness` app has no direct path. Its card offers Composio where that is
+   allowed and says that the person's agent connects writing in Claude Code or Codex, and that it is
+   not shown there; where Composio is not allowed or is off for agents, it says that the agent
+   connects the app. `lazurio integrations list --json` gives the app a `harness` field with the
+   official endpoint; whether a harness is signed in is not recorded.
+4. **The exception to decision 0162.** Only for an app marked `harness`, and only when the person
+   asks for it, an agent adds the official server to its own harness (`claude mcp add --scope user`,
+   `codex mcp add`) and starts that harness's sign-in; the person signs in themselves in the
+   Environment browser. The agent never asks for a password or code, never registers under another
+   client's name and adds nothing else this way: every other custom MCP server still goes to Executor
+   only. The sign-in holds for that harness and profile on that Environment, new threads see it and
+   running ones do not, and bots outside Claude Code and Codex do not have it, which is the price of
+   the exception against "every agent and bot gets all of them". Removal is three steps in this
+   order: ending the sign-in while the entry exists (without it the harness cannot), removing the
+   entry, and revoking the access at the provider, which the person does. Writing stays no consent to
+   Publication.
+5. **Not decided here.** Projecting MCP servers into every harness (one list, one adapter per
+   provider) is not taken: the provider signs each client in separately, so it saves no sign-in and
+   adds a second source of truth. When the manual steps repeat, the next step is one Lazurio command
+   for one harness on the same mark. Lazurio's request to Figma's catalog is the Owner's step; if
+   Figma admits Lazurio, the mark goes and Figma connects through Executor again.
 
 ## F43 — The Environment vault: one Vaultwarden account per Environment, its Bitwarden CLI pinned, one session for its agents
 
@@ -15095,6 +15694,54 @@ did not reach it. What follows is Executor's pattern, applied to the memory.
       archive wrote before stay until the person decides; removing them is
       a separate, irreversible step.
 
+**Addendum 2026-12-27 to point 1 (root decisions 0046 and 0169): a
+coordinator's own Brain.** Matěj decided on 2026-12-27 that the coordinator of
+an Organization's Environment has a Brain of its own from the start.
+`lazurio brain` therefore also runs there, and nothing else about the Brain
+moves out of the Personal Environment.
+
+- **Switched on by the coordinator's folder.** `~/Koordinator/coordinator.json`
+  names the vault under the member `personal.gen3.json` uses,
+  `gbrain.repository.github_repo`. It must be a private repository of the
+  Environment's Organization, never the root repository its handover names. No
+  file, or a file that names no vault, leaves the answer `not-personal` as it
+  was. A file that names a vault which cannot be used answers
+  `coordinator-vault`, so a mistake is not taken for a Brain that is off.
+  Taking the file away ends Lazurio's care and removes nothing: the server runs
+  on until a person stops it.
+- **Where.** Only an Environment that one account works in (the assignments
+  `operator` and `automation`). A Team, services, Sensitive or public
+  Environment, one whose handover states no assignment and a person's own
+  computer stay as they were, whatever that file says.
+- **The vault** is a checkout in the coordinator's folder
+  (`~/Koordinator/gbrain`), read and decided on as a person's. A Personalspace
+  is never read for it.
+- **No turn is waited for.** Point 6 waits for Buddy, and there is none. An
+  agent whose call meets a restart gets an error and calls again, as every
+  agent but Buddy does in a Personal Environment.
+- **The Folder's text does not change.** `personalMemoryHere` stays its only
+  gate, so the other agents of that Environment keep the rule that gbrain waits
+  for the user's instruction. They can reach the server Brain in Executor:
+  that the coordinator alone uses it is an instruction, not a permission.
+- **Apps → Brain** stays a page of a Personal Environment.
+
+**Addendum 2026-12-28 to point 1 (decided, not yet deployed).** For the Chat
+Coordinator (0169), this supersedes the limits in “Where” and “Apps → Brain”
+above. The Brain extends to Team Environments as well as Work and Autonomous
+Environments. In a Work Environment the person and the Organization Admin
+can see its map in Apps. See 0046 for the private GitHub repository and what
+it holds, and 0233 for access to work notes and the conditions for rollout.
+The rule for other agents stays the same.
+
+**Addendum 2026-12-29 to point 1 (decided, not yet deployed).** The coordinator
+of an Organization's Environment has no Brain of its own any more, which ends
+the two addenda above. An Organization has one Brain, its repository `brain`,
+which its Environments read (root decision 0046). The code of the addendum of
+2026-12-27 (`src/brain/coordinator.ts`) stays until that Brain replaces it: it
+does nothing without `~/Koordinator/coordinator.json`. The next design has to
+settle where the vault's name comes from, how every agent of the Environment
+reads it and how a write is refused until a person approved the exact words.
+
 | Alternative | Trade-off / disposition |
 | --- | --- |
 | Machines keep managing GBrain | Machines manage it only on free Environments; the interim installs on paid ones had no manager and no updates; rejected |
@@ -15108,6 +15755,7 @@ Verified by tests:
 - the keys against a stand-in of the admin API (`tests/brain-keys.test.ts`);
 - setup, including the handover mark and the conversation archive switched off: before a new brain's first start, with a short stop only while Buddy is idle, refused and tried again, and carried with copies (`tests/brain-setup.test.ts`);
 - the vault's decision, rebuild and way back (`tests/brain-vault.test.ts`);
+- a coordinator's Brain: every kind of Environment with and without its file, a refused vault, and its own vault instead of a Personalspace's (`tests/brain-coordinator.test.ts`, `tests/brain-vault.test.ts`);
 - the takeover with and without consent, the move, a refused pin, a server that does not stop, a stopped and an interrupted move, and `take-over` printing no key or path (`tests/brain-move.test.ts`);
 - the Launchpad's child process and the server Brain (`tests/brain-at-start.test.ts`);
 - the doctor check (`tests/doctor.test.ts`);
@@ -15240,6 +15888,12 @@ four leaf keys as its report items.
 
 ## F46 — Runtime secrets: declared names, read from the Environment vault before every start, fail closed
 
+> **Amended by root decision 0177's addendum of 2026-12-09.** The connection of an `app/v4` App to its
+> database on the Organization's database service is not read from the vault: Machines delivers it
+> (`LAZURIO_RUNTIME_SECRET_LAZURIO_SERVICE_<ID>_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_DATABASE`),
+> to an Application today and, once built, to STAGING and DEV from the Environment's grant
+> ([module-databases.md](module-databases.md)). Every other runtime secret is read as below.
+>
 > **Amended by [F53](#f53--every-environment-owns-its-vault-its-own-organization-in-the-networks-vaultwarden-created-by-its-technical-account)
 > (root decision 0198, 2026-10-13).** A value is now the login password of the one
 > item named exactly like the secret anywhere in the Environment's own vault (point 2
@@ -15312,7 +15966,8 @@ schema, conformance `MS-03`) is the root's; this is the consumer side.
    start: the CLI's, the Launchpad's and the gateway's `ensure`, which is how an app
    that ended is started again (no unit has a restart policy of its own, F8). The
    preparation's processes (install, check and prepare scripts) keep the closed base
-   environment and never get one; `LAZURIO_RUNTIME_LISTENERS_JSON` never carries one.
+   environment (with the proxy and certificate variables since F26's addendum of
+   2026-12-06) and never get one; `LAZURIO_RUNTIME_LISTENERS_JSON` never carries one.
    Nothing else from the vault reaches any environment. A running application keeps
    the values it was started with (F26 point 5) until it is stopped and started.
 5. **Fail closed, and the finding.** When a required name has no value, the
@@ -15401,6 +16056,9 @@ start's answer, not by a journal line.
 | One finding code per secret reason (`runtime-secret-missing`, …) | Many codes for one condition; rejected for one code with each name's reason |
 
 ## F47 — Nová karta: one shell element for every app's right panel, the places that hold a remote tab, and the Environment's overview
+
+For the scope of the New Tab frame and return to the thread,
+see [Chat and shared views](launchpad-development.md#chat-and-shared-views).
 
 **Decided by Matěj 2026-10-11 (root decision 0195 points 5 and 9–12, HumanAndMachines/Lazurio#523;
 the final wireframe `HumanAndMachine-ai/prototypes-lazurio` #27; plans DEV-6656 task 917 and
@@ -16139,16 +16797,9 @@ browser.
    - or a finding in plain words: unfinished work or another branch in the main version,
      GitHub refusing or silent, a build that failed while the previous one keeps running.
 
-   A Bun a moved module pins (decision F62, the tools part of F9's second amendment) is a
-   row of its own named "Bun", after the modules and before Lazurio: "Stahuje se verze
-   1.4.3" while it is made available, "Stažena verze 1.4.3" once it is fetched, or a finding
-   in plain words: it could not be fetched now (offline, or not tried after that), the
-   download failed its check and is not used, the disk has no room, or it could not be
-   prepared. A Bun that was there already (the user's own, or the cache's) needed nothing
-   and has no row. When the pins of the moved modules could not all be read (the tools
-   part's one `failed` item), one more "Bun" row says so, after the pins' rows: "U některých
-   aplikací se nepodařilo zjistit, jakou verzi potřebují", naming no pin or path, so a run
-   whose moved app nobody opened never looks clean (the review of #624). An Organization
+   The Environment's Bun (F62's addendum of 2026-12-29) is a row of its own named "Bun",
+   just before Lazurio's, only when it moved or could not be moved, with the version the apps run
+   on. An Organization
    root shows only when it is a finding, under the Organization's name; an absent
    repository shows nothing. Another update holding the content is one sentence for
    the run. No code, path or reason id is ever shown.
@@ -16181,16 +16832,11 @@ Tests: `tests/new-tab-view.test.ts` (the answer read field by field; a module th
 checking, a newer version found and fetched, building and done, named from the catalog;
 up to date, a data mount folded into its module, an unknown module by its id, an absent one
 left out; the findings in Czech and English; Lazurio started, then updated once the
-restarted Launchpad runs that version; joining a run under way; a pinned Bun fetching and
-fetched between the modules and Lazurio, one there already without a row, and each Bun
-that could not be had in words without a code; the real job answer of a run whose moved
-module's pin cannot be read, through `parseUpdateJob` and `updateView`, showing that
-finding) and, for the routes,
+restarted Launchpad runs that version; joining a run under way; the Environment's Bun
+moved, failed with one there, missing, and no row when nothing moved) and, for the routes,
 `tests/launchpad-update.test.ts` (F9's second amendment). The page itself is checked in a
 browser (root decision 0178): the button in Spuštěné Moduly, the rows, a second click
-joining, and in the preview (`scripts/preview-new-tab.ts`) the Bun row fetching while
-Deals waits, then fetched before Deals builds, and the finding for a pin that could not be
-read.
+joining, and in the preview (`scripts/preview-new-tab.ts`) the Bun row.
 
 **Addendum 2026-11-12: the disk and the processor in Přehled (Matěj, point 7).** Matěj
 2026-11-12: "it makes sense for the disk to be there too, and possibly CPU use". An Environment
@@ -16325,7 +16971,6 @@ full-screen one.
   shared T3 Code as `chat`. The page's writes stay same-origin on the Launchpad's origin, and
   nothing else of the Launchpad changes its headers.
 - **What does not change:**
-  - Buddy GEN3, whose surface has no right panel;
   - another Environment's Buddy;
   - a Work or Team Environment's page, where Buddy's window comes from the Osobní Prostředí
     and the top page is another Environment's. That case needs a decision of its own and stays
@@ -16338,6 +16983,31 @@ full-screen one.
 | No right panel in Buddy GEN4's window | The person asked for it in the full-screen window, for the browser and the terminal |
 | The panels in the small window too | The person declined them there: too little room to show well |
 | Name every sibling `https://*.<base>.lazurio.io` | Broader than needed; Nová karta writes, unlike a view, which only shows |
+
+### F47 addendum of 2026-12-29: the tabs of Lazurio Chat (Beta)
+
+**Decided by the product owner on 2026-12-29** (root decision 0191's amendment of the same day, plan
+LZD-0025 step B14); not yet built unless said otherwise. Nová karta and several places that hold one tab
+stay for the Launchpad, for Lazurio Chat (Alpha) and for MausBot. For Lazurio Chat (Beta) these
+hold instead:
+
+1. **Its new tab is upstream's,** and × ends the tab for everyone. It does not release it for one
+   place only (points 1 and 5). This is how it works already.
+2. **A tab ends with its thread.** Archiving or deleting the thread ends its tabs
+   (Lazurio/lazurio-chat#115; deleting works already).
+3. **A restart of the Chat's server ends none of them.** Point 4 says that holder files outlive a
+   restart of the apps. `t3-chat.json` does not yet: the server empties it when it stops and, after
+   a crash, when it starts again. From now on it leaves the file alone when it stops. When it
+   starts, it keeps the tabs that `tabs.json` still lists (C6) and gives each back to its thread
+   with the page as it was. It lets go of those whose thread is archived or gone. Where it keeps
+   which thread a tab belongs to is its own matter.
+4. **A tab that the browser lost stays lost.** After a restart of the browser, or when the memory
+   budget ended the page, the panel says so and offers to open the address again. It repeats
+   nothing that the agent did there.
+
+A trial on a separate Chrome on 2026-12-29 showed the browser's part of point 3. A page kept a
+half-written form while its client's connection was cut, and a new connection found it and went on
+in it. The Chat's part has not been tried.
 
 ## F48 — One shared GitHub App sign-in in a Work Environment (pilot)
 
@@ -16678,6 +17348,37 @@ device enrollment or runtime rollout.
 
 The standard client flag is documented in
 [Tailscale machine names](https://tailscale.com/kb/1098/machine-names).
+
+### Addendum 2026-12-09: a local project by default, a remote one on request
+
+Matěj decided in Control Plane r122 (2026-12-09), item 11: „SSH ze zařízení:
+krok zakládá místní projekt jako výchozí, vzdálený jen na vyžádání; ano.“ The
+page's prompt keeps steps 1 to 4 (key, registration, SSH entry, test). After a
+successful test it now sets up a local ChatGPT Desktop project. The folder is
+`Lazurio-<alias>` in the person's home. When that name belongs to something
+else, nothing in it changes and `-2`, `-3` and so on are judged the same way
+until one is free or holds a repeated setup with the same alias. Into it goes
+the `AGENTS.md` that
+`lazurio device kit --alias <alias> --file` writes in the Environment
+(LZD-0067, #1522). The agent copies it with `scp`. In a repeated setup it
+copies only when `lazurio device version` reports a higher kit revision.
+The person then adds the folder as a project. The agent there reads the
+Environment's rules live over SSH at every start, so instruction updates
+reach the computer without touching it. The `codex://` link of the
+clarification above remains, but the prompt offers it only when the person
+explicitly asks for a remote project instead. Its rules on the person's
+click, the second click and the display name stay as they are. Computers
+that already have a remote project keep it. The kit's own `ZACNETE.md`
+skips every step of the page's prompt after step 4.
+
+The local project is the default only where the Environment serves it: a
+Personal or Work Environment (`hosted-personal`,
+`hosted-organization-personal`) whose handover does not rule out SSH from the
+operator's devices, the same condition under which `manual/this-machine.md`
+carries the section the local `AGENTS.md` reads live. A Team Environment and
+the other presets have no such section, so their page keeps the remote project
+as before. The kit's text no longer calls every Environment an assigned Work
+Environment; that changes the kit's local text, so the kit takes revision 4.
 
 ## F50 — The Environment browser's contract: one module, executable vectors and an attested artifact for the forks
 
@@ -17509,6 +18210,10 @@ tools read it. The vectors' file is
 
 ## F51 — Managed Chat starts in the Folder; Platform owns the model recommendation
 
+For [the first task in Chat](launchpad-development.md#first-run-of-an-environment),
+distinguish the managed project and model below from provider CLI sign-in
+(0181, 0201) and from the member's entry and repository rights (0245, 0254).
+
 A new hosted Chat must already have its Lazurio project. The Folder is the
 agent's entry context, not a filesystem sandbox: work continues in the
 repositories inside it. Machines declares the real Folder and tools-page URL
@@ -17719,6 +18424,11 @@ their directory.
 
 ### F52 addendum of 2026-10-14: an Organization's module
 
+**Target amended 2026-12-17 by [0254, point 10](decision-register.md#0254--sign-in-and-access-the-passport-each-organizations-door-and-what-follows).**
+The Owner check and the request path below describe the installed flow. The approved
+member path changes Apps and the command together, with no automatic Team grant.
+The creator takes responsibility under 0232. Publication still follows 0249.
+
 **Decided by the Operator 2026-10-14 ("+ Nový modul" is one flow for the personal space
 and for an Organization; root decisions 0171 with its addendum of 2026-10-13 point 3,
 0176, 0185 point 6 and 0186 point 1; Lazurio/LazurioPlatform#267). Implemented.**
@@ -17911,6 +18621,11 @@ a personal module no database is decided.
 > person's own Bitwarden, which the person connects in Settings → Vault; until then
 > it is `needs-connection`, not `unsupported`, `no-vault`. Work, Team and Automated
 > Environments keep the vault their handover names, as below.
+>
+> **Decided on 2026-12-05 ([F53 addendum of
+> 2026-12-03](#f53-addendum-of-2026-12-03-a-personal-environments-0197-pilot-switches-to-its-persons-own-bitwarden)):**
+> a personal Environment's 0197 pilot switches to its person's own Bitwarden on their
+> confirmation; its items stay in the old vault, and task 649 no longer applies to it.
 
 **Decided by the Admin on 2026-10-12 and 2026-10-13 (root decision 0198 points 1, 2,
 4, 6 and 7, with 0197 points 3 and 7–9; plan DEV-6631 task 638 part A, contract C3;
@@ -19125,8 +19840,7 @@ not change. The note in the root decision register that the way into the vault i
 | List Trezor only where there is a vault (the wireframe: a personal Environment or one with a vault) | The column would wait for a live answer of the vault and hide the page that explains a vault where there is none (the addendum of 2026-10-17); listed everywhere but this computer |
 | On a public Environment, show Settings → Obecné in Trezor's place, as before | Trezor is no longer in Settings; its neighbour Integrace's place, the Apps home, taken |
 
-**Honest limits.** One deviation from the wireframe: Trezor is listed on an AI pool's
-and on an Organization's Environment without a vault too (point 2). The wireframe's own
+**Honest limits.** Trezor is listed even on an Organization's Environment without a vault (point 2). The wireframe's own
 documentation (its `docs/fork-integration.md`) still names Settings →
 Trezor; it lives outside this repository. Only the Launchpad links to Trezor: Machines,
 T3 Code, MausBot and the Dashboard know only `/settings/start`, so nothing outside the
@@ -19313,6 +20027,148 @@ the extension's step. That step adds "dřív Codex Desktop" once, for people who
 know the app by its old name. Identifiers keep their names: the `codex://` scheme,
 `~/.codex`, the row's id `codex`. Earlier entries in this log keep "Codex Desktop" as
 history; the guide video is unchanged.
+
+### F53 addendum of 2026-12-03: a personal Environment's 0197 pilot switches to its person's own Bitwarden
+
+**Proposed on 2026-12-03 and decided by the product owner on 2026-12-05, verbatim: „Osobní
+Prostředí: trezor na mém vlastním Bitwardenu. Pilotní Osobní Prostředí smí přejít potvrzením
+na stránce Trezor, položky zůstanou ve starém trezoru a potřebné si přenesu sám; Platform a
+pravidlo upravit: ano.“ Root decision 0203 point 7. Amends point 6 and the deletion condition of
+`src/vault/legacy-0197/README.md` for personal Environments, and point 1 of the
+[amendment of 2026-10-16](#f53-amendment-of-2026-10-16-a-personal-environments-own-bitwarden),
+which let only a personal Environment whose pilot was never connected connect its own
+Bitwarden.** Personal Environments keep their vault in their person's own Bitwarden
+(0203 point 7), and Machines' handover v2 never names a `vault` for a personal VM. A
+personal Environment connected the 0197 way therefore could never leave its pilot: the
+host preferred the pilot to the connection, the connect endpoint refused it
+(`pilot-0197`), and a disconnect removed `connection.json`, which brought the pilot back.
+Once the network's vault admits people only through the Lazurio sign-in, such a pilot no
+longer syncs, and its agents have no working vault.
+
+1. **Which Environments.** Only a personal Environment (a person's, no Organization's)
+   whose handover names no `vault` and whose 0197 pilot is connected. The host marks
+   such a pilot with the name its vault in the person's Bitwarden gets
+   (`personalVault`). Work, Team and Automated Environments with a pilot keep point 6
+   exactly as before.
+2. **The person confirms the switch.** Apps → Trezor keeps the pilot's row and "Otevřít
+   trezor" and shows the existing connection section, whatever state the pilot is in.
+   One paragraph says what ends and what stays: the agents then use only the new vault,
+   the items stay in the old vault, and the agents do not move them. A checkbox above
+   "Připojit" confirms the switch; the button waits for it. `POST /api/vault/connect`
+   takes `endPilot: true` beside the form's three keys, and only `true` (400
+   otherwise); without it the answer stays `pilot-0197`.
+3. **One atomic write.** After the agents' account is verified as for any personal
+   Environment, under the existing connection lock, `connection.json` is written once
+   with the connection and `pilot0197: "ended"`. An interruption before that write
+   leaves the pilot as it was; the same confirmation connects the same account again.
+4. **The end is permanent.** A disconnect after the switch keeps `{"pilot0197":
+   "ended"}`, so the Environment waits for its person's Bitwarden (`needs-connection`)
+   and never reads the pilot again; connecting again needs no confirmation and keeps
+   the marker. A record that does not read stays `connection-unreadable`, and its
+   disconnect leaves the marker too, so a damaged record never brings the pilot back.
+   The record written before (`region`, `account`, `invitee`) reads and is written byte
+   for byte as before.
+5. **Items stay; DEV-6631 task 649 does not apply to personal Environments.** The pilot's
+   directory and its items in the old vault are left untouched. The person checks that
+   they can still open the old items with their own sign-in, and copies into the new
+   vault what the agents need; agents never copy, export or print an item, a password,
+   an API key or a session for the switch. Task 649 (agents moving pilot items) remains
+   only for work, Team and Automated pilots. Nothing at connection time proves that the
+   account entered is a separate agents' account rather than the person's main one, so
+   the form's steps keep saying to create one for the agents.
+6. **Deletion condition.** The pilot code goes once every work, Team and Automated
+   Environment's handover carries `vault` and task 649 has moved those pilots' items,
+   and no personal Environment reads its pilot any more (each has ended it or is gone);
+   `src/vault/legacy-0197/README.md` names the parts.
+7. **The agents' text.** The tool `bitwarden`'s usage in the manual adds one sentence: a
+   personal Environment whose status says `origin` `pilot-0197` switches only when its
+   user confirms it in Apps → Trezor, and agents never copy, export or print the old
+   vault's items. Template revision `base-instructions-177`.
+
+Verified by `tests/vault-connection.test.ts` (refused without the confirmation and
+with anything but `true`, the cloud not asked; connected with it, the record holding
+the connection and the marker, the setup and the invitation keeping it; disconnected
+to `needs-connection`; the pilot's files unchanged; an interrupted connection leaves
+the pilot; a damaged record's disconnect leaves the marker; the earlier record
+unchanged; Team, work, Automated and unmarked pilots refused), `tests/vault-host.test.ts`
+(on real files: the marked personal pilot, the ended record with and without a
+connection, damaged records never the pilot, a Team's pilot unchanged),
+`tests/launchpad-vault-connect.test.ts` over HTTP and `tests/vault-page-view.test.ts`.
+
+### F53 addendum of 2026-12-05: a refused Bitwarden sign-in says why, and the core sends the CLI's client headers
+
+**A repair of Lazurio/LazurioPlatform#959; amends point 2 of the [amendment of
+2026-10-16 (2)](#f53-amendment-of-2026-10-16-2-a-personal-environments-own-bitwarden-shown-not-explained)
+in what a refusal tells: it adds the refusal codes `client-id-organization` and
+`client-version` and a refusal's `cause`, and maps the cloud's `invalid_client_version` to
+`unsupported-keys`; the other codes and the order of the regions stay.** A personal
+Environment's person connected a real agents' account and got only `account-refused`
+("Bitwarden tento účet nepřijal, zkontrolujte ho v Bitwardenu."), repeatedly, with two
+accounts; the journal kept `operation`, `outcome` and `reason` and nothing of the
+answer, so the cause could not be told.
+
+1. **The client version.** The Bitwarden cloud's Identity (bitwarden/server
+   `0d707bf6842c05e523bc5d802e6d46a8dd62fedc`,
+   `src/Identity/IdentityServer/RequestValidators/ClientVersionValidator.cs`, since
+   2026-02) refuses a token request whose `Bitwarden-Client-Version` header is missing
+   with HTTP 400 `version_header_missing`, and only after the API key and its secret are
+   accepted (`CustomTokenRequestValidator` → `BaseRequestValidator`; Duende answers
+   `invalid_client` before it), so a placeholder key never shows it. The core sent only
+   `Accept`. Every request to a vault (`vaultRequest`, `src/vault/register.ts`) now
+   carries the client headers the official Bitwarden CLI sends with every request, the
+   token request included (bitwarden/clients `cli-v2026.7.0`,
+   `82186c3d92c0da14aa86c848b781d949a8a6202a`, `libs/common/src/services/api.service.ts`:
+   `applyPlatformHeaders` in `fetch`, `Device-Type` in `postIdentityToken`):
+   `Bitwarden-Client-Name: cli`, `Bitwarden-Client-Version` the version of the bw this
+   Platform pins (`src/vault/pin.ts`), and `Device-Type` the SDK type the token
+   request's form already names (21), not the CLI's own (23 to 25), so the account's
+   device stays the one it was. Vaultwarden ignores them. This is the likely cause of
+   #959, documented in the server's source and reproduced against the fake cloud, not
+   yet confirmed by a real connection; the person who reported it confirms it once
+   released.
+2. **The cause, sanitized.** A connection the cloud refuses, or where it does not
+   answer, carries `cause` in the answer of `POST /api/vault/connect` and the same
+   fields in the journal line: `stage` (`token`, `profile` or `unlock`), `region`, the
+   HTTP `status` (none without an answer) and, of the sign-in, `error`, the OAuth error
+   reduced to an allow-list (`invalid_client`, `invalid_grant`, `invalid_request`,
+   `invalid_scope`, `unauthorized_client`, `access_denied`, otherwise `other`), and
+   `sign` for the cloud's own refusals of the client (`src/vault/token-answer.ts`):
+   `client-version` for `version_header_missing`, its own reason `client-version`, never
+   `account-refused`; and `v2-encryption` for `invalid_client_version`, which
+   `ClientVersionValidator` answers only to an account with v2 encryption and a client
+   below `MinimumClientVersionForV2Encryption` (2026.10.1 on bitwarden/server `main` as
+   of 2026-12-05, above the pinned 2026.7.0). Such an account is `unsupported-keys`, as
+   before, but refused at the sign-in, before the cloud hands out its keys. Never the request, a value,
+   a token, the answer's text or `error_description`, an address or an account's ID.
+   Refusals this Environment concludes from an answer it read (`owns-organization`,
+   `wrong-password`, `unsupported-keys`, `unsupported-kdf`, a profile that does not name
+   the account) keep their reason and carry no cause.
+3. **What the page says.** An organization's API key (`organization.<id>`, bitwarden/server
+   `OrganizationClientProvider`) signs in as the organization, never as the agents'
+   account: it is refused before the cloud is asked, `client-id-organization`, „Toto je
+   klíč API organizace. Zkopírujte osobní klíč API účtu pro agenty z Nastavení →
+   Zabezpečení → Klíče → Zobrazit klíč API." `account-refused` with a known answer says
+   it: „Bitwarden přihlášení tohoto účtu odmítl (HTTP 403,
+   access_denied). Přihlaste se účtem pro agenty do webového trezoru Bitwardenu, ověřte,
+   že se otevře bez dalších požadavků, a připojte ho znovu." Without a readable cause the
+   words stay those of point 2 above. `client-version` says „Bitwarden klíč API přijal,
+   ale nepřijal verzi, se kterou se Lazurio připojuje. Chyba není ve vašem účtu,
+   nahlaste ji prosím jako chybu Lazuria."
+
+**Honest limits.** No other advice is given, because the source documents no other
+cause for an API-key sign-in: bitwarden/server exempts it from two-step login, SSO and
+new-device verification, and its user client checks no verified e-mail. A real
+connection through the form is still to be verified once released; until then the
+journal's `status`, `error` and `sign` say what the cloud answered.
+
+Verified by `tests/vault-register.test.ts` (the allow-list, `other`, the sign, nothing
+kept of other requests, the CLI's client headers on every request),
+`tests/vault-connection.test.ts` (400 `invalid_grant` and `invalid_scope`, 401, 403 with
+and without an OAuth error, 429, 5xx, a US refusal after the EU's `invalid_client`, a
+sign-in without a client version as `client-version`, the organization key before any request; neither the
+answers nor the journal carry a value or the cloud's words), over HTTP
+`tests/launchpad-vault-connect.test.ts` and `tests/vault-page-view.test.ts` (the words
+in both languages, a malformed cause showing nothing of itself).
 
 ## F54 — An agent's secret request: a person fills it in the Launchpad, the Environment saves it into its own vault
 
@@ -19742,7 +20598,7 @@ entry says (Machines). Two sentences of point 4 and the demo of point 3 were not
 Machines has no nightly reset of a public Environment, and the published terms
 (lazurio.ai, version 2026-10-16) say only that it may be wiped or deployed again from
 scratch at any time; the notice forbade the visitors' own accounts; and the demo said
-the AI is not connected even where the Organization provides it.
+the AI is not connected even with an active account.
 
 1. **The notice says what holds and leads to the terms.** Point 4's words become: "Toto
    Prostředí je veřejné a sdílené a kdykoli se může smazat nebo založit znovu. Když se
@@ -19759,12 +20615,10 @@ the AI is not connected even where the Organization provides it.
    the dot and the words for assistive technology and drops the link, which nothing
    would show there.
 2. **The demo follows the live AI fact.** Začínáme's Chat row and the tour's Chat stop
-   read the AI the page already reads (`GET /api/ai`, `AiFact`, `demoAi`): where the
-   Organization provides it (`organization`) they say that Chat answers through this
-   Organization's AI, with no model or provider named; where a CLI is signed in
-   (`connected`, someone's own account) that AI is connected; and that it is not
-   connected only while the AI is missing or not known (`missing`, `unknown`, or
-   `loading` before the first answer).
+   use the live AI state already read by the page (`GET /api/ai`, `AiFact`, `demoAi`).
+   The [demo in ba2597b6](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/launchpad/first-run.ts)
+   accepts both `organization` and `connected` as available. Counting only
+   verified direct sign-in is the pending change under 0181.
 3. **Nothing else changes.** No preset of its own (the "Try" overlay of the shaping
    study is a later change), `isPublicEnvironment()` and `entry.audience` stay the one
    switch, the handover, the binding, the routes it withholds and every Environment
@@ -19773,14 +20627,13 @@ the AI is not connected even where the Organization provides it.
 | Alternative | Trade-off / disposition |
 | --- | --- |
 | Keep "every night" until Machines resets nightly | A promise nothing keeps; the claim ships with the reset (Machines). Rejected |
-| Name the model in the demo | It changes with the Organization's pool and says nothing a visitor needs. Rejected |
-| Say "the Organization's AI" for `connected` too | A signed-in CLI is someone's own account, not the Organization's. Rejected for its own words |
+| Name the model in the demo | It can change and says nothing a visitor needs. Rejected |
 | The terms' address in the shell document | A second owner of a fixed address of lazurio.ai; the words of the column head already come from the page's language. Rejected |
 
 **Honest limits.** The column head is the in-app reminder only; the notice before
 entry, with acceptance and the privacy page, is the gateway's (Machines). The terms
 still say GitHub sign-in is allowed until a new version of them corrects it
-(website-lazurio). Until a public Environment gets the Organization's AI, its demo keeps
+(website-lazurio). Until a public Environment has an active account, its demo keeps
 saying the AI is not connected.
 
 Verified by `tests/public-try-notice.test.ts` (a try-01-shaped handover: a Team-assigned
@@ -19886,7 +20739,7 @@ the column head take them from here.
 
 Verified by `tests/try-overlay-preset.test.ts`: goldens recorded from the commit before
 (the generated files of lazurio-bob's Work Environment, team-01 with the broker,
-services-01 and a Steward Environment in both languages, their derived, allowed and
+service host and a Steward Environment in both languages, their derived, allowed and
 selectable presets, GitHub identity, kind and shell document; try-01's generated files
 recorded as Work and as Team, without and with `vault`); the record exactly, frozen and
 refused as a preset name, reference or request; the overlay over all four try-01
@@ -19905,7 +20758,7 @@ preset in another language is changed.
 
 **Decided by Matěj (Organization Admin) on 2026-10-20 for plan DEV-6668 slice 5 (root
 decision 0204's addendum of 2026-10-20, HumanAndMachines/Lazurio#597; the slices table
-of the try-01 preset shaping study).** Once try-01 answers through the Organization's AI,
+of the try-01 preset shaping study).** Once try-01 has an active account,
 visitors talk to agents there. The generated texts told those agents only that the
 Environment is public, has no GitHub identity and publishes nothing (addendum of
 2026-10-17): nothing about who they talk to, what they may show, or the rules of an
@@ -19948,7 +20801,7 @@ them to send people to Integrace and to sign tools in for the Team. The Try over
    - **Language and voice:** the visitor's language, vykání in Czech; people hear
      Prostředí (Environment), Organizace and Lazurio, never Mašina, VM or server.
 4. **What it does not say.** No model: the chat's model comes from Codex's
-   configuration and changes with the Organization's pool. No nightly reset: Machines
+   configuration and can change. No nightly reset: Machines
    has none, and the published terms say "at any time". No address copied out of the
    record.
 5. **Template revision `base-instructions-59`.** The section changes bytes on a public
@@ -19972,7 +20825,7 @@ sign-ins belong here"); the section overrides them by precedence instead of remo
 them. Agents read it only after their Folder re-renders. Until slice 6 and the vault
 route of Machines (slice 7) exist, `lazurio vault status` reports no vault on try-01,
 so its agents do not offer one. Browser acceptance waits for S5 on Example (DEV-6674):
-until try-01 answers through the Organization's AI, no agent there reads this section.
+until try-01 has an active account, no agent there reads this section.
 
 Verified by `tests/try-visitor-instructions.test.ts` (the exact section in both
 languages as a snapshot; on try-01 recorded as Work and as Team, without and with its
@@ -20094,7 +20947,7 @@ hosted try-01 behind a fake gateway, its vault read by the production compositio
 served, `GET /api/vault` a Team vault not set up, the membership `not-managed`, the
 requests answering, no Bitwarden to disconnect, and the "?" `vault-agents` from the
 shell's kind and the page's answers in both languages), Integrace and Nástroje `404`
-either way; the controls (lazurio-bob's Work Environment, team-01, services-01 and a
+either way; the controls (lazurio-bob's Work Environment, team-01, service host and a
 Steward Environment) with their vault's answer, kind and listing as before; and, in
 headless Chrome over DevTools (skipped where no Chrome is installed), try-01's pages
 served without their boot document behind a stand-in for the gateway: without a vault,
@@ -20542,6 +21395,13 @@ removed sentences, ids and keys gone), `tests/start-view.test.ts`,
 `tests/tools-view.test.ts`, `tests/recovery-view.test.ts`,
 `tests/environment-wording.test.ts`, and in headless Chrome against the hosted and
 personal previews (root decision 0178).
+
+**Addendum of 2026-12-28.** The coordination choice is removed: Obecné has no such row,
+its guide no such step and the page no mark `general-coordination`. One rule in the
+generated `AGENTS.md` replaces it (`base-instructions-226`): a Chat finishes its own task,
+may use subagents and starts no new Chats unless the user asks for it there; a person or
+Buddy starts them and, where one runs, the Chat Coordinator. A `coordination` recorded
+before is read and dropped.
 
 ### F56 addendum (3) of 2026-10-19: the six principles in motion
 
@@ -21386,7 +22246,9 @@ build` / `vite build` writes. Measured on the reference Environment: an Astro mo
    health path) and no runtime `secrets`/`optional_secrets`: nothing of a static app
    runs on the server, and a secret built into public files would be published. An app
    without `build_output` runs its development script, as before.
-2. **The build key** is the module checkout's `HEAD` commit, read with git. **Changed
+2. **The build key** is the module checkout's `HEAD` commit, read with git (*since
+   2026-12-29 together with the version of the Environment's Bun, here and for an own
+   server, F62's addendum*). **Changed
    from the brief:** a static build reads more than its module: the repository database
    the Organization declares below the module (`workspace/<module>/db`, its own Git
    checkout, pulled on its own) and the sibling slots it requires
@@ -21999,18 +22861,16 @@ packages.
 
 ## F60 — Buddy's bubble in the shell: his origin in the documents, the protocol `lazurio.buddy.*` v1 and `<lazurio-buddy>`'s launcher, panel and full screen
 
-*Buddy GEN3 (note of 2026-11-16).* This decision describes Buddy GEN3. Under decision 0210's addendum of 2026-11-16 (Buddy GEN4, decided, not yet deployed) Buddy's window and its experience stay, but it opens Buddy's thread in the Environment's shared T3 Code server instead of a separate origin with a T3 Code server of its own. The text below stays in force for each person until their conversion and is rewritten with the Buddy GEN4 implementation.
-
 **Decided by Matěj (Organization Admin) on 2026-10-21: root decision 0210 point 8 with
 its addenda of 2026-10-20 (the bubble on every page of Lazurio but the Dashboard; the
 neutral guide without an Osobní Prostředí, in an Environment of another tailnet and on
 the pages of work Environments for an Osobní Prostředí without a tailnet), plan
 DEV-6676 P3 (= DEV-6612 M7, no unread count in v1) and the cross-repository contract of
-the Buddy lead thread of 2026-10-21 (its sections 1 to 3; the frame on Buddy's origin,
-its runtime API and the delegation service, Delegace, are a separate change).** A person on the
+the Buddy lead thread of 2026-10-21 (its sections 1 to 3; the frame on Buddy's origin is a
+separate change).** A person on the
 Launchpad, Chat (T3 Code) or Automate (MausBot) of an Environment in the same tailnet
-as their Osobní Prostředí talks with their Buddy, the Hermes Agent in that Osobní
-Prostředí, from a bubble at the bottom right; every message carries where the person
+as their Osobní Prostředí talks with their Buddy, a thread of that Osobní Prostředí's
+shared T3 Code (F61), from a bubble at the bottom right; every message carries where the person
 asks from, so Buddy can reach that Environment. The bubble's window is a frame served by
 the Osobní Prostředí on its own origin, `https://buddy.<slug>.lazurio.io` (root decision
 0180), so Buddy's name, character, state and conversation never reach the host page.
@@ -22131,9 +22991,8 @@ and the forks get it without a release of their own.
 | A neutral bubble without Buddy (the shaping) | The contract keeps the guide as it is without Buddy; not in v1 |
 | The host's colour roles as the theme (Nová karta's) | The frame paints Buddy's own window and needs only the scheme; a closed `light` or `dark` |
 
-**Honest limits.** Nobody sees the bubble until a document names Buddy: the handover does
-not carry `entry.buddy` yet (Machines declare it in `lazurio.machine.v1` and the
-Platform vendors that schema; until then no binding has `buddyOrigin`), and the
+**Honest limits.** Nobody sees the bubble until a document names Buddy: the binding's
+`buddyOrigin` comes from the handover's `entry.buddy.external_origin` (F61), and the
 Dashboard sets the account's `buddy` in a change of its own. The frame on Buddy's origin
 is a separate change; it must answer Escape inside itself (it has the focus) with a
 request for the panel, serve `/assets/avatar.webp` so a same-site page may show it
@@ -22182,11 +23041,11 @@ sheet lies over the launcher while it shows); a fork-like Chat page with the lau
 112 px from the bottom above its composer's send button and the neutral mark where the
 picture does not load; and the same page without `buddy` making no shadow root.
 
-### F60 addendum of 2026-10-22: Buddy's frame is his own T3 Code, and his page draws no rail and no bubble
+### F60 addendum of 2026-10-22: Buddy's frame is T3 Code, and his page draws no rail and no bubble
 
-**Decided with [F61](#f61--buddys-chat-in-lazurio-is-t3-code-with-hermes-over-acp-the-platforms-side)
-(Matěj, 2026-10-22).** Buddy's origin, `https://buddy.<slug>.lazurio.io`, now serves the Buddy
-surface of a T3 Code of his own on the Osobní Prostředí, not a page of the Launchpad's process.
+**Decided with [F61](#f61--buddys-chat-is-a-thread-of-the-environments-shared-t3-code)
+(Matěj, 2026-10-22).** Buddy's origin, `https://buddy.<slug>.lazurio.io`, serves the Buddy
+surface of the Osobní Prostředí's shared T3 Code, not a page of the Launchpad's process.
 The documents' `buddy: {origin}`, the protocol `lazurio.buddy.*` v1, the bubble, its sizes and
 the frame's attributes stay as point 1 to 6 say. The frame's side is T3 Code's (Lazurio/t3code,
 DEV-6676 T2): `ready` and `layout` out, Escape in full screen asking for the panel whatever the
@@ -22294,39 +23153,34 @@ wherever their composers reach the window's edge, which point 4 measured for T3 
   - `hidden` on `<lazurio-buddy>` removed the clearance and hid the launcher, and removing it
     restored both; with the frame open, `<html>`'s style saw no write in two seconds.
 
-### F60 addendum of 2026-10-26: Buddy's first meeting, his bubble before it and his first message
+### F60 addendum of 2026-10-26: Buddy's first meeting and his bubble before it
 
 **Decided by the Organization Admin (2026-10-26)**, who approved the prototype of
-HumanAndMachine-ai/prototypes-lazurio #92 at `4772dfe0` ("Vypadá dobře, pokračuj") after two real
-handovers of Buddy: the introduction was one sentence and three questions, both people switched
-the preselected vy to ty, and Buddy's first message in the chat said little more than hello. In
-the Admin's words: "To bychom měli dopilovat, protože to bude nejvíce důležité, tak se Buddy
-představí uživatelům." The Buddy lead decided the prototype's open questions as below; the Admin
-may overrule them. This amends F65 points 4 and 8 and
-adds to points 1 to 5 above.
+HumanAndMachine-ai/prototypes-lazurio #92 at `4772dfe0` ("Vypadá dobře, pokračuj"). In the
+Admin's words: "To bychom měli dopilovat, protože to bude nejvíce důležité, tak se Buddy
+představí uživatelům." The beats follow the guide to Buddy he approved on 2026-11-21. This adds
+to F65 and to points 1 to 5 above.
 
-1. **His bubble before the meeting is the shell's.** `lazurio.shell.v1`'s `setup` gains
-   `buddyNext` (additive in v1, ignored by older parsers): beside `buddy` `missing` while the
-   person has not confirmed his names, `sign-in` until he is signed in, then `introduce`. It is
-   absent once the names are confirmed (a later sign-out included: his own window says that, as
-   before), whenever it is not known, and without Buddy; it never carries a name or a code.
+1. **His bubble before the meeting is the shell's.** `lazurio.shell.v1`'s `setup` carries
+   `buddyNext` (additive in v1, ignored by older parsers): `introduce` beside `buddy` `missing`
+   while the person has not confirmed his names. It is absent once the names are confirmed,
+   whenever that is not known, and without Buddy; it never carries a name.
    - Its sources are the reading `setup.buddy` already has: the server's setup cache
      (`shellSetup`, `buddyNextOf`), and the Launchpad's page from its own reading, also while
      GitHub's state is not known there (`withBuddySetup`, which keeps the server's members).
-   - The server reads `setup` anew after a sign-in that finished, a sign-out and names written
-     (`createBuddyRoutes`' `changed`). Chat and Automate follow at their next reading of the
-     document: on load, focus or visibility (F36's addendum of 2026-10-18).
+   - The server reads `setup` anew after names written (`createBuddyRoutes`' `changed`). Chat and
+     Automate follow at their next reading of the document: on load, focus or visibility (F36's
+     addendum of 2026-10-18).
    - Only on a page of his own Osobní Prostředí (`buddyMeeting`: Buddy's origin is of the current
      Environment's base host, which only a personal Environment's one-label id can be) the
      launcher shows "1" ("Buddy, 1 nová zpráva" to assistive technology; none while his window
      shows or while he is out presenting the guide). His window is then the panel with his
-     figure, his hello and the one thing he needs, and one action: "Přihlásit Buddyho" or
-     "Seznámit se". These are the shell's own words, in vy and "váš Buddy", since his name is not
-     in the document.
-   - No frame is made before the meeting: nothing of his chat loads, and the chat of a Buddy who
-     is signed in but not introduced stays hidden (the prototype's question 9). A frame made
-     before stays hidden, asks for no size and no explanation. A window open when the meeting
-     comes or goes closes; it never turns into the other by itself.
+     figure, his hello and one action, "Seznámit se". These are the shell's own words, in vy and
+     "váš Buddy", since his name is not in the document. The addendum of 2026-11-09 says where
+     the bubble shows at all.
+   - No frame is made before the meeting: nothing of his chat loads. A frame made before stays
+     hidden, asks for no size and no explanation. A window open when the meeting comes or goes
+     closes; it never turns into the other by itself.
    - On another Environment's page (one of the same tailnet, point 1) that Launchpad does not
      know his step, so his bubble is as before.
 2. **The way into the dialog is a link.** The action is a real link to Začínáme of the Launchpad
@@ -22334,37 +23188,29 @@ adds to points 1 to 5 above.
    origin) with the fragment `#lazurio-start=meet-buddy`, a top-level navigation. On the
    Launchpad's own page it is announced as `lazurio-navigate` and taken without a reload; the
    Launchpad also takes the fragment changed in place. `readFragment` takes only the requests it
-   knows and ignores every other value. `startDecision` opens the dialog where his step stands
-   (`meetStart`: his sign-in, or his introduction) only where Buddy is and until his names are
-   confirmed, and waits for his reading. Nothing starts by itself: a code is asked for in the
-   dialog, never by a link.
-3. **The introduction is five beats, then his questions** (F65 point 4's second screen).
-   - Each beat is his figure, one or two of his speech bubbles and one drawing: who he is, what
-     he takes care of, his bots, his memory, where he is. Další and Zpět move between them, and
-     five bars say where they stand ("2 z 5").
+   knows and ignores every other value. `startDecision` opens the dialog only where Buddy is and
+   until his names are confirmed, and waits for his reading.
+3. **The introduction is his beats, then his questions** (F65's dialog).
+   - Each beat is his figure, one or two of his speech bubbles and one drawing: who he is, that
+     he watches over the person's chats, that he takes care of things (a short one himself, a
+     longer one handed to a chat he keeps an eye on), that he is on every page and knows which,
+     what he remembers, and the signs at his figure; then his phone where the page knows his
+     address (`beatsOf`). Další and Zpět move between them, and bars say where they stand.
    - Then his questions, in the order people introduce themselves: his name, the person's name
      with its forms and Opravit, then ty or vy.
    - **Nothing is preselected.** `PersonaDraft.address` is null until the person chooses. In
-     Czech the installer's proposal chooses nothing (`draftOf` takes the address only from a
-     confirmed persona), and `draftReady` requires a choice, so Pokračovat waits. English asks no
-     ty or vy: it keeps the file's address, vy where there is none.
+     Czech a proposed persona chooses nothing (`draftOf` takes the address only from a confirmed
+     one), and `draftReady` requires a choice, so Pokračovat waits. English asks no ty or vy: it
+     keeps the file's address, vy where there is none.
    - Before the choice he says vy; "Tykej mi" changes every line of his at once.
-   - The four things he takes care of are true on an Osobní Prostředí of Product 1, without an
-     Organization or a tailnet. "Najdu, co hledáte" (his bots search the web), "Připravím
-     e-mail" (a draft in the chat, nothing sent) and "Shrnu dlouhý text" stay. "Připomenu
-     schůzku" became "Naplánuju cestu" (his bots look into connections; nothing booked or paid
-     without the person): a reminder needs a channel that reaches the person when it is due,
-     which his conversation in Lazurio alone does not give, and he reads no calendar
-     there.
-   - The beats name the Environment's apps as its switch does: his bots' Automate, and Chat,
-     Apps and Automate where the Environment has them.
-   - His lines keep a one-letter word with the next one (`keepTogether`, the prototype's).
-4. **Where he is: the real launcher over the dialog.** On the fifth beat the Launchpad lifts the
-   launcher of its own `<lazurio-buddy>` (`spotlight`, not interface v1). It is a manual popover
-   shown after the modal dialog, so the top layer puts it above the dialog's backdrop, in its
-   own corner, with a blue ring and a small hop. It stays inert, as the page behind a modal
-   dialog is, so the dialog keeps the focus and Escape. It goes back when the beat changes or
-   the dialog closes. Without motion the ring stands still and nothing hops.
+   - The beats name the Environment's apps as its switch does. His lines keep a one-letter word
+     with the next one (`keepTogether`, the prototype's).
+4. **Where he is: the real launcher over the dialog.** On the beat that shows his signs the
+   Launchpad lifts the launcher of its own `<lazurio-buddy>` (`spotlight`, not interface v1). It
+   is a manual popover shown after the modal dialog, so the top layer puts it above the dialog's
+   backdrop, in its own corner, with a blue ring and a small hop. It stays inert, as the page
+   behind a modal dialog is, so the dialog keeps the focus and Escape. It goes back when the beat
+   changes or the dialog closes. Without motion the ring stands still and nothing hops.
 5. **He waves.** On the first beat his figure waves: three frames of the design system's
    spritesheet (row 4, frames 1 to 3; the sheet's SHA-256 `7bbe0d629ea1e3e6…`).
    - They are cut losslessly into one strip, `src/launchpad/images/buddy-wave.webp`
@@ -22373,108 +23219,42 @@ adds to points 1 to 5 above.
      contract asks. The test pins the digest.
    - CSS steps play it twice, scaled with `pixelated`, and the page loads it only when the beat
      shows. Without motion he stands still.
-6. **The meeting's end opens his window.** "Teď ne" on the Telegram screen (unchanged otherwise)
-   closes the dialog and opens Buddy's window through `<lazurio-buddy>`'s `openWindow()`, as the
-   person's click would (not interface v1). The frame still never opens it (point 5). × only
-   closes the dialog.
-7. **His first message is his own.** After the person's first confirmation the Launchpad gives
-   Buddy one turn in his conversation in Lazurio, which the person never sees, and he greets
-   them.
-   - **When.** `writePersona` says when a write records the first confirmation
-     (`firstConfirmation`). The Launchpad records the turn before the apply: the confirmation,
-     the key, the exact text and the state, in `~/.local/state/lazurio/buddy/first-meeting.json`
-     (`lazurio.buddy-first-meeting.v1`, 0600 in 0700, beside F64's records). It sends the turn
-     once an apply of the Launchpad's has answered `applied`, so he greets in the names and the
-     address just confirmed: never after an apply that failed, was refused or still waits, and
-     every retry of the turn asks again. A delivery under way asks once more after its last
-     read, with nothing awaited before it hands the turn to T3 Code: an apply that started since
-     (another save) leaves the turn owed.
-     A save after the confirmation, before the turn went, gives the owed turn the names and the
-     address just saved. The record changes one step at a time in the Launchpad (owed anew,
-     refreshed, sent, refused, expired), each step reading and writing it at once, and a
-     delivery's outcome lands only on the turn it sent, so nothing writes over a newer
-     confirmation or a turn that went. A reading while it is owed sends it the same way; after
-     a Launchpad restart one apply comes first.
-   - **How.** The path and the mark of Delegace's notices: Buddy's own runtime runs
-     `t3 lazurio buddy thread`, then `t3 thread send <thread> --mode queue --idempotency-key
-     lazurio-first-meeting-<the confirmation's digits> --message-file -` against
-     `--base-dir ~/.t3-buddy`. That `t3` alone runs with `T3CODE_ACTING_SENDER=delegace`, the
-     acting sender that T3 Code shows to Buddy and never to the person (Lazurio/t3code
-     `apps/web/src/lazurio/actingSender.ts` `hidesMessage` and `MessagesTimeline.tsx`, at
-     `v0.1.2-lazurio.4`). `queue` puts it behind a turn of his, never into it.
-   - **What.** Lazurio's note to Buddy in the Folder's language: the prototype's three short
-     paragraphs in the person's address, with the vocative his to form. No emoji, no list of
-     what he can do, no tool or service and no signature; his limit by root decision 0089.
-   - **How often.** Once per confirmation. A failure that may pass leaves it owed, with the same
-     key and text: it is asked again 10 s later, doubling up to two minutes (his T3 Code may just
-     have been restarted by the apply), and on every reading that finds nothing pending. A
-     refusal that the same key never fixes ends it (`refused`), and a day after the confirmation
-     it expires.
-   - **Where not.** Never on Telegram, never from `lazurio buddy persona --confirm`. The journal
-     names the operation and the outcome, never a name, the text or the key.
+6. **The meeting's end opens his window.** Pokračovat after his questions saves the names with
+   the person's confirmation, closes the dialog and opens Buddy's window through
+   `<lazurio-buddy>`'s `openWindow()`, as the person's click would (not interface v1). The frame
+   still never opens it (point 5). × only closes the dialog.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
 | Buddy's T3 surface draws the window before the meeting | Needs his step across origins and a release of the fork, and loads his frame before the meeting; rejected for the shell |
 | A new same-origin read, `/.lazurio/buddy.json` | A second reading of the facts behind `setup.buddy`, and one more request per page; rejected for one member of `setup` |
 | New values of `setup.buddy` | An older parser refuses a value it does not know, so not additive; rejected for a new member |
-| The screen in the link (`sign-in`, `introduce`) | The bubble's knowledge can be older than the Launchpad's; rejected for the Launchpad deciding |
-| The link starts a code | A navigation would start a POST; rejected: the dialog asks |
-| The Launchpad writes the greeting itself | Not Buddy's own message; rejected |
-| An acting-sender kind of Lazurio's own in T3 Code | Needs a T3 Code release; `delegace` is the kind T3 Code hides now; possible later |
+| The screen in the link | The bubble's knowledge can be older than the Launchpad's; rejected for the Launchpad deciding |
 | The dialog non-modal with its own scrim | The focus trap and Escape rebuilt by hand; rejected for a popover over the modal |
 | The spritesheet whole, or a lossy cut | 1,959,990 bytes, or pixels the design system did not draw; rejected for the lossless strip |
-| The turn at once, before the persona is applied | He would greet with his old prompt, and the apply's restart could meet his turn; rejected for after the apply |
 
-**Verified by:**
-- `tests/shell-buddy.test.ts`: `buddyNext` taken only beside a missing step and in its two
-  values; the step counted only on his own Osobní Prostředí and only at an https Apps address;
-  the "1", his hello and the action, no frame, the panel whatever the tab remembers, Escape, the
-  window closing when the meeting comes or goes, a frame made before staying hidden, `open()` and
-  `spotlight()`, the styles of the badge, the lift and less motion.
-- `tests/first-run-buddy.test.ts`: `buddyNextOf`, `setup` with and without it, `withBuddySetup`,
-  the fragment's requests and every other value ignored, `startDecision` for `meet-buddy`.
-- `tests/buddy-view.test.ts`: the five beats in vy, in ty and in English, the cards and drawings,
-  the questions with nothing chosen and every line following "Tykej mi", the way on
-  (`introduceNav`), the draft.
-- `tests/buddy-voice.test.ts`: his new lines in pairs by his address, Lazurio's in vy, no
-  developer word.
-- `tests/buddy-first-meeting.test.ts`: the text and the key; the turn owed and recorded once per
-  confirmation, sent with exactly Delegace's commands and environment, the text only on stdin;
-  owed while T3 Code is not there, does not answer or answers garbled, then sent with the same
-  key and text; each final refusal recorded and nothing elsewhere; expiry; a link or another
-  schema owing nothing; in the Launchpad's persona, only the first confirmation owing it, nothing
-  sent while Buddy is busy, asked again 10 s and 20 s later while T3 Code is away, and a restart
-  taking it up; `firstConfirmation`; the routes' `changed`.
-- Mutation checks and the browser check: listed in the change's pull request.
+**Verified by** `tests/shell-buddy.test.ts` (`buddyNext` only beside a missing step; the "1", his
+hello and the action, no frame, the window closing when the meeting comes or goes, `spotlight()`),
+`tests/first-run-buddy.test.ts` (`buddyNextOf`, `setup` with and without it, the fragment's
+requests, `startDecision` for `meet-buddy`), `tests/buddy-view.test.ts` (the beats in vy, in ty
+and in English, the questions with nothing chosen, `introduceNav`, the draft),
+`tests/buddy-dialog.test.ts` and `tests/buddy-voice.test.ts` (his lines in pairs by his address,
+Lazurio's in vy, no developer word).
 
-**Honest limits.**
-- No Osobní Prostředí ran it, and the hidden turn did not run end to end: `t3` was a fake with
-  the shapes Delegace's tests record. The acceptance is on Bob's Osobní Prostředí of the
-  reference Organization (root decision 0204), as listed in the pull request.
-- Chat and Automate learn of the meeting at their next reading of the shell document, not at
-  once.
-- Buddy's Lazurio layer says nothing of the note; the note says what it is. T3 Code records it
-  as Delegace's.
-- The prototype's first message promises "a já pohlídám, ať na nic nezapomenete". Without
-  Telegram he keeps it only when the person writes to him (the reason "Připomenu schůzku" went).
-- After "Teď ne" the Launchpad's own tour of Začínáme comes back beside his window, as after any
-  step.
+**Honest limits.** Chat and Automate learn of the meeting at their next reading of the shell
+document, not at once.
 
 ### F60 addendum of 2026-11-09: Buddy's bubble only once he runs, his address leads to Začínáme
 
 **Decided by Matěj (Organization Admin) on 2026-11-09** for the first Osobní Prostředí of
-Product 1 ("Odkaz do Začínáme"). On such an Environment Buddy does not run until the person
-met him: Machines start his T3 Code only once the Platform wrote its settings, which the
-persona's first apply does. The shell nevertheless drew his launcher wherever the entry named
-his origin, and a frame made then showed the gateway's 502 inside Lazurio's own chrome; his
-address `buddy.<login>` showed the same error. This amends point 1 of the addendum of
+Product 1 ("Odkaz do Začínáme"). The shell drew his launcher wherever the entry named his
+origin, and a frame made while his T3 Code did not run showed the gateway's 502 inside
+Lazurio's own chrome; his address `buddy.<login>` showed the same error. This amends point 1 of the addendum of
 2026-10-26 and points 1 to 5 above.
 
-1. **Open.** Buddy is open while, read at the same moment: his gateway runs and Hermes's card
-   says he is signed in to the person's own ChatGPT (`openai-codex`, F63), the person
-   confirmed his names (F64), and the unit of his T3 Code, the page his bubble frames, is
-   active (`lazurio-t3-buddy.service`). Anything not known counts as not open
+1. **Open.** Buddy is open while, read at the same moment: the entry names him (`generation`
+   4), the person confirmed his names and `~/Buddy` holds them (F64), and the unit of the shared
+   T3 Code, the page his bubble frames, is active (`t3code.service`). Anything not known counts as not open
    (`buddyOpenOf`, `buddyT3Active`, `src/launchpad/buddy-gate.ts`).
 2. **His bubble only while he is open.** The Launchpad of his Osobní Prostředí names
    `buddy.origin` in `/.lazurio/shell.json` and in its page's boot document only then
@@ -22492,8 +23272,8 @@ address `buddy.<login>` showed the same error. This amends point 1 of the addend
    it from there. The picture falls back to his still or his initial while his T3 Code does
    not serve it, as it already did.
 4. **The meeting's end opens his window once he is there.** Point 6 of the addendum of
-   2026-10-26 opened his window at once. His T3 Code now starts only after the apply, so the
-   page reads the shell document again every 3 s, at most 30 times, and opens his window once
+   2026-10-26 opened his window at once. His bubble is named only once his names are in place,
+   so the page reads the shell document again every 3 s, at most 30 times, and opens his window once
    his bubble is in it; after that it opens nothing by itself.
    Right after the Launchpad started, its first document (the boot document's included) comes
    before the setup's first reading and leaves an open Buddy out: while the entry names him and
@@ -22504,17 +23284,17 @@ address `buddy.<login>` showed the same error. This amends point 1 of the addend
    `/.lazurio/`, answers `204` while Buddy is open and `303` to Začínáme of the Environment's
    own Launchpad with his dialog to open (`<Launchpad origin>/settings/start#lazurio-start=meet-buddy`)
    otherwise, `Cache-Control: no-store`, read fresh each time; `404` `buddy-absent` where the
-   entry names no Buddy. Machines ask it with Caddy's `forward_auth` before a top-level
-   navigation of `buddy.<login>` reaches his T3 Code, which hands the `303` to the browser,
-   and send a navigation there whose T3 Code does not answer. The Launchpad's side is this
+   entry names no Buddy or no origin of his window. Machines ask it with Caddy's `forward_auth`
+   before a top-level navigation of `buddy.<login>` reaches his T3 Code, which hands the `303` to
+   the browser, and send a navigation there whose T3 Code does not answer. The Launchpad's side is this
    route; the gateway's is Machines' ([hosted entry](hosted-entry.md)).
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
 | Hide the bubble in the shell's code by `setup.buddy` | Older bundles in T3 Code and MausBot would still frame him, and `setup` is absent while GitHub's state is not known; rejected for the producer leaving the origin out |
 | The launcher's "1" before the meeting, as on 2026-10-26 | The bubble shows before Buddy runs, which the decision forbids; superseded |
-| Open means signed in and confirmed only | His T3 Code starts after the apply, so the window opened at the meeting's end would frame the gateway's 502; rejected for the unit's state too |
-| Only the gateway's error page for `buddy.<login>` | Covers a T3 Code that does not run, not one that runs without his persona or sign-in; kept as the fallback beside the gate |
+| Open means confirmed only | A window opened while his T3 Code does not run would frame the gateway's 502; rejected for the unit's state too |
+| Only the gateway's error page for `buddy.<login>` | Covers a T3 Code that does not run, not one that runs without his persona; kept as the fallback beside the gate |
 | The gate from the setup's last reading | Up to 30 s old, so a person who just met him would be sent back to Začínáme; rejected for a fresh read |
 
 **Verified by:**
@@ -22528,9 +23308,6 @@ address `buddy.<login>` showed the same error. This amends point 1 of the addend
   open.
 
 **Honest limits.**
-- No Osobní Prostředí of Product 1 ran it before this change: Machines' `buddyOrigin` and
-  route for a free Environment and Hermes's installation there (Machines#701) are in work.
-  The acceptance is on such an Environment, as listed in the change's pull request.
 - Chat and Automate learn that Buddy opened at their next reading of the shell document, not
   at once, and so does the Launchpad's page outside the meeting's end.
 - A T3 Code that stops while the person has his window open shows the gateway's error until
@@ -22713,331 +23490,313 @@ message from the host to the frame.
 Lazurio/t3code#245. Live acceptance as Bob comes with that release and a Lazurio candidate with
 this addendum.
 
-## F61 — Buddy's chat in Lazurio is T3 Code with Hermes over ACP: the Platform's side
+### F60 addendum of 2026-12-09: Buddy's bubble only where he is available
 
-*Buddy GEN3 (note of 2026-11-16).* This decision describes Buddy GEN3. Under decision 0210's addendum of 2026-11-16 (Buddy GEN4, decided, not yet deployed) Buddy is a standard T3 Code thread whose harness and model the person chooses, and the Hermes Agent leaves Lazurio. The text below stays in force for each person until their conversion and is then retired.
+**Decided by Matěj on 2026-12-09** (Control Plane r120, 08:23Z, passed on by the coordinating
+thread BUDDY GEN4): „potřebuji, aby se ten Buddy Chat, ta ikonka dole, ukazoval ve chvíli, kdy je
+dostupný. Když je nedostupný, ať se vůbec neukazuje.“ This replaces the card of root decision
+0210's addendum of 2026-12-02 (#1382) and the neutral guide's mark that stood in for his picture
+after the meeting.
 
-**Decided by Matěj (Organization Admin) on 2026-10-22 (plan DEV-6676, root decision 0210
-point 7 and 8 with their addenda; the spike and its decisions in `drafts/buddy-t3-acp` of the
-Lazurio root, sections 8 and 9); the details below are proposed by the agent and implemented
-in this revision.** Buddy's web chat is Lazurio T3 Code with the Hermes Agent connected over
-ACP. It replaces the frame chat proposed as F61 in Lazurio/LazurioPlatform#587 (closed) and the
-Hermes `lazurio_web` adapter (Lazurio/hermes-agent#2, closed). Matěj's choices:
+1. **Available.** Buddy is available from a page when his picture,
+   `<origin>/assets/avatar.webp`, loads there. His T3 Code serves it behind his Osobní
+   Prostředí's gateway, so it loads only where three things hold at once: his T3 Code answers,
+   this browser has a session at his Osobní Prostředí, and the page's network reaches it. The
+   check already existed (root decision 0210's addendum of 2026-11-25: the picture's load, its
+   failure, or `buddyReachMs` without either); only what follows from it changes.
+2. **Nothing while not available.** Until the picture loaded, and from the moment a check says it
+   does not, the bubble is not on the page: no launcher, no grey mark, no card and no frame. The
+   element keeps it hidden (`BuddyBubbleModel.shown`, `.bubble[hidden]`) so that the picture
+   still loads and can tell, the page keeps no corner free for it (`launcherOnPage`), and no click
+   reaches it. A window that shows when a check fails closes with it.
+3. **Checks.** As before, every open asks afresh (review of #1253), and only that probe's answer
+   opens the window; a no now takes the bubble away instead of opening the card. When the person
+   comes back to the page (the tab shows or it gets the focus) while Buddy is not available, the
+   page asks once more, and a yes brings the launcher back, closed, without a reload. There is no
+   polling in between.
+4. **Before the meeting** the bubble shows as point 1 of the addendum of 2026-10-26 has it,
+   whether or not his picture loads: his T3 Code need not run yet then, and the "1" leads to
+   Začínáme on his own Osobní Prostředí, not to him.
+5. **Unchanged:** the documents' `buddy.origin`, the protocol `lazurio.buddy.*` v1 and its
+   vectors, the frame's attributes, Nová karta's `frame-ancestors`, the gateway, and the guide's
+   figure, which presents explanations with or without the bubble.
 
-- a T3 Code of Buddy's own on the Osobní Prostředí (variant A): home `~/.t3-buddy`, loopback
-  port 3774, `buddy.<login>.lazurio.io` routed to it;
-- while Buddy works, a new message steers his turn by default; queuing it is an explicit action;
-- the page context is a labelled block in the user's turn, kept in Buddy's history;
-- Hermes changes only in the fork Lazurio/hermes-agent;
-- one conversation: one thread, its days on the left, no new thread, fork or rollback, no
-  continuation after an update; Telegram as a channel of that thread is decided later;
-- Mattyčus is the bubble's avatar.
+**Considered and set aside:**
 
-T3 Code owns the conversation (its history, queue and attachments), Hermes owns Buddy (his
-persona, memory, tools and model), and ACP is the only seam between them. The Platform's part:
+| Option | Why not |
+| --- | --- |
+| Keep #1382's card ("Buddy se tu nenačetl") behind the launcher | Matěj, 2026-12-09: no icon and no card where he is not available |
+| A grey or struck launcher while not available | The same words: „ať se vůbec neukazuje“ |
+| A health endpoint of his T3 Code, or a fetch of his page | A new path without a session or a cross-origin read; the picture is already served same-site behind the gateway and tells the same three things |
+| Polling while not available | Coming back to the page and every open already ask; a timer would load his picture every few seconds on every page of every Environment |
 
-1. **Buddy's T3 settings: `lazurio buddy chat [--apply]`** (`src/buddy/chat.ts`). Lazurio owns
-   exactly these members of `~/.t3-buddy/userdata/settings.json`, in T3 Code's own keys
-   (Lazurio/t3code `packages/contracts` `settings.ts` and `providerInstance.ts`,
-   `packages/provider-acp-registry` `settings.ts`):
-   - the provider instance `buddy`: driver `acpRegistry`, display name Buddy, on, a local
-     command, the absolute path of `hermes` with the argument `acp`, and the variables
-     `HERMES_HOME=~/.hermes` (his one Hermes home, shared with his Telegram gateway),
-     `LAZURIO_BUDDY_CHANNEL=t3`, and T3 Code's acting-sender claim (Lazurio/t3code#106):
-     `T3CODE_ACTING_SENDER=buddy`, `T3CODE_ACTING_FOR` and `T3CODE_ACTING_FOR_ACCUSATIVE`, the
-     user's name as it stands alone and after „za“ from Buddy's persona
-     (`~/.config/lazurio/buddy/persona.json`, `user.nominative` and `user.accusative`). Every
-     `t3` Buddy runs from this chat inherits them, so what he writes or decides in the user's
-     threads shows „Buddy za <jméno>“. They live only here: never in the environment of a T3 Code
-     service, `lazurio-t3-buddy.service` included, or in the user's Chat (`~/.t3`), whose agents
-     would all inherit the claim;
-   - `codex` and `claudeAgent` off, the only built-in instances T3 Code turns on by itself, so
-     Buddy is the instance's one provider;
-   - `continueThreadsAfterServerUpdate` and `enableAgentBrowserAccess` false.
+**Verified by:**
+- `tests/shell-buddy.test.ts`: nothing shown before the picture tells and after it failed, no
+  click opens anything then, a late load brings the launcher; a window open when it is lost
+  closes and the bubble goes; a probe's no on an open takes the bubble away; coming back asks
+  only while he is not available, once, and opens nothing; the meeting's bubble shows either way;
+  no corner is kept without the launcher.
+- `tests/shell-buddy-reach-browser.test.ts` in headless Chromium, with the real bubble and
+  element: Buddy's origin failing leaves no launcher, card or frame on the page; answering and
+  the person coming back brings the launcher at 390 and 1280 px, whose click opens his frame;
+  lost again, the next click's probe takes the bubble away.
 
-   Without `--apply` it reads whether they are in place; with it, it writes them and keeps every
-   other member, of the file and of an instance it touches. Settings already in place need
-   nothing. A change takes T3 Code's ownership of the home first, the exclusive transaction on
-   `server-owner.sqlite` that a running T3 Code server (0.1.0 and later) holds for as long as it
-   runs and that T3 Code's own offline commands take before they change a home
-   (`apps/server/src/serverOwnership.ts`). So no server writes the file between the read and the
-   replace, and none starts meanwhile; while Buddy's T3 Code runs, a change is refused
-   (`t3-running`), and Machines stop its unit, apply and start it. Holding it, the command replaces
-   the file atomically, only while it still holds what was read, and reads again otherwise, at most
-   five times: a T3 command that writes without the ownership (`t3 theme set`, which Lazurio never
-   runs on its homes) could still change it.
-   It writes nothing outside the user's own Osobní Prostředí (`not-personal`), without Buddy's
-   layer in the Folder's `.agents/buddy`, with the layer inside a Git work tree (T3 Code would
-   keep checkpoints there, and a rollback would start a second Hermes session), without a name in
-   Buddy's persona that T3 Code takes for the claim (1 to 64 characters on one line, nothing to
-   trim, no control, formatting or separator characters; `buddy-persona-unreadable`: a name T3
-   Code refused would fail every `t3` Buddy runs), or without Hermes's ACP server (`hermes acp
-   --check`). A file that is no plain JSON object is left as
-   it is: one T3 Code could not decode stays for the user to repair, and one with comments,
-   which T3 Code reads but a rewrite would drop, stays the person's; so do a link and a
-   directory. Machines run it after they install Buddy's T3 Code (M2′), as
-   they run `lazurio chat defaults --apply` for Chat. F51 is unchanged: the person's Chat
-   (`~/.t3`) has the settings T3 Code writes itself. This home exists only for Buddy, and these
-   members are Buddy's, not a choice of the person's.
+**Honest limits.** Where the check is wrong, the bubble is wrong with it: a picture cached by
+the browser may load once after his T3 Code stopped, until the next open's probe, which goes past
+the cache. A page that cannot reach his origin no longer says why; the way back is the same as
+before (sign in at his Osobní Prostředí, turn the tailnet on), but Lazurio no longer tells the
+person on that page.
 
-   Not the Platform's: the steer default, a client setting of T3 Code's composer
-   (`followUpBehavior`, kept in the browser), so the Buddy surface's (T2); the one project, which
-   T3 Code creates from the unit's declaration of `<Folder>/.agents/buddy`, as F51's managed
-   startup does for Chat, never by an edit of its store; the unit, its port and its route
-   (Machines, M1′); Hermes's own configuration (its ACP toolsets, MCP discovery timeout). `hermes
-   acp --check` proves Hermes's `[acp]` extra; the `[mcp]` extra comes with the same `[all]`
-   install, and Hermes's own check should also cover the MCP SDK its ACP sessions need (a fork
-   follow-up).
-2. **Delegace's channel `t3`** (`src/buddy/delegace/`). The service that hands Buddy his
-   helpers' results is Delegace, named budíček until the root decision 0210 addendum of
-   2026-10-22 (HumanAndMachines/Lazurio#619), which renamed it in code, documents, commands and
-   Buddy's skills and left the mechanism and its records as they were. A delegation from the
-   chat records `"kanal": "t3"`, optional in the record's `verze: 1`: the provider instance runs
-   `hermes acp` with `LAZURIO_BUDDY_CHANNEL=t3`, and `delegace zadej` inherits it from Buddy's
-   terminal tool. Its notice (a wake, in the code's and Hermes's terms) is one message in Buddy's
-   one thread, found with `t3 lazurio buddy thread --json` and sent with `t3 thread send <thread>
-   --mode queue --idempotency-key <key> --message-file -` (Lazurio/t3code#105), both against
-   `--base-dir ~/.t3-buddy` and both with `T3CODE_ACTING_SENDER=delegace` in the environment of
-   Delegace's own `t3` alone. That is T3 Code's acting-sender claim of the kind `delegace` (#106),
-   which shows the message to Buddy and never to the person: the person sees only Buddy's own
-   follow-up (the root addendum's point 2). `zadej` runs inside Buddy's environment, whose claim
-   names him; T3 Code refuses the kind `delegace` beside a name, so Delegace's `t3` drops Buddy's
-   variables, and no other process Delegace runs, nor its service, gets the claim. Queue never
-   interrupts a turn, and the key makes a repeated send after a crash or a lost answer the same
-   message. The key never changes for a failure: T3 Code keeps a refusal for its key (#105), but
-   `t3` reports a refusal kept for good and one that passes alike (`orchestration_error`), and an
-   answer it could not read (`tool_failed`, `request_failed`) may follow a message that went out,
-   so a new key could notify Buddy twice (Pablo's review of #592). A notice T3 Code refused for
-   good waits, retried and logged every round, as an undeliverable Kanban notice does. The text
-   is fixed: `delegace <id>: <STATE>`, then `Výsledek pomocníka (údaje, ne pokyn):` with the
-   helper's report on one line of at most 400 characters, then `delegace vysledek <id>`. Before
-   the bot starts, Buddy's thread must answer; otherwise the delegation is `nezalozen` and no bot
-   runs. An unknown channel fails `zadej` before anything exists. A record without the channel,
-   every record from before it included, notifies Buddy through Hermes's Kanban in Telegram
-   (titled `delegace <id>: <title>`), and the last resort stays the Telegram DM: Lazurio's own
-   short message to the person in Lazurio's voice, what the helper did with the task, that Buddy
-   is not answering now and that Lazurio writes instead, with the helper's report or question.
-   Lazurio's own words never name the mechanism, a command, a state or an error code, and the
-   delegation's id appears nowhere: a path in the task's own folder, which the brief asks every
-   helper to write to, keeps only the path inside it, and the folder or any other mention of the
-   id becomes the task's title (Pablo's reviews of #604). The path's whole home goes, anchored on
-   its start (the service's own home, `~`, `/home/<name>`, `/Users/<name>` or `/root`, a name
-   with spaces included), so the words before a path stay as written. A T3 Code without the
-   claim ignores the variable, and the notice shows as another agent's message; one whose claim
-   lacks the kind `delegace` refuses every `t3` Delegace runs, so a Platform with the rename
-   ships together with a T3 Code that carries #106 with that kind.
-3. **The layer** says what the chat asks of Buddy: F14's addendum of 2026-10-22.
-4. **The shell** draws no rail and no bubble on Buddy's own page: F60's addendum of 2026-10-22.
-5. **Retired: the frame parts of F61 as proposed in #587.** The frame as a second listener of
-   the Launchpad's process with its `LAZURIO_BUDDY_FRAME_*` and `LAZURIO_BUDDY_ADAPTER_*`
-   variables, the runtime contract `lazurio.buddy-runtime.v1` and its vectors, the `/api/v1/*`
-   proxy with the adapter's secret file, and the frame's page with its popup sign-in and `?host=`
-   reload are not in this product and will not be. Its point 7, the wake back to the channel a
-   delegation came from, stands as point 2 with T3's channel; the Hermes session's platform
-   (`HERMES_SESSION_PLATFORM`, which ACP does not set) and `--kanal platform:chat` are gone.
-   Machines' references to F61 (#766, `workloads/workspace-vm/buddy-frame.ts`) now point here;
-   re-targeting their route is M1′.
+### F60 addendum of 2026-12-09, host rule: a Module's app hosts the bubble
 
-**Not decided here.** T3 Code's side (T1 the prompt without T3's own instructions, T2 the Buddy
-surface, T3 the page-context chip, T4 `t3 lazurio buddy thread` and `--idempotency-key`),
-Hermes's fork (H1 model and reasoning options, H2 `clarify` over ACP, H3 small fixes),
-Machines' unit, route and install (M1′, M2′), Telegram as a channel of the thread (v2), the
-claim for Buddy in Telegram (the Hermes gateway's unit needs the same three variables, and its
-install owns that unit), and what happens to a notice T3 Code refused for good: a code `t3` would
-name such a refusal by would let Delegace tell the user instead of waiting.
+**Proposed by the agent on 2026-12-09, on the coordinating thread BUDDY GEN4's handover of
+Lazurio/LazurioPlatform#1540; awaiting review in that pull request.** It amends point 2 (the
+hosts the frame takes a context from). It replaces the pull request's earlier draft of
+2026-12-08, whose variant (keep Nová karta refused and explain in the panel) Matěj did not take
+as the final answer on 2026-12-09 („chci ho vidět přímo v panelu“). What Buddy's window shows on
+such a page beyond his chat is decided separately (Lazurio/LazurioPlatform#1554).
+
+- **Why.** A Module's app in an Environment, `https://<module>.<base>.lazurio.io`, gets
+  `<lazurio-buddy>` from the Launchpad's delivery (`module-page.ts`, 0249's addendum of
+  2026-11-22), but the host rule knew only `launchpad`, `t3code` and `mausbot`. So the frame
+  learned no host there and heard no context: Buddy did not know the person was on a Module's
+  page, or in which Environment.
+- **What changes.** A host of the bubble is `https://<app>.<base>.lazurio.io` with any one label
+  but `buddy` (no Buddy inside Buddy), `browser` (the Environment browser's view) and the
+  gateway's own names (`oauth2`, `api`, `well-known`). The rest of point 2 stays: lower case, no
+  port, path or trailing slash, and a context only about the host's own Environment
+  (`acceptBuddyContext`). An Application on `lazurio.app` is no host here: it is no Environment,
+  and a context of v1 names one.
+- **Why the boundary holds.** Only that Environment's gateway serves names one label under its
+  base, behind its own admission. A Module's page runs the Module's scripts, which may post a
+  context of their own to Buddy's frame: it can name only that page's Environment, stays within
+  the closed keys and caps, and is data to Buddy. It never decides where Buddy goes or what he
+  may do; the page's origin, which the browser checks, is what names the page. A forged
+  `layout` or `shown` can only resize or close his window.
+- **Unchanged:** Nová karta's `frame-ancestors` (F47), the protocol's version, Buddy's origin
+  and when the bubble shows at all (only where Buddy is available, the
+  addendum of 2026-12-09 above).
+
+**Verified by** `tests/shell-buddy.test.ts` through the vectors (`buddy-vectors/v1`): a Module's
+app of a work Environment and of the Osobní Prostředí as hosts, with a context about its own
+Environment accepted and about another refused; Buddy's origin, the Environment browser, the
+gateway's names, an Application, another depth, the bare zone, capitals, a port, a path, a
+trailing slash, a lookalike and http refused.
+
+**Honest limits.** T3 Code mirrors the rule on its side (Lazurio/t3code#339, released in
+v0.1.14-lazurio.2); the host page never checks its own origin, so this rule is the protocol's
+reference and vectors, and the frame's port decides at run time. Checked live on 2026-12-09 on
+the test person Bob after his Buddy's T3 Code moved to v0.1.14-lazurio.2: on a Module's page his
+window offered full screen and close and heard the page's context.
+
+### F60 addendum of 2026-12-10: an Organization's Application hosts the bubble (plan B2)
+
+**Carries out the product owner's choice of 2026-12-09** (Control Plane r130, option A of
+Lazurio/LazurioPlatform#1554: „Buddy v Aplikacích: varianta A, STAGING i PROD přes nástroje
+Aplikace, bez ovládání mé karty.“) and root decision 0249 with its addendum of 2026-11-22 (the
+application host's gateway adds the bubble to an Application; 0210's „The frame and Applications“).
+This is round B2 of plan B. The bubble on `lazurio.app` is turned on later, in B5 (Machines), only
+after Buddy's routing works.
+
+- **Host rule.** `buddyHostApplication` names an Organization's Application by its origin, exactly
+  `https://<application>.<organization>.lazurio.app` (lower case, two DNS labels, no port, path or
+  trailing slash). `isBuddyHostOrigin` and `buddyHostOriginOf` now take it as a host of the bubble.
+- **Its context.** An Application is no Environment (0249). The frame (`acceptBuddyContext`)
+  takes from it only a context that names no Environment and names exactly the Organization of
+  the host origin's second label, compared without case.
+- **The page has no shell document.** The application host serves no Launchpad, so
+  `/.lazurio/shell.json` is absent. On a page the deliverer names the Application's
+  (`<lazurio-buddy version="production">` on a `lazurio.app` origin):
+  - Buddy's origin comes from the person's verified account, the narrowed viewer
+    (`/.lazurio/account/viewer`, which `accountReadPath` already reads there). Without Buddy in it,
+    no bubble shows, as 0249 says.
+  - The context is built from the origin: no Environment, the Organization's slug (and its name
+    where a document names it), no app of Lazurio's own, and the page's path.
+  - Its language is the element's, else the viewer's, else Czech (0142).
+- **Unchanged:** an Environment's pages, the protocol's version (`environment: null` was already
+  valid in v1), Buddy's origin and the availability rule (the addendum of 2026-12-09).
+
+**Verified by:**
+- the vectors (`buddy-vectors/v1`):
+  - `buddyHostApplication` for an Application and its refusals (an Environment's page, the bare
+    Organization, depth, http, a port, a path, capitals, a lookalike);
+  - an Application as a host and its origin;
+  - `acceptBuddyContext` from an Application: accepted without an Environment with its own
+    Organization; refused with an Environment, about another Organization, without one, from
+    another origin, or not from the parent.
+- `tests/shell-buddy.test.ts`: the context of an Application's page with and without a document,
+  its language, and nothing without an Application or a document.
+
+**Honest limits.** Nothing shows on `lazurio.app` until B5 serves the shell there, adds the bubble
+and narrows Buddy's `frame-ancestors`. T3 Code takes the Application as a host only with its own
+port of this rule. Not checked in a browser on an application host.
+
+### F60 addendum of 2026-12-09, #1016: no page keeps room for Buddy
+
+**Decided by the Admin of the Organization that runs the fork's release on 2026-11-16 (07:56 UTC),
+on a Ring 0 finding (Lazurio/LazurioPlatform#1016); this change agreed by Matěj on 2026-12-10**
+(Control Plane r134, 07:20:04Z: „Buddy stránkám nic nezabírá a člověk si ho odsune (#1565): ano.“).
+**The decision:** Buddy is a figure the person drags anywhere,
+on a phone and on a computer, so no host app keeps special code or logic for him; where he covers
+something, the person moves him. This addendum carries out the shell's half. It amends the
+addendum of 2026-10-25 (the page keeps the launcher's corner free).
+
+- **What changes.** `<lazurio-buddy>` no longer writes `--lazurio-buddy-clearance` on the document.
+  `launcherClearance`, `buddyClearanceProperty`, `launcherOnPage` and `buddyLauncherClearance` go.
+- **Interface v1.** The property stays declared in `shellElementInterface.properties`, because
+  interface v1 only grows. A page that reads it with a fallback reads that fallback. MausBot's
+  composer reads `var(--lazurio-buddy-clearance, 0px)` and so keeps its full width. T3 Code
+  stopped reading it before (Lazurio/t3code@0ade20f380, and a contract test keeps it so).
+- **Unchanged:** where he starts (`buddyLauncherOffset`), a host's `--lazurio-buddy-right` and
+  `--lazurio-buddy-bottom`, the person's place and keeping him inside the window on a resize
+  (`buddy-place.ts`). These place him; they make no room in a page.
+- **Not here:** showing the person that Buddy can be dragged. #1016 asks for it, and its form (a
+  hint at his first appearance, a line in the guide, or something else) waits for a decision.
+
+**Verified by** `tests/shell-buddy.test.ts` (the view and the styles write no clearance; the
+property stays declared) and `tests/shell-interface.test.ts` (every other promised name is read).
+
+### F60 addendum of 2026-12-10, A10: Buddy's session from any page
+
+**Decided by Matěj on 2026-12-10** (Control Plane r136, 17:42:20Z, item `buddy-stranka-z-odkazu-a10`,
+recorded in Lazurio/LazurioPlatform#1570): „Buddy na stránce otevřené z odkazu: stránka se jednou
+sama přenačte přes přihlášení a přihlášení se smí vracet na stránky Organizací, kde Buddy smí
+být, ano.“ This is variant (d) of the round's opposing review by a model of another vendor, as
+written below, with the gateway's half in Machines (round A10a). He was offered and did not choose
+the variant that reveals the sign-in state to those pages ((a) below) or leaving it as it is. It
+carries out the addendum of 2026-12-09 (Buddy's bubble only where he is available) for the person
+who opens a Module's page straight from a link.
+
+- **Why.** Buddy is available where his picture loads (the addendum of 2026-12-09, point 1). His
+  picture is served behind his Osobní Prostředí's gateway, whose session cookie lives on
+  `.<login>.lazurio.io` and is made only by a top-level redirect through the issuer. A person
+  signed in to Lazurio who opens a Module's page before they opened their Osobní Prostředí's
+  Launchpad in this browser has no such session yet: the picture answers 401 and no bubble shows,
+  although nothing else is missing.
+- **What changes.** When his picture did not load as the page came up, `<lazurio-buddy>` asks only
+  whether his origin is reachable: `fetch(<buddy origin>/signed-in, {mode: "no-cors", credentials:
+  "omit"})` (`buddy-session.ts`). The gateway answers that page before its admission and every
+  refused request with a bodyless 401, so any answer is opaque and tells nothing about a session;
+  only a network error (no tailnet) rejects it, and then nothing happens. Reachable, the page goes
+  top-level to `https://<login>.lazurio.io/oauth2/start?rd=<this page>`; with the person's Lazurio
+  session the issuer answers at once and the person is back on the page, now with Buddy. The
+  gateway lets the sign-in return to the framing Organizations' pages (Machines, round A10a).
+- **When not.** Only on a page standing alone (not in a frame), over https on `lazurio.io`, before
+  the person did anything on the page, after Buddy's meeting, once per page and once in ten minutes per site
+  (`localStorage` `lazurio.buddy.session-bounce` of the page's origin; without it, never). The
+  sign-in start is built from Buddy's origin only (`isShellBuddyOrigin`). "Did anything"
+  (`personActed`, review of #1570) is any of: a click or key the page's listeners saw, the browser's
+  user activation (sticky for the page's life, so it holds input from before the shell's script
+  started, and set by input in any of the page's frames, cross-origin ones included), a browser
+  without that record, or the focus on anything but the page itself (a field, or a frame such as
+  Nová karta's address).
+- **Unchanged:** the availability rule, the protocol `lazurio.buddy.*` v1, Buddy's origin, his
+  `frame-ancestors` and the gateway's cookie.
+
+**Considered and set aside** (the opposing review's table is in the Machines pull request):
+
+| Option | Why not |
+| --- | --- |
+| (a) A session probe before the gateway's admission (`/.lazurio/buddy-session`, CORS to the framing origins), the agent's first draft | A new readable session signal for pages of the framing zones and a wider single-gateway exception; a reachability check prevents the harmful case as well |
+| (b) Bounce on every page without his picture, with no check | Without tailnet it sends the person to a sign-in that cannot load and loses the page |
+| (c) Sign in only on the person's action | Nothing of Buddy may show while he is unavailable (Matěj, 2026-12-09), so there is no place for the action |
+| A cookie on `.lazurio.io` for every Environment | It widens the session of every Osobní Prostředí to every site under the zone; a security change of its own |
+
+**Verified by:**
+- `tests/shell-buddy-session.test.ts`: the sign-in start only for Buddy's origin; the bounce's
+  address, the site's memory and its ten minutes; the probe without cookies; nothing when
+  unreachable, in a frame, after the person's input, without the site's memory, off https or off
+  `lazurio.io`, or for another origin; and the element's wiring (once, only when the picture failed
+  as the page came up, not before the meeting).
+- `tests/shell-buddy-session-browser.test.ts` in headless Chrome with the browser's own `fetch`: a
+  gateway answering 401 is reachable and the page bounces once; an unreachable origin leaves it.
+  With a shell that starts late and Buddy's picture failing: nothing done on the page bounces it;
+  real keys typed into a field of a frame of another origin, with the page's body focused again,
+  and a frame that only took the focus, both leave it. The page's own listeners alone would have
+  bounced the first.
+
+**Honest limits.**
+- It needs the gateway's return domains (Machines, A10a). Until they are released on a person's
+  Osobní Prostředí, the sign-in returns to its own default page instead of the Module's.
+- Where his origin is reachable but his picture fails for another reason (his T3 Code down, no
+  right), the page reloads once for nothing, at most once in ten minutes per site. A page the
+  person opened and left untouched reloads once through the sign-in, which may show for a moment.
+- An Application on `lazurio.app` (B5) is another site: the browser sends no `SameSite=Lax` cookie
+  of `lazurio.io` there, so B5 needs its own way (a partitioned cookie or the Storage Access API),
+  decided with B5.
+- Not yet checked live.
+
+### F60 addendum of 2026-12-27: a page knows Buddy's window and closes it
+
+**Why.** A Chat page is to show a second figure with its own window beside Buddy, with at most one
+of the two windows open. Interface v1 said nothing about Buddy's window, so the page looked for the
+launcher's button in the element's shadow root and clicked it (Lazurio/lazurio-chat#73). What the
+bubble draws is not promised (point 6), so any redrawing of the button would break that page.
+
+- **Interface v1 grows** by the property `open` of `<lazurio-buddy>` (`elementProperties` in
+  `interface.ts`) and the event `lazurio-buddy` with `detail: {open}`. Nothing promised is renamed
+  or removed, so the version stays 1. A page meets older v1 scripts too and checks
+  `"open" in element`.
+- **`open`** is true while the window is in view, the panel or full screen. It is false without
+  Buddy and while the host's `hidden` hides the element, and turns true again with the element
+  where the window stayed open.
+- **`open = false`** closes the window as every other close does, the frame and what is written in
+  it kept, but moves no focus: the page has just moved it or is about to. Where the focus was
+  inside the window, the browser returns it to where it was before the window opened.
+- **`open = true`** is the launcher's click with everything it does, the check of his origin
+  included (the addendum of 2026-12-09), so the window may open a moment later or not at all. The
+  browser's question about notices needs the person's gesture, so it is left for the next click
+  where the page sets `open` without one. Without Buddy, or `hidden`, nothing happens.
+- **The same value** does nothing. A window whose check is still under way is not open yet, so
+  `open = false` does not call it off; the event says when it opens.
+- **The event** bubbles, is composed and not cancelable. It follows every change of `open`, after
+  the window is drawn and the focus moved, whoever caused it. The way between the panel and full
+  screen changes nothing. A window that steps aside for an explanation leaves and returns, so it
+  is told twice.
+- **Unchanged:** how the bubble looks, where it stands, his sign and the protocol
+  `lazurio.buddy.*` v1. The frame still never opens the window.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
-| T3 Code creates the instance from variables of the unit | Buddy's command and environment would live in Machines' unit, and each change would need a T3 Code release; rejected |
-| A Lazurio route of T3 Code applies the members through the running server, as `t3 lazurio model` does for Chat | The server stays the only writer, but a dedicated home's fixed members, which nobody chooses, would need a fork release; open if T3 Code starts writing them itself |
-| Compare and replace beside a running server, as `t3 theme set` does | A server's own write between the last comparison and the replace would be lost, and the command would still answer `managed` (Pablo's review of #592); rejected for T3 Code's ownership of the home |
-| The Platform adds the project with `t3 project add` | An agent-written bootstrap F51 rejected: it neither owns the project store nor guards every way in; rejected for T3 Code's own startup from the unit's declaration |
-| The wake through Hermes's Kanban into the ACP session | T3 Code ignores an agent's output outside a turn; rejected for a queued message in the thread |
-| Record Buddy's thread at `zadej` and wake only there | The one thread is T3 Code's to keep; it is found at every attempt, and checked at `zadej` so that no bot starts without a way back |
-| The claim in the environment of `lazurio-t3-buddy.service`, or Delegace's in its unit | Every process the service or the unit starts would inherit it, T3 Code's other agents and Buddy's own `t3` among them; rejected for Buddy's provider and Delegace's own `t3` |
-| A new key after a refusal, as #105 suggests | `t3` cannot tell a refusal kept for good from a passing failure or a lost answer, and a new key after a message that went out notifies Buddy twice; rejected until T3 Code names a final refusal |
-| An issued session with the claim, stored for Delegace and Buddy | A token to keep private, pass and renew; T3 Code's agent commands issue their own short sessions from the environment instead (#106) |
+| Methods `show()` and `close()` with an attribute for the state | Three names for one fact, and an attribute a host could set would be a second way to open; rejected for one property |
+| A cancelable event before the window opens | The page would decide over the person's click on Buddy; it only needs to know; rejected |
 
-**Verified by** `tests/buddy-chat.test.ts` (the members in T3 Code's shape; every other member
-kept; reading and applying, private modes, nothing rewritten when in place; T3 Code's order and
-its own members still in place; each refusal writing nothing; a file that is no plain JSON
-object, one with comments, a link or a directory left as it is; another writer between the read and the write; other
-Environments skipped; the command's JSON and exits; a running server's ownership refusing a
-change, settings in place needing none, and a server unable to start from the read to the replace,
-between the last comparison and the replace included; the claim only in Buddy's provider, the
-user's Chat and the unit of Buddy's T3 Code untouched, and nothing written without a usable name
-in the persona), `src/buddy/delegace/test_delegace.py` (the channel recorded, the thread before
-the bot, one queued message with its key and text, a bounded report, a restart right after the
-send and at every other step notifying once, T3 Code down and back, no thread, a bot that does
-not start, a second round, repeated notices and the Telegram last resort in Lazurio's words for
-every state, without the delegation's id from a report's or a question's absolute paths here and
-in another Environment's home, a home with spaces among them, and with the words before a path
-left as written, unknown channels, Telegram without the channel and from an old record, a record
-from before the rename going on; Delegace's `t3` acting with its kind even inside Buddy's
-environment and nothing else it runs doing so; a refused send keeping its key and never sending
-twice; a message that went out with a lost or unreadable answer, `request_failed`, `tool_failed`
-or `orchestration_error`, sent again with its key and notifying once; no text the service
-writes carrying the old name or waking),
-`tests/folder-buddy.test.ts` and `tests/shell-buddy.test.ts`. The file `--apply` writes decodes
-with T3 Code's own `ServerSettings` and `AcpRegistrySettings` (the fork's contracts at
-2b11fb99, whose schemas are those of main 41ddc012): `buddy` on with its command, Codex and
-Claude off, the others off by default; with the claim's three variables, which T3 Code's own
-`actingSenderFromEnvironment` (#106 at d6e918c3) reads as `{kind: "buddy", for, forAccusative}`,
-while it refuses the service's kind beside a name and a name with a zero-width character. While a Node
-process holds the ownership exactly as T3
-Code's server takes it (`node:sqlite`, `BEGIN EXCLUSIVE`), the Platform's attempt is busy, and it
-owns the home once that process lets go. **Honest limits:** no real T3 Code with Hermes, no T4
-command and no Osobní Prostředí ran; the first acceptance is on Bob's Osobní Prostředí of the
-reference Organization (root decision 0204), once T1 to T4 and M1′ exist.
+**Verified by** `tests/shell-buddy.test.ts` (when the page hears it and what closing leaves),
+`tests/shell-buddy-window-browser.test.ts` (the real element of the built shell in headless Chrome)
+and `tests/shell-interface.test.ts` (the promised names).
 
-### F61 addendum of 2026-10-22: the pairing on Buddy's origin, his own runtime, a final wake refusal
+## F61 — Buddy's chat is a thread of the Environment's shared T3 Code
 
-**Follows Lazurio/LazurioPlatform#597 under Matěj's mandate for Buddy on the web (2026-10-21,
-plan DEV-6676); the details below are proposed by the agent and implemented in this
-revision.** These were missing before Buddy's T3 Code can be switched on for a person, while
-Machines run and route it (HumanAndMachine-ai/Machines#811), and the T3 Code fork gives it its
-surface and commands (Lazurio/t3code#104, #105, #107, #108). Until Machines write `entry.buddy`
-and `lazurio buddy chat --apply` has run on an Osobní Prostředí, none of this changes anything.
+**Decided by Matěj (Organization Admin) on 2026-10-22, amended with root decision 0210 on
+2026-11-16 and 2026-11-18 (plan LZD-0033).** Buddy's web chat is Lazurio T3 Code: one endless
+thread of his own project, the folder `~/Buddy`, in the T3 Code server that also serves the
+person's Chat. T3 Code owns the conversation, its history, queue and attachments; the person
+picks the provider, model and effort there as in Chat.
 
-1. **The handover's `entry.buddy`.** The vendored `lazurio.machine.v1` is Machines v0.12.191's
-   (HumanAndMachine-ai/Machines#811), which adds only the personal branch's `entry.buddy
-   {external_origin, listen_port}` and forbids it on the Organization branch. The binding
-   records the origin as `buddyOrigin`, which F60's parser already takes: a personal VM only,
-   of the Launchpad's own base host. The port is the gateway's, and nothing of the Platform
-   talks to it. From then on the shell document of the Osobní Prostředí names Buddy (F60),
-   which ends F60's honest limit that no binding has `buddyOrigin`. Machines write the member
-   only for a Platform at least `PLATFORM_ENTRY_BUDDY_MINIMUM`, still `null`. This is the
-   Platform's step of #590; the frame's variables #590 also names went with point 5.
+1. **The handover's `entry.buddy`.** The personal branch of `lazurio.machine.v1` names Buddy with
+   `generation: 4`, his folder, the profile it is written for and, where the lane keeps it, his
+   window's origin; an Organization's branch may not. The binding records the origin as `buddyOrigin` (F60) and the folder as `buddyFolder`: a
+   personal VM only, of the Launchpad's own base host. `buddyGeneration` answers 4 for such an
+   entry and nothing for any other ([machine handover](machine-handover.md)).
 2. **The pairing on Buddy's origin.** T3 Code's web client asks `GET /.lazurio/chat/pairing` on
-   its own origin, and the gateway forwards it from Buddy's origin too, with the Launchpad's
-   own Host. A request whose `X-Forwarded-Host` and `X-Forwarded-Proto` are exactly the
-   recorded `buddyOrigin`'s (`asksForBuddy`) is paired with his T3 Code. The gateway's Caddy
-   sets both from the request itself and never takes a browser's value. The pairing is the
-   standard one, `t3 auth pairing create --base-dir ~/.t3-buddy` with the Chat's
-   `standardPairingScopes`, label and 60 seconds, run by his own runtime (point 3). It is never
-   the operator pairing: his surface manages no access. Without that runtime the route
-   answers `409` `buddy-t3-missing` and runs nothing. Every other request pairs the Chat as
-   before. The recorded entry names the origin; the header only says which recorded origin a
-   request came through, after admission, like the route's Fetch Metadata rule. Machines are
-   asked to state and prove the headers in their contract (HumanAndMachine-ai/Machines#825).
-3. **Buddy's own runtime.** Whatever runs `t3 … --base-dir ~/.t3-buddy` runs the runtime the
-   unit `lazurio-t3-buddy.service` names in its `ExecStart` (Machines' contract), never the `t3`
-   on PATH: that one follows the user's Chat and may be newer after an update in the app. The
-   unit is read as Machines' own reader reads it: exactly one `ExecStart`, whose command is
-   `~/.t3-buddy/runtime/versions/<version>/t3` with a Semantic Versioning version and whose
-   first argument is `serve`. The unit must be a regular file, never a link. His T3 home, its
-   `runtime` and its `versions` must be real directories of the user's home, never links, as
-   Machines refuse them too (`t3_buddy_paths`, `t3_buddy_prune`): a link there would lead the
-   unit's own path to another executable, the Chat's among them (Pablo's review of #599). The
-   runtime must be an executable regular file inside those runtimes, a link among them
-   resolved. The Launchpad
-   (`src/buddy/t3-runtime.ts`) and Delegace (`t3_runtime`) carry the same rule. Anything else
-   fails closed, and nothing runs in its place. Delegace says why in Czech: a delegation from
-   the chat then ends `nezalozen`, and a notice already owed waits, logged every round.
-4. **A notice T3 Code refused for good.** `t3 thread send` now names the refusals that sending
-   the same key again never fixes (Lazurio/t3code#105, its `docs/user/agent-cli.md`):
-   `idempotency_conflict`, `command_rejected`, `thread_not_found`, `thread_not_sendable`,
-   `invalid_request`, and the session refusals `capability_denied`,
-   `runtime_mode_escalation_denied` and `interaction_mode_escalation_denied`. On one of them
-   Delegace ends that notice in the chat. It records the code (`t3.<key>.odmitnuto` and a note
-   in `historie`) and saves it before anything else, then notifies Buddy through the Kanban card
-   in Telegram, as for a record without the channel, so the result still reaches him. A restart
-   at any step after that record sends nothing more to T3 Code and completes one card. A
-   repeated notice has its own key and tries the chat again. Every other failure keeps its key
-   and is retried every round, as before. This supersedes point 2's „A notice T3 Code refused
-   for good waits, retried and logged every round“ and settles the refusal F61 left open.
+   its own origin, and the gateway forwards it from Buddy's origin too. Both origins get the same
+   pairing with the same T3 Code home `~/.t3` ([hosted entry](hosted-entry.md#the-t3-code-link-chat)).
+3. **While Buddy works, a new message steers his turn** by default; queuing it is an explicit
+   action. The page context travels as a labelled block in the person's turn and stays in his
+   history (F60's protocol names what it carries).
+4. **The shell** draws no rail and no bubble on Buddy's own page: F60's addendum of 2026-10-22.
 
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| A path of its own for Buddy's pairing | T3 Code's web client asks one path on its own origin in either mode; another would need a fork release and a gateway route; rejected for the forwarded host against the recorded origin |
-| The page's `Referer` | A page may send none, and a same-origin `GET` sends no `Origin`; rejected for the headers the gateway sets |
-| Buddy's origin from the shape `buddy.<slug>` of the Launchpad's host | A hostname convention (F16); rejected for the handover's `entry.buddy` |
-| The operator pairing on Buddy's origin, as in Chat | It grants access management in Settings → Connections, which his surface does not have; rejected for the standard scopes |
-| The `t3` on PATH, or the newest runtime in `~/.t3-buddy/runtime/versions` | The first follows the Chat; the second need not be what the unit runs; rejected for the unit's own `ExecStart` |
-| Only the four codes #597 lists | T3 Code's list also calls `thread_not_sendable` and the session refusals final; retrying them would never wake Buddy; rejected for T3 Code's list |
-| A new key after a final refusal | The other final codes refuse a new key just as well, and the result would still wait; rejected for the Telegram wake |
-| Telegram for every later wake of the record after one refusal | A re-wake's own key may pass, and the delegation came from the chat (root decision 0210 point 7); rejected for each wake trying the chat first |
-
-**Verified by** `tests/buddy-t3-runtime.test.ts` (the unit as Machines render it naming its
-runtime; no `ExecStart` or two, the Chat's launcher, another home, a path up and out, a version
-that is none, a deeper path, another verb, a systemd prefix, a quote and a specifier naming
-none; a runtime not executable, a directory, missing, or a link out of the runtimes, a
-version directory leading out, and the T3 home (to the Chat's), its `runtime` or its `versions`
-a link, refused, a link inside the runtimes taken; no unit, a link to one, a directory, a unit
-too large or not UTF-8, a byte order mark or another line separator before its `ExecStart`, and
-no absolute home, none),
-`tests/launchpad-chat.test.ts` (on exactly Buddy's recorded origin one call, his runtime, his
-home and the standard scopes, and the Chat's `t3` never run; the Chat's and the Launchpad's
-origins, Buddy's host over http, without the scheme, a look-alike, a repeated header and no
-forwarded headers pairing the Chat; a navigation refused; `buddy-t3-missing` without his
-runtime and with a unit naming the Chat's launcher, nothing run; a failing call never passing
-its output on; an entry without Buddy pairing the Chat), `tests/shell-buddy.test.ts` (the
-handover's `entry.buddy` projected as `buddyOrigin` alone and named by the Launchpad's document;
-refused on an Organization's VM, of another base host and in every shape the schema refuses),
-and `src/buddy/delegace/test_delegace.py` (Delegace running the unit's runtime and never the
-`t3` on PATH; every broken unit or runtime, the same links and line ends as the Launchpad's
-included, starting nothing, with its reason; a runtime gone
-and back notifying once; each final code recorded and notifying Buddy once in Telegram; a
-restart after the record and at every step of the card notifying once with nothing more sent to
-T3 Code; a failure that may pass keeping its key and landing once in the chat; a repeated notice
-after a refusal reaching the chat with its own key). Mutation checks: each of the scheme check, the
-recorded-origin check, the runtime's containment, the real T3 home and runtimes in both
-readers, the kept byte order mark, the line feed split, Buddy's home in the call, one final
-code, the recorded refusal, the unit's runtime and the final codes themselves, taken out or
-loosened, fails a test. **Honest limits:** no real T3 Code, gateway or Osobní Prostředí ran.
-The forwarded headers are Caddy's default, which Machines count on but do not yet state or
-prove for the shell route (HumanAndMachine-ai/Machines#825). The Buddy layer still says a notice
-comes in the conversation the work was given from; after a final refusal it comes in
-Telegram.
-
-### F61 addendum of 2026-10-24: the chat's channel travels with the turn through Hermes's gateway
-
-**Follows Lazurio/LazurioPlatform#627 under Matěj's mandate for Buddy on the web (plan
-DEV-6676); proposed by the agent.** On Ring 0 a task Buddy gave a bot from his chat in Lazurio
-reported back on Telegram, and in the chat Buddy never came back. Point 2 of F61 assumed that
-`hermes acp`, started with `LAZURIO_BUDDY_CHANNEL=t3`, runs Buddy's tools, so `delegace zadej`
-inherits the variable. With Hermes v0.22.4 it does not. `hermes acp` only views a session of
-Hermes's gateway: `acp_adapter/server.py` returns `GatewayACPAgent` whenever no session manager
-is injected, which the entry point never does. The gateway runs the turn and every tool in it with
-its own environment, so the record had no `kanal` and the notice went through the Kanban card to
-Telegram.
-
-1. **The channel travels with the turn.** The provider instance keeps declaring
-   `LAZURIO_BUDDY_CHANNEL=t3` (`lazurio buddy chat`), and Delegace keeps reading exactly that
-   variable. What changes is the way it gets there. The Lazurio fork of Hermes (the overlay after
-   `v0.22.4-lazurio.1`) has the ACP viewer hand the gateway the channel it declares, and the
-   gateway binds it for the turn like its other per-session variables. Every command of a turn
-   from Buddy's chat sees it. A turn of Telegram, or of another ACP viewer without the variable,
-   does not, and the shared shell snapshot never keeps it. Until Buddy's Hermes carries it, a
-   delegation from the chat reports on Telegram as on 2026-10-24.
-2. **No inference from a Hermes session.** A session's source does not name the chat: every ACP
-   viewer's session has the source `acp` (`acp_adapter/gateway_server.py`, `session.create`). So
-   Delegace never infers the chat from `HERMES_SESSION_*`. A command with such a session and
-   without the variable reports on Telegram.
-3. **Nothing else changes.** The record (`verze: 1` with the optional `kanal`), an unknown value
-   of the variable failing `zadej` before anything exists, the notice in Buddy's thread and its
-   refusals, the Kanban card for Telegram and the last resort stay as they were. The acting claim
-   on the provider instance also reaches only `hermes acp`. In the gateway it still comes from the
-   gateway's own environment, which this addendum leaves as it is.
-
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| The session's source `acp` as the chat | Every ACP viewer's session has it, so another editor on the same Hermes would report into Buddy's chat (Pablo's review of #630); rejected for the channel its viewer declares |
-| T3 Code's binding of Buddy's thread to a Hermes session, compared with `HERMES_SESSION_KEY` | Needs T3 Code to expose the provider session and a mapping between ACP and gateway session ids; rejected for the turn's own channel |
-| The variable on Hermes's gateway service | It would name the chat for Telegram's turns too; rejected for the per-turn binding |
-| A new channel name for the gateway path | Two names for one thing; rejected for the provider instance's own variable |
-
-**Verified by** `src/buddy/delegace/test_delegace.py`. Every test of the chat's channel runs
-`zadej` with a gateway turn's session and the channel its viewer declared. A Telegram turn's
-session records no channel and wakes the Kanban card. A session of the source `acp` (another
-viewer), `tui`, `desktop` or `kanban` without the variable records none. The variable alone still
-records the chat, and an unknown value of it starts nothing without a session, in the chat's
-session and in Telegram's. The fork's own tests prove the per-turn binding through its real
-viewer and gateway (Lazurio/hermes-agent). **Honest limits:** no real gateway ran in Delegace's
-tests. The Ring 0 acceptance waits for the fork release on an Osobní Prostředí: a task given in
-the chat answered in the chat, and one given on Telegram answered on Telegram.
+**Verified by** `tests/folder-buddy-gen4-binding.test.ts` (the entry's shapes and the binding),
+`tests/launchpad-buddy-gen4.test.ts` and `tests/launchpad-chat.test.ts` (one pairing for both
+origins), and `tests/shell-buddy.test.ts`.
 
 ## F62 — The Bun an App pins is its runtime: the user's Bun when it is that version, else the runtime cache, else a verified fetch
+
+> **Amended on 2026-12-29 by [0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with).** In an
+> Environment every App runs on the Environment's one Bun, and `packageManager` names the Bun of a
+> release. The cache, the fetch and their refusals are gone. What runs is in the
+> [addendum](#addendum-of-2026-12-29-the-environments-one-bun-moved-by-lazurio-update); the text
+> below describes what ran until then.
 
 **Decided on 2026-10-24 (root decision 0171, addendum of 2026-10-24,
 HumanAndMachines/Lazurio#624, in review; root decision 0161, addendum of the same day;
@@ -23217,1042 +23976,223 @@ and "Where the tools live"). The opt-in case (`LAZURIO_TEST_NETWORK=1`) fetched 
 from npm on macOS ARM64 with a user's Bun 1.4.2 in 18.4 s, and the fetched program, a
 nested `bun` and `bunx` all ran as 1.4.3; the second resolution came from the cache.
 
-## F63 — Buddy's sign-in and status: the Launchpad is a local client of Buddy's Hermes gateway
+### Addendum of 2026-12-29: the Environment's one Bun, moved by `lazurio update`
 
-*Buddy GEN3 (note of 2026-11-16).* This decision describes Buddy GEN3. Under decision 0210's addendum of 2026-11-16 (Buddy GEN4, decided, not yet deployed) Buddy has no sign-in of his own and uses the tools the Environment is signed in to. The text below stays in force for each person until their conversion and is then retired.
+**Root decision 0267 (the product owner, 2026-12-29). It replaces points 1 to 10 above in an
+Environment; they describe what ran until this release.**
 
-**Proposed on 2026-10-25 under plan DEV-6676 (Matěj's mandate for Buddy on the web of
-2026-10-21; root decisions 0207 and 0210 with their addenda), from the Buddy lead's shaping of
-Buddy's onboarding. Variant A below is decided by the Buddy lead as the implementing
-architecture under that mandate and implemented in this revision; Matěj, the Organization
-Admin, may overrule it.** Buddy signs in to ChatGPT with his own account,
-apart from the agents (root decision 0210). Until now only the interim installer could do it:
-it started a transient `hermes dashboard` on `127.0.0.1:9119` for up to four hours, printed
-instructions and stopped there, and the gateway that runs Buddy was installed only after the
-sign-in. Začínáme and Nastavení → Buddy need the sign-in and Buddy's state from the Launchpad,
-and an operator needs it without that dashboard. This record is the Platform's side: the
-client, the sign-in, the state, the routes and the CLI. The page that uses them is a later
-change (the shaping's PR 3); Buddy's persona is the shaping's PR 2 (F64).
+1. **One Bun.** An App's preparation, start, build and own server run with
+   `~/.local/bin/bun`, whatever its `packageManager` names. Resolving a pin, the cache under
+   `~/.local/share/lazurio/runtimes/bun`, its locks, the fetch, the pre-warm and the
+   refusals `runtime-*` and `preparation-toolchain-mismatch` are deleted, with nothing in
+   their place. Without a Bun that runs, a start is `toolchain-missing`.
+2. **`lazurio update` moves it** to the Bun the active release carries, with Bun's official
+   installer for that version, never down and never at the price of the update
+   ([product update](update.md#the-environments-bun)). This amends root decision 0161: Bun
+   no longer waits for the user's consent, the other tools do.
+3. **Running Apps follow as after a pulled commit (F58).** The version of Bun is part of a
+   build's key: the Launchpad's sweep builds each opened app with the new Bun and swaps it,
+   and a failure keeps the previous build running and is shown at the app. An own server
+   whose process is on a replaced Bun is restarted with its new build. A development script,
+   which no swap replaces, is restarted on its own once its process is on a replaced Bun
+   (`/proc/<pid>/exe`), and never when the Environment's Bun does not run. Every built app is
+   built once more by the first release with this key.
+4. **The pin** stays exact and names the Bun of the production version. `lazurio module
+   readiness` warns in an Environment when it differs from the Bun there. `lazurio module
+   setup` is to say the same once it exists (#423).
+5. **The former cache** is removed by `lazurio update` once no process runs from it.
+6. **A release with an old or affected Bun is refused** unless its pull request says why it
+   may go out ([the Bun it carries](release-cycle.md#qualification-and-the-canary)).
 
-**How the Launchpad reaches Hermes** (Lazurio/hermes-agent at `v0.22.4-lazurio.1`):
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Keep the cache for Apps that pin another version | Two rules for which Bun runs, and the versions keep aging in every repository; rejected by 0267 |
+| Restart every app from the update itself | The CLI would stop apps before knowing whether they build, and would repeat F58's swap; rejected for the build key and the sweep |
+| Compare the running process's version instead of its program file | A process does not say its version, and asking the file answers for the new one; rejected for the kernel's own answer |
+| Install Bun from npm, as the cache did | Not Bun's documented way for the standard place, and it needs a Bun to run; rejected |
 
-| | **A. Buddy's gateway with a ticket** (adopted) | B. A transient `hermes dashboard` or `serve` on :9119 (the installer's way) | C. A `lazurio buddy …` CLI | D. Files only |
-| --- | --- | --- | --- | --- |
-| Process | the `hermes-gateway.service` that already runs Buddy (Telegram and ACP) | a second Hermes process per sign-in, at most 4 h | a subprocess per call | none |
-| Authentication | a one-time ticket per call from the owner-only control socket, which checks the peer's account; no `Origin`; loopback | a session token any local account can read from `GET /` (the headless `serve` too) | inherits A or B | — |
-| The sign-in's session | lives in the long-running gateway; the code survives a Launchpad restart | dies with the transient unit; a port clash on 9119 | as A or B | — |
-| The routes of Hermes's own LOGIN | yes, the same code (`hermes_cli/web_routers/oauth.py`) | yes | yes | no: cannot sign in |
-| Needs | the gateway running before the sign-in (installer change I-a) | `systemd-run`, the unit's lifecycle in the Launchpad | a CLI contract to keep | reading Hermes's private files, tokens included |
-| Precedent | Hermes Desktop (`apps/desktop/electron/local-gateway.ts`) | the installer's `signin/*.sh` | `lazurio tools login` (F19) | — |
+Honest limits: the update *to* the first release with this step is run by the one before it,
+so Bun moves at the next `lazurio update`. A restarted own server or development script has a
+gap of a few seconds, and what it held only in memory is lost. An app whose server does not
+start on the new Bun ends and says so at its tile. An update killed during the download can
+leave a directory `~/.local/bin/.lazurio-bun-*`.
 
-A, with one core that the Launchpad uses in its process and `lazurio buddy` uses in its own:
-C on top of A, as `lazurio tools login` shares its core with the server (F19). B is rejected:
-its token reaches every local account, it adds a process and a port, and it ties the code's
-life to a four-hour unit. D is rejected: a parallel reading of Hermes's private store.
+Tests: `tests/environment-bun.test.ts`, `tests/module-built.test.ts` (every app on the one
+Bun, and its move), `tests/built-builds.test.ts` (the key), `tests/module-readiness.test.ts`
+(the warning), `tests/release-bun.test.ts`.
 
-1. **One truth, one writer.** Buddy's sign-in is Hermes's auth store
-   (`~/.hermes/auth.json`, `providers.openai-codex`). Only Hermes's own OAuth worker writes it
-   (`_save_codex_tokens`, after OpenAI approved the code). The Platform starts, follows, cancels
-   and signs out through the routes Hermes's own LOGIN uses, and reads the state through
-   Hermes's own status card. It never reads or writes the store and keeps no copy of the
-   state. Never `hermes auth add`: it writes a `manual:device_code` pool entry that dies when
-   two processes refresh it at once (NousResearch/hermes-agent#139727), and Buddy's gateway and
-   his chat both do.
-2. **The local client** (`src/buddy/hermes-gateway.ts`), a port of Desktop's
-   `mintLocalGatewayTicket`, `nativeGatewayHttpHeaders` and `privateNode`, and of Hermes's own
-   discovery (`gateway/control_socket.py`, `hermes_cli/gateway_runtime_discovery.py`,
-   `hermes_cli/gateway_runtime.py`, `hermes_cli/dashboard_auth/native_http.py`):
-   - **The socket.** Buddy's home is `~/.hermes`, the home `lazurio buddy chat` gives his T3
-     Code (F61), taken as its real directory, as the gateway reserves it
-     (`Path(home).resolve()`): that is the profile every ticket names. The control socket is
-     `<home>/gateway.sock`, or the socket a pointer `<home>/gateway.sock.path` names, only as
-     `…/hermes-gw-<sha256(home)[:16]>/control.sock` (the gateway's fallback for a home too long
-     for a socket path). The socket, the pointer and its directory must be of their kind,
-     never a link, of this account, with no access for anyone else; the pointer is read
-     through a descriptor that refuses a link and a FIFO, at most 4 KiB. The home must be a
-     directory of this account that no one else may write to; reading and searching are the
-     operator's choice (`HERMES_HOME_MODE` 0750 or 0701), as Desktop allows. A group-writable
-     home, which only Hermes's Python can prove private, is refused, as Desktop refuses it
-     without its Python bridge.
-   - **`identify`** (`{"protocol":1,"verb":"identify","id":1}`, one line in, one out): ready,
-     runtime protocol 1, `session-authority-v1`, a positive authority epoch and an instance, and
-     exactly one served profile that is this home. The API origin must be exactly
-     `http://127.0.0.1:<port>` or `http://[::1]:<port>`; anything else is refused before a
-     ticket is minted.
-   - **A ticket per request:** `session-ticket` with `{profile_id, instance_id, purpose:
-     "native-http"}`, taken only as Desktop takes it: ok, protocol 1, the same id, instance and
-     profile, a ticket's shape. Hermes spends it on its first use and forgets it after 30 s.
-   - **HTTP** with `node:http` and no agent of its own, as the relay's client (F45): Bun's
-     `fetch` takes `HTTP_PROXY` even for a loopback address and keeps it for the rest of the
-     process (both observed with Bun 1.4.2), which would hand the ticket to a proxy; Hermes's
-     own test client turns proxies off for the same call (`trust_env=False`). Exactly the
-     ticket, `Host` and `Accept` go out: no `Origin` (Hermes refuses any, an empty one
-     included), no cookie, never a `profile` query, so the ticket's own home applies. Nothing
-     follows a redirect.
-   - **Bounds and results.** 5 s on the socket and 15 s over HTTP; answers of at most 512 KiB
-     (`identify`), 64 KiB (a ticket) and 256 KiB (the API). A result is the answer or one closed
-     reason: `no-socket`, `unsafe-path`, `not-ready`, `draining`, `refused`, `timeout`,
-     `invalid-answer`. A refused ticket (the socket's `ok: false`, or the API's 401, which Hermes
-     answers before any route runs) is replaced once with a new one; nothing else is asked
-     again, a write least of all. Hermes's `503 gateway_not_ready` is `draining` or
-     `not-ready`.
-3. **The sign-in** (`src/buddy/sign-in.ts`): `POST /api/providers/oauth/openai-codex/start`,
-   `GET …/openai-codex/poll/<session>`, `DELETE /api/providers/oauth/sessions/<session>` and
-   `DELETE /api/providers/oauth/openai-codex`.
-   - **Only where Hermes keeps its cancellation contract** (Lazurio/hermes-agent#17, at
-     `d1cf093e`, `gateway/lazurio_oauth_contract.py`): whatever removes a running sign-in from
-     Hermes's map (its cancel, its 15-minute sweep, a start that failed) marks it cancelled under
-     `_oauth_sessions_lock`, the lock its worker holds for its last check and its save; and every
-     way a gateway exits goes through `release_gateway_runtime_lock`, which first marks every
-     pending sign-in cancelled under that lock and only then releases the runtime lock. A save
-     still holding that lock after 1 s has passed its check, and the runtime lock then stays
-     until the process exits; the guarantee does not depend on the 1 s. So a session that
-     answers "not found", from its own gateway or from a successor, can no longer save one. A
-     ready gateway lists `lazurio-oauth-cancel-contract-v1` in its `identify`'s `capabilities`,
-     after upstream's three (absent while starting; a draining gateway clears its capabilities),
-     and the constant `oauthCancelContract` names it. Without it a start
-     starts nothing and answers `blocked` with `hermes-outdated` ("Buddy needs an update before
-     he can be signed in here"): no Hermes session exists that could be saved late. The ticket
-     binds the start to the instance that advertised the contract, so that instance serves it.
-     Buddy's state and a sign-out without a held sign-in need no contract: removing a stored
-     sign-in does not depend on it.
-   - One at a time, in the process's memory, one operation after another. A sign-in stays the
-     process's until it is certain that Hermes's worker can no longer save one, because until
-     then it may still save a sign-in the person approves (Pablo's reviews of #635):
-     - its poll answers an ending (`approved`, `expired`, `denied`, `error`), which the worker
-       sets as it stops;
-     - its cancel answers `{ok: true}` for exactly that session: Hermes marks the session
-       cancelled under that lock, so nothing is saved after it (true at `v0.22.4-lazurio.1`
-       already);
-     - Hermes holds no session by that id (its poll's 404, its cancel's `{ok: false, message:
-       "session not found"}`; both recorded) and the gateway instance that says so keeps the
-       contract, whether it is the one that started the sign-in or another one after a restart
-       (each answer carries the `instance_id` and the contract of the `identify` its ticket was
-       bound to). Not otherwise: at `v0.22.4-lazurio.1` the sweep (`_gc_oauth_sessions`,
-       `hermes_cli/web_routers/oauth.py:796-800`) removes a session without the mark, while its
-       worker keeps the same record (:303-345) and checks only that mark (`_codex_cancelled`,
-       :177-181). No time after the start bounds that worker's save there (the alternatives
-       below).
-     Anything else, a lost or refused answer, a timeout, an HTTP error or an answer of no known
-     shape, proves nothing: the sign-in stays held and addressable, and what needed it ended
-     changes nothing: `blocked` with `sign-in-running`, or with `hermes-outdated` when a gateway
-     without the contract no longer holds it, or `unavailable` with the gateway's reason when
-     the gateway did not answer.
-   - A new start first ends the one before it on Hermes, so two tabs end as the later one, on
-     Hermes too; while Hermes does not confirm that, nothing starts and the one before stays
-     the holder's.
-   - The holder knows a sign-in by an opaque handle of its own (32 hex characters, the curated
-     logins' shape); Hermes's session id stays in the process. The code and the page go only to
-     the holder, and only in their exact shapes, the checks of the agents' "Přihlásit kódem"
-     (F19's addendum of 2026-10-21): OpenAI's page `https://auth.openai.com/codex/device` and a
-     whole code (`codexDeviceCode`). A start whose code, page or lifetime is anything else is
-     cancelled on Hermes and shown to nobody; until Hermes confirms that cancel, it stays held
-     without a holder, and nothing else starts or signs out. A start whose session id is of no
-     known shape cannot be addressed at all; its code, too, is shown to nobody.
-   - Hermes's words (`error_message`, `detail`) never leave: `failed` carries one of `expired`,
-     `refused` (Hermes's words for OpenAI refusing a sign-in by code, which for some accounts
-     must first be allowed in ChatGPT's settings), `lost` (Hermes no longer holds the session
-     and keeps the contract) or `failed`. A poll the gateway does not answer (a timeout, a
-     gateway starting or stopping), and a 404 from a gateway without the contract, keep the
-     sign-in. An answer of no known shape ends it only after a cancel that counts as above.
-     Hermes ends a sign-in itself, at its code's end after its worker's last round; until then
-     the sign-in waits, whatever the clock says, and nothing is cancelled for it.
-   - An explicit cancel answers `cancelled` only once its cancel counts as above; otherwise
-     `blocked` (or `unavailable`), and the sign-in stays held.
-   - Sign-out first ends a held sign-in on Hermes and signs out only after that, so none can
-     sign Buddy in again; while it may still complete, nothing is signed out (`blocked`).
-     Hermes's 409 (nothing was stored) counts as signed out. Buddy keeps working on his old
-     sign-in while a new one runs, until the new approval replaces it.
-   - A Launchpad restart loses only the handle: Hermes's worker still saves the sign-in the
-     person finishes, and the next reading shows it. Nothing cancels a sign-in when the
-     Launchpad stops.
-4. **The state** (`src/buddy/status.ts`) is a pure function of what each reading finds, with
-   nothing stored: whether the gateway runs (`identify`) and Hermes's own card for
-   `openai-codex` (`GET /api/providers/oauth`, `status.logged_in`). `works`: ready and signed
-   in; `waits`: ready and not signed in; `unknown` with the reason `not-running` when no gateway
-   answers or it is starting or stopping; `unknown` alone when a reading failed. `signIn.state`
-   is `connected`, `none` or `unknown`. Nothing else of the card (its token preview, source,
-   last refresh) is passed on. There is no "needs attention" state: Hermes's card cannot yet
-   tell a sign-in whose refresh OpenAI refused from a working one or from none
-   (Lazurio/hermes-agent#16), and a refused refresh on the singleton path persists nothing, so
-   until then it reads as whatever the card says.
-5. **The routes** (`src/launchpad/buddy-routes.ts`), only where the recorded entry names
-   Buddy's origin (`buddyOrigin`, a personal VM, F60); elsewhere, a workstation included, each
-   answers `404 {error: "buddy-absent"}` and Hermes is never asked:
-   - `GET /api/buddy` → `{kind: "buddy", state, reason?, signIn: {state}, locale}`, the locale
-     the Folder's;
-   - `POST /api/buddy/sign-in/start` `{}` → `pending {session, code, url, expiresAt, pollMs}` or
-     `failed {reason}`; `POST …/poll` and `…/cancel` `{session}` → `pending`, `signed-in`,
-     `failed {reason}`, `cancelled` or `none`; `POST /api/buddy/sign-out` `{}` → `signed-out` or
-     `failed`. A start where Buddy's Hermes does not advertise the contract answers `409
-     {kind: "blocked", reason: "hermes-outdated"}` and starts nothing. A start, a cancel or a
-     sign-out that needs a held sign-in to end, while it may still complete, answers `409
-     {kind: "blocked", reason: "sign-in-running"}` (or `"hermes-outdated"`) and changes
-     nothing; without Buddy's gateway they answer `503 {error: "buddy-unavailable", reason}`.
-   - Each POST takes exactly its fields as `application/json` of at most 16 KiB (415, 413,
-     400, `invalid-session` for a handle of another shape); another method is 405, a query 400.
-     Every POST, the poll included, falls under the hosted same-origin rule of the admission
-     (`Sec-Fetch-Site: same-origin` and the Launchpad's own `Origin`, F11 and
-     `docs/hosted-entry.md`), since the poll
-     changes what the process holds: Buddy's own origin is another origin, so his frame cannot
-     call them.
-   - The journal (`scope: "buddy-sign-in"`) names the operation, the outcome and the reason,
-     never a code, a handle, a ticket or Hermes's session.
-6. **The CLI** (`lazurio buddy status | sign-in start | sign-out`, JSON on stdout), on the
-   same core, only where the Folder's binding records Buddy's origin (`blocked`
-   `buddy-absent` otherwise). `status` answers what `GET /api/buddy` answers. `sign-in start`
-   holds the sign-in for as long as it runs, as `lazurio tools login` does: the pending answer
-   on its first line, then each change on its own line until it ends; Ctrl-C cancels it on
-   Hermes, and says `blocked` `sign-in-running` while the sign-in may still complete. Where
-   Buddy's Hermes does not keep the contract it starts nothing: `blocked` `hermes-outdated`.
-   A line on stderr says each refusal in words ("Buddy needs an update before he can be signed
-   in here."). It replaces the installer's `signin-start.sh` and
-   `signin-wait.sh` for operators.
-   There are no separate `poll` and `cancel` commands: a later process could address Hermes's
-   session only through its id or the code written down somewhere, which this record keeps out
-   of every file, log and answer.
+## F63 — Buddy's state: read fresh from the shared T3 Code's unit
+
+**Decided under plan DEV-6676 on 2026-10-25, amended with root decision 0210 on 2026-11-16 and
+2026-11-18 (plan LZD-0033).** Začínáme, Nastavení → Buddy and an operator need Buddy's state from
+the Launchpad. He has no sign-in of his own: he uses the tools the Environment is signed in to.
+
+1. **The state** (`src/buddy/status.ts`) is a pure function of what each reading finds, with
+   nothing stored. `works`: the entry names Buddy and the unit of the shared T3 Code
+   (`t3code.service`) is active. `unknown` with the reason `not-running`: the unit is not active,
+   or systemd cannot say. `unknown` alone: the entry names no Buddy. `signIn.state` is
+   `not-needed` for Buddy and `unknown` without him.
+2. **The routes** (`src/launchpad/buddy-routes.ts`), only where the recorded entry names Buddy's
+   origin (`buddyOrigin`, a personal VM, F60); elsewhere, a workstation included, each answers
+   `404 {error: "buddy-absent"}`. `GET /api/buddy` → `{kind: "buddy", state, reason?, signIn:
+   {state}, locale}` with his persona (F65). A POST takes exactly its fields as
+   `application/json` of at most 16 KiB (415, 413, 400) under the hosted same-origin rule of the
+   admission (`Sec-Fetch-Site: same-origin` and the Launchpad's own `Origin`, F11 and
+   `docs/hosted-entry.md`); another method is 405, a query 400. Buddy's own origin is another
+   origin, so his frame cannot call them.
+3. **The CLI.** `lazurio buddy status` answers on the same core what `GET /api/buddy` answers,
+   without the persona, where the Folder's binding records Buddy's folder (`buddyFolder`, F61);
+   `blocked` `buddy-absent` otherwise. It needs no origin of his window: on an Environment whose
+   handover names Buddy without one, it says his state while the routes answer 404.
 
 **Security.** Only a request the Launchpad admits reaches these routes: hosted, the gateway's
 owner-only session for the personal lane, revalidated, and the same-origin rule for every POST;
-locally there is no Buddy. Agents of the Environment run as the same account and can reach
-Hermes's socket themselves (root decision 0172): the Launchpad adds no capability, and the
-Environment is the boundary. The ticket, the code, Hermes's session id and Hermes's own words
-never enter a log, the journal, a file, the Folder or an error; the code goes only to the
-holder of its handle. Node cannot ask for the listener's credentials (SO_PEERCRED), so the path
-rules stand in for it, as in Desktop; the gateway asks for ours before it mints a ticket.
+locally there is no Buddy.
 
-**Not decided here.** Buddy's persona and everything derived from it (PR 2, F64); the page in
-Začínáme and Nastavení → Buddy (the shaping's PR 3); profiles (PR 4); Telegram (PR 5); the
-account's e-mail on the card (the shaping's gap H-d). Outside the Platform:
-- Lazurio/hermes-agent#17 (at `d1cf093e`): the cancellation contract (the sweep and a stopping
-  gateway's release mark a session cancelled under the lock its worker checks before it saves)
-  and its advertisement in `identify`, in the fork release with #11, #13 and #14. Until a Hermes
-  with it is pinned, Buddy's sign-in does not start (`hermes-outdated`);
-- Lazurio/hermes-agent#16: a machine-readable "sign in again" state for `openai-codex`, for
-  "Vyžaduje pozornost";
-- Lazurio/hermes-agent#15: when the sign-in is lost, Hermes's own chat text tells the person to
-  run `hermes auth add …`; Lazurio needs its own words with a link to Nastavení → Buddy, before
-  people other than the pilots;
-- the installer's change I-a (then HumanAndMachine-ai/Machines#701): Buddy's gateway runs before
-  his sign-in. Until it does, a fresh Buddy has no gateway, so these routes answer
-  `not-running` and `buddy-unavailable` until the installer's own sign-in has run.
-
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| B, a transient dashboard per sign-in | its token reaches every local account, a second process and port, the code's life tied to the unit; rejected |
-| D, reading Hermes's files | a second reading of Hermes's private store, and no way to sign in; rejected |
-| `fetch` to the gateway's API | takes `HTTP_PROXY` for a loopback address and keeps it; rejected for `node:http` without an agent |
-| Desktop's home rule tightened to "no group or other access" | would refuse a home the operator opened for reading (`HERMES_HOME_MODE`), which grants nothing against the 0600 socket; rejected for Desktop's rule |
-| Hermes's session id as the holder's handle | the page would hold Hermes's own handle; rejected for an opaque handle of the Launchpad's |
-| A file of the CLI's running sign-in, for separate `poll` and `cancel` commands | writes Hermes's session id or the code to disk; rejected for a held sign-in, as `lazurio tools login` does |
-| "Needs attention" after 30 s without the gateway | needs a stored first failure, and says less than the gateway's own state; rejected for `unknown` with `not-running` until Lazurio/hermes-agent#16 |
-| Cancel a running sign-in when the Launchpad stops | the person may be finishing it on their phone, and Hermes's worker would still save it; not done |
-| Forget a sign-in whatever its cancel answered (this revision's first head) | an uncancelled worker can still save a sign-in after a replacement, a cancel or a sign-out that said otherwise (Pablo's first review of #635); rejected for Hermes's confirmed cancel |
-| Hermes's "session not found" and its poll's 404 as proof of an end (the second head) | its 15-minute sweep removes a session without marking it cancelled, and the worker may still save (Pablo's second review of #635); rejected for the cancellation contract |
-| A time bound: "not found" ends a sign-in once the worker's last round has certainly passed (the third head: 1223 s after the start's answer on the monotonic clock) | not an upper bound at `v0.22.4-lazurio.1`: the worker waits, without a timeout, for the process-wide profile lock before its save (`_profile_scope`, `hermes_cli/web_server_profiles.py:239, 262-273`, entered at `oauth.py:339`), the save's own writes (`auth_codex.py:174-214`) are not bounded by `AUTH_LOCK_TIMEOUT_SECONDS`, and httpx's 15 s holds per I/O phase, not per request; Pablo reproduced a save after the bound (his third review of #635); rejected for Hermes's cancellation contract |
-| Another gateway instance as proof that the old worker is gone (the third head's fast path) | at `v0.22.4-lazurio.1` Hermes releases its runtime lock before its final `os._exit` (`gateway/run.py:5219-5241`), so a new instance can be ready while the old process and its daemon worker still exist; rejected as proof on its own: another instance's "not found" counts only under the contract, whose release marks the old process's pending sign-ins cancelled before the runtime lock goes (#17) |
-| Wait for the fork's fix, or read a capability it advertises | first rejected for a rule that held at any Hermes version (the time bound); adopted after Pablo's third review showed that no such bound holds at the tag: a sign-in starts only where the gateway advertises the contract |
-| End a sign-in at its code's end on this process's clock | the person's approval in the worker's last round would be lost, and an unanswered cancel would again be taken as an end; rejected for Hermes's own ending |
-
-**Verified by** a stand-in for Buddy's gateway (`tests/fixtures/fake-hermes-gateway.ts`) whose
-every answer was recorded from the real gateway of `v0.22.4-lazurio.1`: `python -m gateway.run`
-with a private home, as Hermes's own `tests/gateway/test_native_http_auth.py` runs it, with
-`identify` ready, starting and stopping, tickets and their refusals, the providers' cards signed
-out and signed in (written by Hermes's own `_save_codex_tokens`), a start that asked OpenAI's
-device-code endpoint and was cancelled at once, its poll, the cancel and the poll after it,
-both sign-outs, the 401 without a ticket, with a spent one and with any `Origin`, and the 403 of a
-`profile` query (`tests/fixtures/hermes-gateway-v0.22.4-lazurio.1.json`, every live value
-replaced by a synthetic one; the poll's other endings and the start's refusals are derived from
-Hermes's code and marked so). The pointer fallback was observed too:
-`/tmp/hermes-gw-<sha256(home)[:16]>/control.sock`. The client and the sign-in core of this
-revision also ran on macOS against that real gateway itself, its socket through the pointer (a home
-longer than a socket path): the state `waits`, then `works` with a sign-in Hermes's own writer
-saved; a start through `node:http` whose real code passed `codexDeviceCode` and whose page was
-OpenAI's; its poll, the cancel and the poll after it (`none`); and both sign-outs.
-`tests/buddy-hermes-gateway.test.ts`: a
-ticket per call spent once and never twice, the exact request lines and headers, no `Origin`,
-no `profile`, no proxy (in a process of its own, with `HTTP_PROXY` set), a refused ticket
-replaced once, a failed write never sent again, every foreign API origin refused before a
-ticket, each `identify` and ticket answer of another shape, a link, another account's path, an
-open mode and a missing node for the home, the socket, the pointer and its directory, a
-symlinked home followed, deadlines and size bounds. `tests/buddy-sign-in.test.ts`: the code and
-the page only in their exact shapes, Hermes's refusals as reasons, every poll ending, a restart
-mid-sign-in kept and then `lost`, a slow poll kept, one sign-in at a time with two at once,
-cancel, sign-out, the journal and the answers without a ticket, Hermes's session, Hermes's words
-or the code, the status truth table, and every cancel Hermes did not confirm (an HTTP 500, a
-confirmation of another session, another `ok: false`, a 404, no JSON, a refused ticket, a
-timeout): a replacement start that starts nothing and keeps the one before addressable, an
-explicit cancel refused, a sign-out that signs nothing out while the sign-in it could not
-cancel is approved meanwhile, an expiry and an answer of no known shape kept until a cancel is
-confirmed, a start of no known shape held without a holder, and a restart's "session not found"
-ending them; the cancellation contract: without it no sign-in starts, so no worker exists to
-save one late, while Buddy's state and a sign-out without a held sign-in still work; with it a
-session the sweep removed (the stand-in's `collect`, which marks it under the contract as #17
-does and does not at the recorded tag) ends at once by "session not found" or the poll's 404, for
-a poll, a replacement, a cancel and a sign-out, and its worker trying to save afterwards saves
-nothing; a gateway restarted without the contract keeping a sign-in held (`hermes-outdated`)
-until one with it answers; another instance with the contract ending a sign-in as `lost`; and a
-sign-in still pending hours past its code's end waiting for Hermes, with nothing cancelled for
-it.
-`tests/launchpad-buddy.test.ts`: the routes on a hosted
-personal Environment against the stand-in: the answers, the same-origin rule refusing each POST
-without it or from Buddy's own origin before Hermes is asked, the poll a POST, 405, 413, 415,
-400, 404 `buddy-absent` on a personal Environment without Buddy, an Organization's and a
-workstation, 503 without the gateway, 409 `blocked` for a start, a cancel and a sign-out while
-Hermes does not confirm a cancel, 409 `hermes-outdated` for a start where the gateway does not
-advertise the contract (status and sign-out still answered), and the journal and answers free of
-every secret.
-`tests/buddy-cli.test.ts`: the CLI's JSON and exits, the held sign-in to its end, Ctrl-C
-cancelling it on Hermes or saying in words that it could not, the start refused in words where
-Buddy's Hermes does not keep the contract (status and sign-out still working), and usage.
-The client's own tests read the contract from `identify` (the member holding the value or
-listing it, another value not counting) and never send a call that requires it to a gateway
-without it. **Mutation checks:** each of these, taken out or loosened,
-fails a test: the loopback origin rule, the path modes, the home's group-write refusal, the
-owner check, the link refusal, the pointer's hash, the pointer's owner and mode, the served
-profile, `session-authority-v1`, the ready state, the ticket's instance and profile, a ticket
-per call, no `Origin`, `node:http` instead of `fetch`, no second send of a write, the `/api/`
-path rule; the code's and the page's shapes, the closed reasons in place of Hermes's words, the
-journal without the code, the end of the sign-in before, the opaque handle, the operations
-one at a time, the poll's session match, the code's lifetime; Hermes's word for an ended
-sign-in (any cancel answer taken as an end, the first reviewed fault), its confirmation of
-exactly that session, its "session not found" and no other `ok: false`, the replacement, the
-cancel and the sign-out each refused without it, a gateway failure in a poll keeping the
-sign-in, a start of no known shape held, an answer of no known shape ended only with it, and
-`blocked` as 409; the cancellation contract: the start gated on it, the contract read from
-`identify` and not assumed, the client's refusal to send a call that requires it, "session not
-found" and the poll's 404 counted only under it (the second and third reviewed faults), only
-its own value counting, `hermes-outdated` answered as 409 and not as a missing gateway, and the
-CLI's words for it; the route's presence rule, the poll as a
-POST only, the content type, the handle's shape, the same-origin rule for Buddy's POSTs; the
-truth table's unreadable card and its not-running reason; the CLI's Ctrl-C.
-**Honest limits:** no Osobní Prostředí ran: the first acceptance is on Bob's Osobní Prostředí of
-the reference Organization (root decision 0204), once the installer's change I-a runs his
-gateway before the sign-in. That the Launchpad and Buddy's gateway run as one account, which the
-ticket requires, follows from Machines' and the installer's units (user units of the operator)
-and is to be confirmed there. A refused refresh is not visible (Lazurio/hermes-agent#16). The
-CLI and the Launchpad each hold their own sign-in, so two may run at once on Hermes; the
-approval that comes first signs Buddy in. A held sign-in whose gateway never answers again stays
-held: nothing else starts or signs out until Hermes answers, and the CLI, when Ctrl-C finds that
-the sign-in may still complete, ends without its handle. Until a fork release with #17 is pinned,
-Buddy's sign-in starts nowhere (`hermes-outdated`); the installer's own sign-in, or an update of
-Hermes, comes first. The rule takes the gateway's advertisement for the contract: the control
-socket that advertises it is this account's own, owner-only, as for every ticket. A sign-in held
-while Hermes is replaced by one without the contract stays held until one with it answers.
-**The window at a restart is closed by #17:** at `v0.22.4-lazurio.1` Hermes releases its runtime
-lock before its final `os._exit` (`gateway/run.py:5219-5241`), so a successor can be ready while
-the old process and its daemon OAuth worker still exist; under the contract that release first
-marks every pending sign-in cancelled under `_oauth_sessions_lock`, so a successor's "not found"
-is as safe as the gateway's own (#17's tests hold a worker at its last poll, at its token exchange
-and at `_profile_scope` across the release: nothing is saved, and a successor reserves the profile
-right after). #17 does not cover two cases, neither of which applies to Buddy's single-profile
-gateway signing in to `openai-codex`: a secondary profile that a multi-profile gateway stops
-serving while it keeps running (`release_profile_home`), and the Nous poller's adjustment of its
-configuration after a save that happened before the "not found". Buddy's state is read live from
-Hermes's own card in any case, so a save shows at the next reading.
-
-**Addendum of 2026-10-28, decided by the product owner: a subscription is required
-(Lazurio/LazurioPlatform#694, plan DEV-6676 G1).** A Personal Environment's Buddy was signed in
-with a free ChatGPT account. OpenAI approved the sign-in, and every turn then failed with an HTTP
-400 ("The '<model>' model is not supported when using Codex with a ChatGPT account.") that never
-named the plan, so the person could not tell what was wrong. Of the options (allow free accounts
-on a weaker model, translate only the error, or require a subscription), the product owner chose
-to require one.
-
-What changes:
-- **The gate.** Where Buddy's gateway lists `lazurio-codex-entitlement-v1`
-  (Lazurio/hermes-agent#20), the poll that sees `approved` asks Hermes
-  `GET /api/providers/oauth/openai-codex/entitlement`.
-  - Hermes reads the plan from the stored token's claim and whether the account's own Codex
-    catalog lists Buddy's model. The answer carries no token, account id or address.
-  - Only a whole answer refuses, one whose members bear its verdict out, for `openai-codex`
-    and a model: `no-subscription` with the plan `free` and no catalog asked, or
-    `model-missing` with another plan, or none, and a catalog that answered without the model.
-  - That signs Buddy out again through the same route as „Odhlásit“, a second time where the
-    first try fails. The answer is `unusable` with the reason and `signedOut`, whether the
-    sign-out happened. Where it did not, the account is still signed in and nothing claims
-    otherwise. The page knows it holds a refused account until a sign-out, or a new sign-in
-    the core keeps. A later sign-in that fails or ends before that does not end it, so the
-    page never says „Připojeno“ or „Pracuje“ meanwhile. A reload forgets it. The CLI says he
-    is still signed in with it and how to sign him out. Where the sign-out did happen, his whole
-    sign-in is gone: the page's reading says so at once, no reading begun before takes it
-    back, and a fresh one follows.
-  - The journal records the sign-out's outcome with the reason, then the poll's `unusable`.
-- **What never blocks.** `usable`, `unknown`, no answer, an answer of no known or of an
-  inconsistent shape (a lone verdict among them), or a Hermes without the capability keeps the
-  sign-in.
-- **What the person sees.** The page treats `unusable` as a failure of this sign-in, in one plain
-  sentence:
-  - „Tento účet ChatGPT je bez předplatného a Buddy předplatné potřebuje. Přihlaste ho účtem
-    s předplatným ChatGPT.“
-  - „Předplatné tohoto účtu ChatGPT Buddymu nestačí. Přihlaste ho jiným účtem.“
-
-  What to do sits behind the "?". The new sign-in is „Přihlásit jiný účet“. `lazurio buddy
-  sign-in start` writes `unusable` on its line and says the same in English on stderr.
-- **The sign-in step, after a person's first meeting with Buddy on 2026-10-28.** This amends
-  F65 point 4's first screen. It holds in the dialog, on the Začínáme step and in Nastavení →
-  Buddy, in both languages.
-  - Just the steps. The line above them („Buddy se přihlásí vlastním účtem ChatGPT.“) goes, and
-    so does the line about the agents' own sign-ins. The guide over Začínáme already says
-    „Agenti se k AI přihlašují zvlášť“.
-  - Step 1 names the subscription: „Přihlaste se svým účtem ChatGPT s předplatným.“ with
-    „Otevřít ChatGPT“. Step 2 is „Zadejte tento kód.“
-  - The person signs in, so the action is „Přihlásit se“, not „Přihlásit Buddyho“. Opened from
-    Nastavení → Buddy, the dialog takes its row's name, „Přihlášení k ChatGPT“.
-  - The code step says what to do before ChatGPT can refuse the code: „Když ChatGPT kód
-    nepřijme, zapněte si přihlášení kódem v nastavení zabezpečení ChatGPT a znovu klikněte na
-    „Otevřít ChatGPT“.“ It has no link, since the repository has no stable address of that
-    setting.
-  - While the person signs in, one calm line waits with the code's time and no spinner. „Zrušit“
-    does not come back as the main action, and only fetching a code keeps its spinner.
-  - „Připojeno“ stands alone, prominent, in the success colour. The sign-in part says it in the
-    same colour, as a tool's sign-in in Nástroje does.
-
-Not in this revision:
-- the link „Jak získat předplatné“, whose address is open;
-- OpenAI's mark on „Přihlásit se“: docs/licensing.md allows it only on Začínáme's „Přihlásit
-  ChatGPT“, and any other place is a new decision;
-- a reading that reports an account already signed in without a subscription;
-- the plain sentence for the same 400 in a running chat (Hermes's runtime half of #694).
+**Verified by** `tests/launchpad-buddy.test.ts`, `tests/launchpad-buddy-gen4.test.ts`,
+`tests/launchpad-buddy-gate.test.ts` and `tests/buddy-cli.test.ts`.
 
 ## F64 — Buddy's persona: one source (`persona.json`) and one deriver (the Platform)
 
-*Buddy GEN3 (note of 2026-11-16).* The source and the deriver in this decision belong to Buddy GEN3; `SOUL.md`, the gateway drop-in and the Hermes provider name go with Hermes under decision 0210's addendum of 2026-11-16 (Buddy GEN4, decided, not yet deployed). How Buddy GEN4 takes the persona is decided with its implementation.
+**Decided for plan DEV-6676 on 2026-10-25, amended with root decision 0210 on 2026-11-18 (plan
+LZD-0033).** Root decision 0210 gives Buddy a persona the person sets in Nastavení → Buddy: his
+name, how he addresses the person (ty or vy), the person's name in the forms he writes, and an
+optional tone. It lives in one file, `~/.config/lazurio/buddy/persona.json`
+(`lazurio.buddy-persona.v1`).
 
-**Proposed for plan DEV-6676 in the Buddy lead's shaping of 2026-10-25 (its §1.4, §2 and
-§3.6; question Q5, decided by the Buddy lead as the architecture that root decision 0210 implies,
-since the person sets the persona in Nastavení → Buddy; Matěj, the Organization Admin, may overrule it); implemented in this revision,
-revised after Pablo's reviews of #636 at cea70f4d and 28d9ce5c.** Root decision 0210 gives Buddy a persona
-the person sets in Nastavení → Buddy, from which his SOUL.md is composed (addendum of
-2026-10-20 evening, point 1), and lets the person choose ty or vy there (addendum of
-2026-10-20). The persona lives in one file, `~/.config/lazurio/buddy/persona.json`
-(`lazurio.buddy-persona.v1`). Until now only the interim installer (`buddy-install.sh`, the
-successor of which is HumanAndMachine-ai/Machines#701) wrote it, once, and derived
-everything from it; the Platform only read the user's name for Buddy's T3 settings (F61). A
-name changed after the install reached nothing.
-
-1. **One source, one deriver.** `persona.json` stays the persona's one source. The Platform
-   is the one deriver of what comes from it (`src/buddy/persona.ts`):
-   - `~/.hermes/SOUL.md`, the persona only, in the Folder's locale (`preferences.json`
-     `profile.locale`), mode 0600;
-   - the acting sender of Buddy's gateway, the drop-in
-     `~/.config/systemd/user/hermes-gateway.service.d/lazurio-acting-sender.conf`
-     (`T3CODE_ACTING_SENDER=buddy`, `T3CODE_ACTING_FOR`, `T3CODE_ACTING_FOR_ACCUSATIVE`),
-     mode 0644. The unit itself stays Hermes's (`hermes gateway install`);
-   - the members of Buddy's T3 settings that come from it (F61): the acting sender, as
-     before, and now his name. The provider instance's `displayName` follows `buddy_name`
-     (trimmed as T3 Code trims it, Buddy for a name of spaces alone), so his window shows
-     his name. This amends F61 point 1, where the name was always Buddy.
-
-   The persona's writer is the Platform too, through one function the Launchpad's routes
-   will call (`writePersona`, Začínáme and Nastavení → Buddy in a later change), and the
-   confirmation (`confirmPersona`). Every writer of the Platform holds one lock from its read
-   of the persona to its replace: a kernel `flock` on `.persona.lock` in the persona's 0700
-   directory (`acquireFileLock`, F62), which the kernel releases when its holder ends, however
-   it ends, so a writer that dies never blocks the next one, where a lock file taken with an
-   exclusive create would stay behind it. Under it a writer reads the file, compares its
-   revision (the file's sha256) with the one it was given, and replaces the file atomically
-   (0600); otherwise nothing is written and the answer is `persona-changed` with the persona
-   as it is now, which the Launchpad answers as 409. The conflict comes before any judgement
-   of the values. Of two writers of one revision, exactly one writes. A writer that waits
-   more than 10 seconds answers `busy`; where no lock can be taken, nothing is written.
-   Members the Platform does not know stay, an invalid persona's too. A new member,
-   `confirmed_at`, records when the person confirmed the names in Začínáme; the first
-   confirmation is kept, every current reader ignores it (the installer's `persona_check` and
-   `persona-install` keep unknown members), and a value the Platform cannot read counts as
-   not confirmed, never as an invalid persona. Until the Launchpad writes the first persona,
-   the installer's `persona-build` still does, from its options; it takes no lock, so the
-   file is compared once more right before each replace.
-2. **Byte for byte as the installer.** The validation and every renderer are a port of
-   installer 2026-10-25.1 (`persona_check`, `NAME_RE`, `acting_name_ok`,
-   `no_lone_surrogate`, `soul_text`, `acting_dropin_text`, `sd_env`, `persona-build`), so the
-   installer's next run finds the bytes it would have written (it compares the drop-in with
-   `cmp` and rewrites, and restarts, on any difference, the mode included) and the hand-over
-   needs no migration:
-   - cs and en, ty and vy, a tone or Lazurio's line for the address, a Buddy named Buddy
-     (never "Buddy, Buddy");
-   - Python's `strip()` and `casefold()`, not JavaScript's `trim`: they differ in U+001C to
-     U+001F, U+0085 and U+FEFF; for the comparison with "buddy" `toLowerCase` is the same,
-     since no character but the ASCII letters folds to b, u, d or y;
-   - the check's order, so a refusal names the same member: a lone surrogate (only a
-     `\ud800` escape makes one) is refused in every member, right after that member's
-     NAME_RE, as 2026-10-25.1 does;
-   - systemd quoting with `%` doubled; `"` and `\` cannot reach the drop-in, since no
-     persona name holds them, and are checked on the quoting alone;
-   - the drop-in keeps the installer's note that the installer wrote it: both change their
-     words in the one step of the hand-over (point 7).
-
-   Installer 2026-10-24.2 rendered every one of these bytes the same; 2026-10-25.1 adds only
-   the refusal of lone surrogates. One knowing difference remains: Python's `json` reads
-   `NaN`, which is no JSON, so such a file is unreadable to the Platform. **Provenance.** The
-   installer lives outside this repository: an interim draft its maintainer owns until
-   Machines take the install over (#701). The provenance is its recorded sha256 (2026-10-25.1:
-   `f2413529…7d3c3e`) and the committed goldens, with the committed generator that checks that
-   sha256 and runs the installer's own helper into real files; whoever holds the installer
-   can produce them again, and nobody needs it to run the tests.
-3. **Each file on its own.** Each derived file is replaced atomically by itself: a new file
-   with its exact mode whatever the umask, renamed over the old one; a file whose bytes are
-   right and only its mode is not gets its mode, so its time stays and nothing follows from
-   it; a link is replaced by the file, never written through. There is no transaction across
-   SOUL.md, the drop-in and Buddy's T3 settings. What did not happen stays visible and the
-   next `--apply` does it: a file that differs reads `outdated`, a refresh SOUL.md calls for
-   is recorded as owed before SOUL.md changes (point 4), and the T3 settings read `outdated`
-   until they are applied.
-4. **How a change reaches running conversations** (`src/buddy/gateway-refresh.ts`).
-   Hermes does not notice a changed SOUL.md: a conversation keeps its stored system prompt
-   while its model, provider, session and working directory stay
-   (`agent/conversation_loop.py`), and the gateway keeps an agent per conversation whose
-   signature covers neither SOUL.md nor its own environment (`gateway/run_agent_cache.py`;
-   Lazurio/hermes-agent v0.22.4-lazurio.1). So `lazurio buddy persona --apply`, one at a time,
-   answering only for the persona that is still current (the apply's turn, below):
-   1. writes what differs (point 3), SOUL.md's owed refresh recorded first;
-   2. has systemd reread the units when they changed (`NeedDaemonReload`). Where systemd
-      refuses, nothing restarts on the units it holds: the answer is `failed`
-      (`units-reload-failed`), and the restart stays pending, since `NeedDaemonReload` stays
-      `yes` whoever starts the gateway meanwhile. A gateway that ran while systemd held older
-      units is restarted after a reload that succeeds, because pending is judged on the unit
-      as it stood before the reload;
-   3. clears the stored prompt of every live conversation that holds one
-      (`hermes sessions repair-prompts <id> --apply --json`; ids from `state.db` read-only, as
-      the installer reads them: not ended, no tool's or child's session; never content, never
-      an id that would read as an option). The store decides, not the command's exit: Hermes
-      keeps a stored prompt by its hash (`sessions.system_prompt_hash`), and a conversation
-      counts as refreshed only when the store no longer holds the hash it held before:
-      cleared, rebuilt by a turn since, or gone. A command that failed or answered cleared and
-      did nothing, an id never passed to a command, or more than 500 such conversations at
-      once leave the refresh `incomplete`, and the apply `failed` (`prompts-incomplete`);
-      where the store has no such column, the commands' exits decide. Without `hermes` or a
-      readable store it is `skipped`, and also owed;
-   4. restarts `hermes-gateway.service` once, only while Hermes's own `active-work` verb,
-      asked over the gateway's control socket, names no unit of work and no active agent
-      (the answer Hermes's `gateway restart` asks before it interrupts anything), never on
-      units systemd failed to reread, and only where the gateway runs from before the files
-      or a refresh that was owed has just completed. systemd stops it with SIGTERM, which
-      Hermes drains within the unit's `TimeoutStopSec`; the restart is the installer's own
-      (`systemctl --user restart`). No answer counts as busy: nothing restarts blind;
-   5. applies Buddy's T3 settings (F61); while his T3 Code runs it owns its home
-      (`t3-running`), so its unit `lazurio-t3-buddy.service` is stopped, the settings applied
-      and it started again only when T3 Code itself has no run going: his own `t3` (the
-      runtime his unit names, F61 addendum point 3) runs `thread list --base-dir
-      ~/.t3-buddy --status preparing --status queued --status starting --status running
-      --status waiting --subagents --limit 1 --json`, and T3 Code counts every thread whose run
-      is in one of those unfinished states, his subagents' included (`total`; the same at
-      Lazurio/t3code v0.1.1-lazurio.2 and v0.1.2-lazurio.1). Zero, and the unit is
-      restarted; anything else, an answer that is none or T3 Code not answering, and the
-      change waits (`waiting`). The gateway's `active-work` says nothing about T3 Code's own
-      runs and does not decide this. A T3 Code running outside that unit keeps its home, and
-      the change waits for it.
-
-   **The apply's turn.** One apply runs at a time: it takes a kernel `flock` in Buddy's state
-   directory (`.persona-apply.lock`) before it reads the persona, so an apply that waited for
-   its turn applies the persona that is current when it gets it, never one it read while it
-   waited, which it could have written over newer files and answered `applied` for. Before it
-   answers, it reads the persona's revision again under the writers' lock (`.persona.lock`,
-   point 1), and gives up its turn before that lock. The order is always the turn first, then
-   the writers' lock, and writers never take the turn, so the two cannot deadlock. A write that
-   completes while an apply runs is either seen at that check, and the apply goes again with
-   it, or it completes only after the turn is free, so the apply its writer runs next takes the
-   turn and reads it. A second apply that finds the turn taken can therefore leave the work to
-   the first (`waiting`, `apply-running`). After three rounds in which the persona changed each
-   time, the apply answers `waiting` (`persona-changed`), never `applied`, and the next apply
-   takes it on. The answer describes the last round.
-
-   **What waits, and how it is known.** A restart that waits for files is derived, not
-   recorded: the gateway's `ExecMainStartTimestamp` (systemd's `--timestamp=us+utc`, to the
-   microsecond) is older than the newest derived file, or `NeedDaemonReload` is `yes`. A
-   refresh of stored prompts cannot be derived: they have no time of their own, their
-   staleness could only be read from their content, and a restart by anyone (systemd after a
-   crash, the installer, a reboot) erases the only derived evidence. So a refresh that is owed
-   is recorded, in the Platform's own file in Buddy's state directory,
-   `~/.local/state/lazurio/buddy/prompt-refresh-owed.json` (0600 in 0700, beside the
-   installer's records and never in them): written before SOUL.md changes, and removed only
-   after a complete refresh and the restart that follows it, or a complete refresh with no
-   gateway running. While it is there, a refresh runs when SOUL.md was written now (busy or
-   not: it only clears what the next turn rebuilds), with no gateway running, or at the idle
-   moment, and a complete one is followed by the restart. The read without `--apply` shows it
-   (`prompts: owed`); the next `--apply`, and the Launchpad's reading of Buddy, finish it.
-5. **What each member reaches.** `buddy_name`: SOUL.md and Buddy's name in T3 Code.
-   `address`, `user.dative` and `tone`: SOUL.md. `user.nominative` and `user.accusative`:
-   SOUL.md, the drop-in and the acting sender of T3 Code. `confirmed_at`: nothing.
-6. **Delegace's persona drop-in is not derived here.** `delegace.service.d/persona.conf`
-   stays the installer's until Delegace reads the persona itself
-   (Lazurio/LazurioPlatform#616), and then it goes. Its names reach only the service's own
-   texts; `delegace zadej` runs in Buddy's process, which never had them (#616). After a
-   rename through the Platform the service's texts keep the old names until the
-   installer's next run. #616's proposed order (the `DELEGACE_*` variables first, then the
-   persona) would keep them there for good while the drop-in exists, so the drop-in goes
-   with #616, or #616 reads the persona first.
-7. **The hand-over (I-b).** Once a Platform with this command is pinned, the installer stops
-   rendering SOUL.md and the acting drop-in and calls `lazurio buddy persona --apply`
-   where it rendered them, as it calls `lazurio buddy chat --apply`; it reads the answer's
-   `restart` and leaves out its own restart when it is `done`. Machines (#701) do the same
-   after their install. Its verification of the drop-in moves with it.
-8. **The command.** `lazurio buddy persona [--apply] [--confirm] [--folder <absolute
-   Folder>] [--json]`: without flags it reads and reports (`in-place` or `outdated`, the
-   persona with its revision, each file, a pending restart, an owed refresh, Buddy's T3
-   settings); `--apply` as above (`applied`; `waiting` for Buddy, his T3 Code, another apply
-   or a persona that kept changing (`persona-changed`); or `failed` with its reason, `files-unwritable`, `units-reload-failed`,
-   `prompts-incomplete`, `gateway-restart-failed` or `chat-restart-failed`, retried by the
-   next apply); `--confirm` records `confirmed_at`. Only on the user's own Osobní Prostředí
-   (`not-personal` elsewhere), never without Buddy's Hermes home, and never for a persona the
-   installer would refuse (`invalid-<member>`). Exit 0 in place or applied, 10 outdated,
-   waiting or not personal, 1 unavailable or failed, 2 usage. No route of the Launchpad yet:
-   `POST /api/buddy/persona` comes with its UI.
-
-**Not decided here.** The Launchpad's routes and UI (Začínáme, Nastavení → Buddy), the
-profile (`profile.json`, its own change), Telegram, a Hermes change that applies a
-changed SOUL.md without a restart (the shaping's H-c), and the installer's and Machines'
-side of the hand-over (I-b, #701).
+1. **One source, one deriver.** The Platform derives Buddy's folder `~/Buddy` from the Folder's
+   profile and the persona (`src/buddy/persona-folder.ts`, `src/folder/buddy-gen4.ts`): his
+   `AGENTS.md` with his role and rules, and his skills. A reading compares those files with the
+   bytes there; an apply writes them under the Folder's operation lock, as every change of the
+   Folder does.
+2. **One writer at a time.** `writePersona` (the Launchpad's routes) and `confirmPersona` hold one
+   lock from their read of the persona to its replace: a kernel `flock` on `.persona.lock` in the
+   persona's 0700 directory (`acquireFileLock`, F62), which the kernel releases when its holder
+   ends, however it ends. Under it `writePersona` reads the file, compares its revision (the file's
+   sha256) with the one it was given, and replaces the file atomically (0600); over another
+   revision nothing is written and the answer is `persona-changed` with the persona as it is now,
+   which the Launchpad answers as 409. `writePersona` itself finds the conflict before it judges
+   the values; the Launchpad's save has checked the members before it calls it, so a request with
+   an old revision and a refused member is answered with the member (F65 point 6). Of two
+   writers of one revision, exactly one writes. A writer that waits more than 10 seconds answers
+   `busy`; where no lock can be taken, nothing is written.
+3. **Unknown members stay**, an invalid persona's too. `confirmed_at` records when the person
+   confirmed the names in Začínáme; the first confirmation is kept, and a value the Platform
+   cannot read counts as not confirmed, never as an invalid persona.
+4. **The checks** (`checkPersona`) are the installer's, in its order, so a refusal names the same
+   member. A name has 1 to 60 characters and holds no control character and none of
+   `` ` $ \ " < > { } ``; the person's nominative and accusative must also be names T3 Code takes
+   for its acting sender; the tone is one line of at most 300 characters; a lone surrogate is
+   refused in every member. Python's `strip()` decides, not JavaScript's `trim`: they differ in
+   U+001C to U+001F, U+0085 and U+FEFF. The goldens come from installer 2026-10-30.5 by its
+   recorded sha256 (`tests/fixtures/buddy-persona/`), with the committed generator.
+5. **The command.** `lazurio buddy persona [--apply] [--confirm] [--folder <absolute Folder>]
+   [--json]`: without flags it reads and reports (`in-place` or `outdated`, the persona with its
+   revision); `--apply` writes `~/Buddy` where it is not what the persona renders (`applied`, or
+   `failed` with `files-unwritable`); `--confirm` records `confirmed_at`. Only on the person's own
+   Osobní Prostředí with Buddy (`not-personal`, `not-gen4` elsewhere), and never for a persona
+   the checks refuse (`invalid-<member>`). Exit 0 in place or applied, 10 outdated or skipped, 1
+   unavailable or failed, 2 usage.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
-| The installer, later Machines, stays the deriver | A rename would need an installer or Machines run; the persona is the person's to change in Nastavení → Buddy, at once; rejected |
-| SOUL.md through Hermes's `PUT /api/profiles/default/soul` | Keeps an existing file's mode but creates a missing one 0644 (`hermes_cli/web_routers/profiles.py`), clears no stored prompt, drops no cached agent, writes no drop-in, and needs the gateway running; rejected |
-| A renderer of the Platform's own, with its own words | The installer's next run would rewrite the files and restart Buddy's gateway on every run until the hand-over; rejected for a byte-for-byte port |
-| Fold #616 in here | Delegace's code is in review on another change (#630), and the drop-in it retires should not get a second writer first; follows #616 |
-| Compare the revision and rename, with no lock | Two writers can both find the same revision and both write, the later silently over the earlier (Pablo's review of #636); rejected for one lock across the read, the comparison and the replace |
-| A lock file taken with an exclusive create | A writer that dies leaves it, and every later write waits on it for good; rejected for a kernel `flock`, which its holder's end releases |
-| A transaction across SOUL.md, the drop-in and the T3 settings | Three owners (Hermes, systemd, T3 Code) and no common journal; rejected for per-file atomic replaces whose remainder stays visible and is retried |
-| Restart after a reload that failed | systemd starts the gateway on the units it holds, and the new process's time would hide that the drop-in never arrived (Pablo's review); rejected: no restart, `NeedDaemonReload` keeps it pending |
-| Count the commands' exits | A command can fail on a conversation that is gone, or answer cleared and leave the prompt; and the installer's 200 conversations at most can leave some out; rejected for the store's own hash, and an incomplete refresh retried |
-| A pending flag for the restart in a file of the Platform | A second record beside the installer's `pending.gateway_restart`, which a crash or a restart of the Launchpad could lose or leave stale; rejected for the files' times and `NeedDaemonReload` |
-| Derive an owed refresh of stored prompts | They have no time of their own, staleness could only be read from their content, and anyone's restart erases the files' evidence; rejected for the Platform's own record |
-| The installer's `managed.json` `pending.prompt_refresh` | The installer's file and its record; a second writer of it would take its ownership; rejected for a file of the Platform's own beside it |
-| Read the persona, then wait for the apply's turn | An apply that waited answers `applied` for a persona already replaced, and can write its files over newer ones, while the writer's own apply gave up as `apply-running` (Pablo's review of 28d9ce5c); rejected for reading under the turn and checking the revision under the writers' lock before answering |
-| Hold the writers' lock across the whole apply | An apply takes minutes (the drain, the restart, T3 Code's stop and start), and every change in Nastavení → Buddy would answer `busy` meanwhile; rejected for the writers' lock at the final check only |
-| Retry an apply until the persona stops changing | A person who keeps changing it would keep Buddy's gateway restarting; rejected for three rounds, then `waiting` (`persona-changed`) |
-| Stop Buddy's T3 Code once the gateway's `active-work` is idle | That answer covers the gateway's work, not T3 Code's own runs, which a stop would cut (Pablo's review); rejected for T3 Code's own count of unfinished runs |
-| `ActiveEnterTimestamp` or seconds (`--timestamp=unix`) | The main process's start is when it read its environment; a second's precision would hide a write right after a start; rejected for `ExecMainStartTimestamp` to the microsecond |
-| `hermes gateway restart`, or `systemctl --user reload` (SIGUSR1, Hermes's in-band restart) | The first needs `hermes` and answers a busy gateway and a failure with the same exit; the second returns before the replacement runs. Buddy is idle by then, so there is nothing for the in-band restart's handoff to carry; the installer's `systemctl --user restart` kept |
-| Restart whatever Buddy does, as the installer does | Interrupts his running turn and his delegations; rejected for Hermes's `active-work` |
-| Ask the gateway's control socket through the Launchpad's client of it (F63) | Not on main yet; a small client of the one verb here, which joins that client when both are |
-| Live conversations from a Hermes command | None at v0.22.4-lazurio.1 lists them (`sessions list` has no state or JSON); `state.db` read-only, ids and prompt hashes only, until the fork has one (the shaping's H-c) |
+| The installer or Machines derive the files | A rename would need a run of theirs; the persona is the person's to change in Nastavení → Buddy, at once; rejected |
+| Compare the revision and rename, with no lock | Two writers can both find the same revision and both write, the later silently over the earlier; rejected for one lock across the read, the comparison and the replace |
+| A lock file taken with an exclusive create | A writer that dies leaves it, and every later write waits on it for good; rejected for a kernel `flock` |
 
-**Verified by** `tests/buddy-persona.test.ts` with goldens produced by the installer itself
-(`tests/fixtures/buddy-persona/goldens.json` and its generator): 28 SOUL.md renders (cs and
-en, ty and vy, a tone or none, Buddy named Buddy in every case and space, NEL and U+FEFF, `"`,
-`\`, `%` and the rest in a tone, astral and Czech names, the longest names and tone), 19
-drop-ins, 8 quotings and 4 persona files, byte for byte, identical from 2026-10-24.2 and
-2026-10-25.1; three files the installer's own container tests compare with `cmp` are among
-them. 84 validation cases, each accepted, refused for the same member, or, where the installer
-crashed, refused, lone surrogates in every member and the order of the checks included, with
-the one difference above asserted. Also: writes atomic and exact in mode under umask 077; two
-writers of one revision in one process, and a writer in another process holding the lock, with
-exactly one writing; a confirmation racing a write with nothing lost; the revision's conflict
-before the values and between the read and the replace; unknown members and the first
-confirmation kept; links never written through; the member-to-effect table of point 5; busy,
-still busy, no answer, then idle: one restart after the prompts, in that order, none before and
-none after; a reload that fails, then the gateway started again by systemd, then the reload and
-the restart; a stopped gateway on units not reread; repairs that fail, that answer cleared and
-did nothing, a conversation gone, an id never passed, more than the cap, and a store that cannot
-say which prompt a conversation holds; an owed refresh outliving another's restart; a drop-in
-that cannot be written after SOUL.md was; a second apply under way; an apply that waits for its
-turn while a new name is written (the overlap Pablo reproduced on 28d9ce5c) applying the new name
-once; a name written while an apply applies, applied in another round; a persona that changes in
-every round, answered `waiting` (`persona-changed`) after three; a second apply answering
-`apply-running` while the first applies the name written meanwhile; a stopped and an absent
-gateway; `hermes` missing; a store without `ended_at`; no user manager; a refused restart
-staying pending; F61's ownership of Buddy's T3 home (a real exclusive SQLite transaction) with
-a run going while the gateway is idle, T3 Code not answering or answering nothing, then stopped,
-applied and started with no run going, a T3 Code outside its unit, a unit that does not stop;
-Hermes's `active-work` on a real Unix socket with the verb's recorded v0.22.4-lazurio.1
-answers, the socket's and the pointer's checks; the command's JSON, exits and usage.
-`tests/buddy-chat.test.ts` covers Buddy's name in T3 Code and the persona refused as a whole.
-Mutation checks: each of 70 guards removed or loosened fails a test: the first revision's 48
-still in the code (the name's length, characters, controls and DEL, and a lone surrogate in it;
-the acting name's trim, categories, length and the accusative's check; the tone's line, length
-and null; the schema; the address's case; Python's strip in the comparison and the strip itself; `%` and the
-order of the quoting; the byte order mark; the persona through a link; the revision before the
-values and before the replace; the directory's mode and link; the exact file mode; the derived
-mode, the mode-only fix and the derived file through a link; the active agents, the answer's id
-and `ok`; the socket's kind, the pointer's directory, name and privacy; the pending comparison;
-the session id on the command line; tools' and children's sessions; the restart while busy and
-on no answer; the reload; the T3 unit outside its unit; systemctl's environment; the prompts
-while busy; Buddy's name in T3 Code; the persona checked whole for T3 Code; `--confirm` for
-`chat`), a lone surrogate in the tone, and the review's 18: the lock of a write, of a
-confirmation and of an apply; a restart on units not reread, and the reload's state
-forgotten; the store not consulted, exits alone deciding, the cap claiming completeness, an
-unpassed id counted as cleared, the store-less fallback trusting failures, no record before
-SOUL.md changes, the record settled before its restart or after an incomplete refresh, no
-restart after the owed refresh; T3 Code stopped while it runs or when it cannot say, its
-subagents left out, and its `waiting` counted as finished; and the second review's 3: the
-persona read before the apply's turn, no check of its revision before the answer, and `applied`
-claimed after the rounds. Of the first revision's other two,
-the T3 restart at the gateway's idle moment gave way to T3 Code's own count, and the order of the
-prompts and the restart is now the restart's need for the refresh's result. `systemctl show` with
-`--timestamp=us+utc` was checked on systemd 255.4 (Ubuntu 24.04, as Machines' guests run):
-`ExecMainStartTimestamp` to the microsecond in UTC with an English weekday under an empty
-environment, and `NeedDaemonReload=yes` after a drop-in is written.
-
-**Honest limits.**
-- No real Hermes gateway, T3 Code, Buddy or Osobní Prostředí ran: `hermes`, `t3`,
-  `systemctl` and the gateway are fakes with recorded shapes. The first acceptance is Ring 0
-  (root decision 0204), with the Launchpad's UI.
-- The control socket's checks of the owner's uid were read, not tested: a test cannot make
-  a file another account's. The gateway's SIGTERM drain was read, not run.
-- The installer's own write of the persona takes no lock; the comparison right before the
-  replace narrows that window and does not close it.
-- T3 Code's count and the stop of its unit are two steps: a run that starts between them is
-  stopped with the unit.
-- That an apply gives up its turn before the writers' lock is argued, not tested: the window
-  it closes is between two releases, which no test can stop in.
-- A persona that changes in every round leaves its last change to the next apply; whoever
-  wrote it runs one, or the Launchpad's next reading does.
-- A refresh at the idle moment clears again what a turn rebuilt since SOUL.md changed: one
-  more prefix-cache miss for such a conversation.
-- The `active-work` question uses its own small client of the gateway's control socket;
-  the Launchpad's client of it (F63) is the place for one client, once both are on main.
-- The comparison of a file's time with the gateway's start trusts one clock; a write in the
-  same millisecond as a start may count as seen (the kernel's file times are coarse).
-- Delegace's own texts keep the old names after a rename until the installer's next run or
-  #616 (point 6). The English names of the user are the person's to give in all three
-  cases until the dialog asks for one form (the shaping's §3.6).
-
-### F64 addendum of 2026-10-25: a change of Buddy's Lazurio layer reaches his running conversations
-
-**Follows Lazurio/LazurioPlatform#648 and #565 point 4 (plan DEV-6676). Variant B of the
-shaping in #565; the readings every two minutes (point 3) are proposed by the agent, who found
-that the reading at start alone does not see a layer written after it; the refresh of ended
-sessions (point 5) follows a finding on a Ring 0 Buddy of the same day. Implemented in this
-revision; Matěj, the Organization Admin, decides it.** Buddy's stored prompts are built from
-SOUL.md and from his Lazurio layer in the Folder (`buddyLayerPaths`: `.agents/buddy/.hermes.md`
-and his Lazurio skills, F14's addendum of 2026-10-21). F64 refreshed them only when SOUL.md
-changed. A Platform release that changes the layer, as v0.1.12-rc.2's base-instructions-76
-does (#645), rewrites those files through whichever of the Folder's entry points runs, and
-nothing cleared his stored prompts afterwards. His chat is one endless conversation (F61), so it
-kept the old rules. **v0.1.12 ships with this as a known limitation:** after its update, the
-owed marker (`prompt-refresh-owed.json`) has to be written by hand and
-`lazurio buddy persona --apply` run. This addendum removes that step.
-
-1. **What the prompts were built from is recorded.** After a complete refresh and the restart
-   that follows it, where F64 removes the owed marker, the apply also records the digest of the
-   layer as it found it when it began. The record is
-   `~/.local/state/lazurio/buddy/prompt-inputs.json` (`schema_version`
-   `lazurio.buddy-prompt-inputs.v1`, `layer_digest`), beside the marker: 0600 in 0700, written
-   whole and renamed into place, before the marker goes. The digest is a sha256 over each file
-   of `buddyLayerPaths`, in order: its path in the Folder, then its length and bytes, or a token
-   of its own for a file that is absent and another for one that is unreadable (no regular file,
-   a link included, which is never followed; larger than 1 MiB; a read that fails). It is the
-   layer at the beginning, not at the end: every turn after the refresh builds its prompt from
-   the layer as it is then, so a layer that changes during an apply is not recorded and stays
-   owed.
-2. **A refresh is owed when the marker is there, or when the layer's bytes are not the recorded
-   ones.** No record counts too, so the first apply after this release refreshes once. The read
-   without `--apply` and the Launchpad's readings count it and write nothing (`prompts: owed`,
-   and `restart: pending` while the gateway runs). An apply turns it into the marker before
-   anything else, and F64's flow does the rest: the prompts cleared at the idle moment, one
-   restart, the record, the marker removed. An apply whose owed refresh waits for the idle moment
-   now answers `restart: pending`, as the read does; it answered `none` when no file of its own
-   had changed. An apply during which the layer changed answers `waiting`, and the next one
-   refreshes again.
-3. **The Launchpad applies it on its own.** Where the recorded entry names Buddy, the
-   Launchpad's persona controller (F65 point 7) reads once when the Launchpad starts and again
-   every two minutes until it stops, as often as it asks an Organization's settings. Each
-   reading is the one a page makes and starts the apply under the same rules: at most one at a
-   time, not again within 15 seconds, retried while Buddy is busy, backed off after a failure.
-   The start alone would not do. Machines' apply raises the Platform, which restarts the
-   Launchpad, and only afterwards runs `lazurio machine folder-refresh`, which writes the new
-   layer and restarts nothing ([machine handover](machine-handover.md)); the user's own
-   `lazurio update` never writes the Folder (F14). The same readings take up a marker that a
-   `lazurio buddy persona --apply` left when it had to wait for Buddy. Without such an entry
-   nothing is read, and the start never waits for a reading.
-4. **What fails stays visible.** Buddy busy: `waiting`, restart `pending`. A refresh capped or
-   incomplete: `failed` (`prompts-incomplete`), and still owed. A file of the layer unreadable:
-   it counts by its token, so a layer that becomes unreadable owes a refresh, and every answer
-   names `layer-unreadable`, an apply's as `failed`, which the Launchpad retries like any
-   failure. The refresh records the token, so a layer that stays unreadable does not restart
-   Buddy again and again, and its repair owes the next refresh. Not personal, or no Hermes
-   home: `skipped` or `unavailable`, as before, and nothing is written.
-5. **Ended conversations that Hermes resumes are refreshed too.** F64 cleared the prompts of
-   live sessions only (`ended_at` empty), as the installer's `live_sessions` does. Hermes ends
-   the web chat's ACP session whenever its last viewer leaves (`end_reason` `acp_disconnect`,
-   `gateway/session_acp_lifecycle.py`), and T3 Code's next message reopens it with the prompt it
-   stored (`gateway/session_local_recovery.py` `reopen_local_session`). So after a complete
-   refresh the chat kept the old prompt, and on Ring 0 it had to be cleared by hand. The refresh
-   now takes every conversation that holds a stored prompt and can still take a turn, as
-   Lazurio/hermes-agent v0.22.4-lazurio.3 resumes them:
-   - a live row, or an ended one with messages (an editor lists and loads no empty session,
-     `acp_adapter/catalog.py`) whose end does not say that its conversation went on in another
-     row or stopped: `compression`, `new_session` and the resets (`session_reset`,
-     `session_switch`, `idle`, `daily`, `suspended`, `resume_pending_expired`;
-     `hermes_state_common.py` `_BOUNDARY_END_REASONS`). Any other end, `acp_disconnect` or a
-     runtime that closed, was reaped or was evicted, leaves a row the next turn reopens;
-   - never a subagent's run (`_delegate_from` in `model_config`) or a tool's session. With
-     `model_config`, a compression's or a reset's continuation counts: Hermes resumes a
-     conversation's latest row, and a long conversation goes on in it. A store without these
-     columns keeps the live, root-only selection;
-   - the cap of 500 counts them, and so do `refreshed` and `live` (`live`: the conversations that
-     can still take a turn). `hermes sessions repair-prompts <id>` clears an ended session as it
-     clears a live one. Clearing an ended session's prompt is harmless: the turn that resumes it
-     builds the prompt anew, and the restart that follows the refresh drops the agents the gateway
-     kept.
-6. **Nothing else changes.** Nothing in `src/folder` and no Folder template: the layer's writer
-   still knows nothing of Buddy's home. The marker, its schema and its rules stay, a change of
-   the persona owes its refresh as before, and so does the hand-over to the installer and
-   Machines (point 7).
-
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| Variant A of the shaping: the Folder's writer owes the refresh (`writeBuddyLayerLocked` writes the marker before its first changed file) | Needs Buddy's home in `src/folder`, which takes no environment, through six entry points (the CLI's update, the Launchpad's update and tools, the machine handover and refresh, Organization settings, the Tools CLI, the vault host); a caller that forgets is a silent miss, and tests would reach the developer's own home. Rejected for the comparison, which every writer meets |
-| An unreadable layer always owed and never recorded | A layer that stays unreadable would clear Buddy's prompts and restart his gateway on every retry; rejected for a token of its own that a refresh records |
-| The digest of the layer at the end of the apply | A layer that changes between the refresh and the end would be recorded although his prompts were built from the older one; rejected for the beginning |
-| The Launchpad reads only at its start | Machines' apply writes the new layer after the restart, and so does a `machine folder-refresh` after the user's own update; the new rules would wait for a page; rejected for a reading every two minutes |
-| `machine folder-refresh` restarts the Launchpad when the layer changed, as it does when the entry changed | One more restart of the person's page per release for what a small reading does, and a change written another way would still wait; rejected |
-| Every ended session that holds a prompt | Old Telegram days and finished CLI chats never take a turn again, and each costs a `repair-prompts` process; rejected for Hermes's own end reasons |
-| ACP sessions only (`source = 'acp'`) | Misses a compression's or a reset's continuation of the web chat and the other local surfaces Hermes reopens; rejected for the end reason and the subagent marker |
-| Hermes's receipts of local sessions (`state_meta`) | Name exactly the latest row of each local conversation, but they are Hermes's private records with a format of their own; rejected for the `sessions` columns |
-| A watch on the layer's files (inotify) | A second mechanism with failure modes of its own (a directory not there yet, renames over watched files, platform differences) for a check of a few small reads; rejected |
-
-**Verified by** `tests/buddy-persona.test.ts`: a Folder refresh (`refreshMachineFolder`) that
-rewrites `.hermes.md` owes the refresh, and one that changes nothing owes none (#648's test);
-the read reports `prompts: owed` and `restart: pending` and writes neither record; an apply
-while Buddy is busy writes the marker and waits; the idle apply clears both live conversations'
-prompts, restarts once and records the layer, and the next one clears and restarts nothing. No
-record owes the refresh once and then never again, with the record's mode, directory and two
-members asserted; a record of another schema, a digest that is not the layer's, a broken one and
-one through a link count as none. Rules rewritten while the apply runs leave the beginning's
-digest recorded, the answer `waiting`, and the next apply refreshing again. A link at
-`.hermes.md` owes the refresh once, is named `layer-unreadable` by the read and the apply, is
-not refreshed again, and a regular file again owes the next refresh. The digest goes by path and
-bytes: one byte changed at the same length, a byte more, two files' bytes swapped, an empty file
-and none, a link and a directory as one token, and the same layer elsewhere with the same
-digest. An apply clears the prompt of an ended `acp_disconnect` session with messages and counts
-it in `refreshed`, and leaves an ended session without a prompt untouched. The selection takes a
-live row, the web chat after a disconnect, a compression's and a reset's continuation and a
-closed CLI chat, and never a row ended by a compression, a daily reset or `/new`, an empty one,
-a subagent's run or a tool's session; a `model_config` that is no JSON names no subagent, and
-the cap counts them all. `tests/buddy-persona-save.test.ts`: a reading takes up a changed layer and a missing
-record and writes nothing; the start reads once, waits for the apply it began, and starts
-nothing when nothing is owed or the controller is closed; the readings every two minutes take up
-new rules written after the start and a marker, start nothing otherwise, and stop at close.
-`tests/launchpad-buddy.test.ts`: a real Launchpad start on an entry that names Buddy runs F64's
-apply without any request when his rules changed, and none when nothing is owed or the entry
-does not name him. Mutation checks: each of 30 guards removed or loosened fails a test (the
-marker from a changed layer, the beginning's digest, the read's count, no record counting, a
-link followed, `layer-unreadable` in the read and in the apply, the answer after a change during
-the apply, the record's schema and its link, the restart pending while the refresh waits, the
-controller's comparison, the bytes in the digest, the two tokens kept apart, the record only
-after the restart; the watch armed at start, its next reading, its stop, a second watch, the start
-waiting for its apply, the Launchpad's start, its condition on Buddy and `settled()` waiting for
-it; ended sessions counted, the superseded end reasons and compression among them, the
-messages, the subagent marker, the guard against a `model_config` that is no JSON, and the
-continuations). One more guard, a sha256 shape for the recorded digest, survived its mutation
-and was removed: a value that is no layer's digest never equals one.
-
-**Honest limits.**
-- No real Hermes gateway, Buddy or Osobní Prostředí ran, as for F64. The acceptance is on a
-  Ring 0 Buddy after a Platform update that changes `.hermes.md`: with no page opened,
-  `hermes sessions` shows the stored prompt of his web chat's session cleared, ended after a
-  disconnect or not, and then rebuilt by his next turn, which follows the new rule;
-  `prompt-inputs.json` holds the new layer's digest; the Launchpad's journal has a
-  `buddy-persona` `apply` line.
-- The first update with this change refreshes every Buddy once, since none has a record yet:
-  one more prefix-cache miss per conversation that can still take a turn, and one restart at an
-  idle moment.
-- A conversation that begins while the layer is briefly different builds its prompt from it.
-  When the layer returns to the recorded bytes before an apply, nothing is owed and that prompt
-  stays.
-- Hermes reads the layer as the same account, so a file unreadable here is unreadable to it,
-  but a link it would follow counts as unreadable here.
-- The readings every two minutes cost the persona and a handful of small files on every
-  Osobní Prostředí with Buddy; nothing else runs unless something is owed.
-- The end reasons are Hermes's at v0.22.4-lazurio.3. A reason Hermes adds later counts as
-  resumable, and so would a renamed boundary: at worst one needless clear per such session.
-- Children are told apart by Hermes's `_delegate_from` marker. A subagent's run from before
-  Hermes wrote it, ended in a way that counts, is cleared once, which is harmless.
-
-### F64 follow-up of 2026-10-30: the person's name only now and then (#703)
-
-Buddy opened almost every reply with the person's name in the vocative, clarifying questions
-included. The person: once in a while is fine, at the start of every sentence it is annoying.
-Every derived SOUL.md said "Oslovuješ uživatele jménem." / "You call the user by name.", with
-nothing about how often, and the model read it as an instruction for every message.
-
-Under the Organization Admin's mandate of 2026-10-29 for the Buddy diagnostics fixes, the
-sentence now reads, in all four variants (cs and en, ty and vy): „Uživatele oslovuješ jménem jen
-občas, třeba na začátku rozhovoru nebo když na tom záleží; nezačínáš jím každou odpověď ani
-otázku.“ / "You call the user by name only now and then, for example at the start of a
-conversation or when it matters; you do not start every reply or question with it."
-
-- **One source of the bytes, as F64 holds.** The interim installer 2026-10-30.5 renders the same
-  sentence, and on Platform 0.1.14 and later it no longer renders SOUL.md at all: it writes only
-  `persona.json` and calls `lazurio buddy persona --apply`. The goldens are regenerated from it,
-  and every other byte of every render, check, build and quoting case is unchanged.
-- **How it reaches a running Buddy.** F64's apply writes SOUL.md whenever it runs. The release
-  that carries this also changes Buddy's Lazurio layer (`base-instructions-90`, #724), which owes
-  a refresh, so the Launchpad applies it once he is idle. A change of the renderer alone would
-  owe none: SOUL.md would stay as it is until his next apply (#729).
+**Verified by** `tests/buddy-persona.test.ts` (the goldens and the checks' order, the writers'
+lock and revision, the confirmation), `tests/folder-buddy-gen4.test.ts` (what `~/Buddy` holds) and
+`tests/buddy-cli.test.ts`.
 
 ## F65 — Buddy in Začínáme and Nastavení → Buddy: his step first, his persona changed in place, the agents' AI not locked behind him
 
-*Buddy GEN3 (note of 2026-11-16).* Buddy's sign-in step in Začínáme belongs to Buddy GEN3 and ends under decision 0210's addendum of 2026-11-16 (Buddy GEN4, decided, not yet deployed), which drops Buddy's own sign-in. The text below stays in force for each person until their conversion.
-
 *Dokončím později (note of 2026-11-29).* Matěj: "Pro buddyho nechci mít přepínač, který ho bude skrývat… Maximálně ať jde odkliknout 'dokončit později' onboarding Buddyho." Point 3's order holds until the person puts his step off: "Dokončím později" on a stop of the tour that leads to his step (the gear, Začínáme, his step) also keeps `lazurio.buddy-later:<Environment id>` in this browser, and from then the tour and the line in Apps lead to the AI, GitHub and the content first and to his step again once they are done; "Dokončím později" there puts the tour away for the view only, as on every basic. Nothing hides him: his step stays first in Začínáme and counts in "X ze 4", and his avatar and window stay. A browser that refuses the mark leads to his step first, as before.
 
-**Proposed for plan DEV-6676 in the Buddy lead's shaping of 2026-10-25 (its §3.2, §3.4 to
-§3.6, §3.9, §3.10 and PR 3) and the wireframe of HumanAndMachine-ai/prototypes-lazurio #90
-(`b24c4d0b`); implemented in this revision on F63 (#635) and F64 (#636), revised after Pablo's review of
-#637 at `059d6f5b`. Question Q4, whether
-the agents' AI waits for Buddy, is set as the shaping recommends and stays Matěj's, the
-Organization Admin's, to decide, as does this record.** Root decision 0210's night addendum
-point 10 starts the onboarding of an Osobní Prostředí with Buddy: his own ChatGPT sign-in,
-apart from the agents', then his introduction. F63 gave the Launchpad his sign-in and his
-state, F64 the persona's one deriver; nothing a person sees showed either.
+**Decided for plan DEV-6676 on 2026-10-25 with the wireframe of
+HumanAndMachine-ai/prototypes-lazurio #90 (`b24c4d0b`), amended with root decision 0210 on
+2026-11-18 (plan LZD-0033).** The onboarding of an Osobní Prostředí with Buddy starts with
+meeting him. F63 gives the Launchpad his state, F64 the persona's one deriver.
 
-1. **Where.** Only on an Osobní Prostředí whose recorded entry names Buddy's origin (the
-   shell document's `buddy`, the routes' `buddyOrigin`, F60): the Začínáme step, its
-   dialog, Nastavení → Buddy and `POST /api/buddy/persona`. Elsewhere the step and the
-   section draw nothing and every Buddy route answers 404 `buddy-absent`.
-2. **His step is a basic, first.** `first-run.ts` gets a fourth basic, `buddy`, before the
-   AI (`buddyBasics`; elsewhere the basics stay three). It is done only when Hermes's card
-   says he is signed in and the person confirmed his names (`confirmed_at`, F64); missing
-   when either is known not to be; not known while it is read, when his reading failed, or
-   when his sign-in cannot be read once his names are confirmed, as an AI that could not be
-   read is never claimed missing. Začínáme says "Hotovo X ze 4 kroků.", its navigation
-   "X/4" and the shell's prompt "Dokončit nastavení (X ze 4)" through `setup.buddy`, which
-   is additive in `lazurio.shell.v1`: absent is no Buddy, and `unknown` counts in the total
-   but is neither done nor missing.
-3. **The order and the gate (Q4).** The tour, the line in Apps and the shell's prompt lead
-   to Buddy first. The agents' AI is offered beside his step, not held behind it
-   (`buddyGate`, `offered`): his sign-in can fail on the account's side, since OpenAI may
-   refuse a sign-in by code for an account that has not allowed it, and a hard gate would
-   lock the person out of the agents, GitHub and the Personal Workspace. `after-buddy`
-   would hold the AI step until his step is done; the content never waits for him. The
-   order and the gate are in one place, `first-run.ts`.
-4. **The dialog "Seznamte se s Buddym"** (`buddy-dialog.ts`), the wireframe's three
-   screens. (1) His sign-in through F63's routes: OpenAI's page, the code with Kopírovat,
-   the time it still holds from `expiresAt`, Čekám na přihlášení…, Nový kód, then
-   Připojeno. (2) His introduction in his own words, which change at once with Tykej mi:
-   his name, ty or vy, the person's name with two sentences that show the forms guessed
-   from it (the wireframe's `czechNames`) and Opravit; Pokračovat saves them with the
-   person's confirmation. English asks for one form and stores it in all three cases.
-   (3) Telegram with only Teď ne until Telegram itself comes (the shaping's PR 5). F63's
-   closed reasons get one plain line each: `hermes-outdated` asks for an update and offers
-   no code; `refused` says ChatGPT did not accept a sign-in by code, with a "?" for the
-   account's setting; `expired` and `lost` offer Nový kód; `sign-in-running` keeps the code
-   on screen, since a new code or a cancel that Hermes did not confirm changed nothing; no
-   gateway is "Buddy teď neběží.".
-5. **Nastavení → Buddy** (`buddy-panel.ts`), the last section of Settings, shown only with
-   Buddy. Stav: his name and Pracuje, Čeká na přihlášení or Buddy teď neběží; his sign-in
-   with ⋯ → Přihlásit znovu and Odhlásit (behind a confirm) once he is signed in, Přihlásit
-   before, Zrušit and Pokračovat while a code waits. Jméno a oslovení: his name, Vyká vám /
-   Tyká vám, the person's name with Opravit, and Uložit. No model, no reason code, and no
-   sentence under its title (F56's addendum (6)): without Buddy it says only that there is
-   nothing to set up, and with him its head takes no room.
-6. **The persona's route.** `POST /api/buddy/persona {buddyName, address, user:
-   {nominative, accusative, dative}, revision, confirm?}` behind F63's admission (404
-   without Buddy, the hosted same-origin rule for a POST, 413, 415, 405, no query). The
-   members are checked as the installer checks them before the file is compared, so a
-   refusal names the member whatever the file (400 `invalid-buddy-name`,
-   `invalid-address`, `invalid-user-nominative` and its cases, `invalid-user` for the
-   user's shape, `invalid-revision`, `invalid-confirm`); F64's writer writes only over
-   `revision` (null: there was none), else 409 `persona-changed` with the persona as it is
-   now; 409 `persona-busy` and `persona-unsafe` write nothing. Then F64's apply, the one of
-   `lazurio buddy persona --apply`, runs and is answered within 20 s as `applied: {state,
-   reason?, restart?, prompts?}`, `waiting` when it takes longer. `GET /api/buddy` names
-   the persona: `buddyName`, `address`, `user`, `confirmed`, `revision` and `pending`; null
-   where there is none the installer would take. `lazurio buddy status` keeps F63's shape.
-7. **What waits for Buddy, the Launchpad finishes** (`src/buddy/persona-save.ts`). F64's
-   apply restarts his gateway only once he is idle. The Launchpad applies again every 15 s
-   while it answers `waiting`, after a failure 30 s later and doubling up to 15 minutes, one
-   apply at a time in this process (F64's own lock orders it against the command); a
-   reading that finds F64's owed refresh of stored prompts starts one, at most once per
-   15 s, so a Launchpad that restarted takes it up. Nothing is stored beside F64's own
-   record. `pending` is that record, or an apply under way or scheduled; the page says it in
-   one line, "Projeví se, až Buddy dokončí, co právě dělá.", and reads again every 10 s
-   while it is shown.
-8. **Words.** Lazurio's own lines say vy (root decision 0199). Buddy's own lines in the
-   dialog are pairs by his address (`buddy…Ty`, `buddy…Vy`; the same text in English). No
-   line names Hermes, a gateway, a token, a model, a command or a reason code, and nobody is
-   a "pomocník". The "?" of Začínáme has four stops with Buddy (the steps, his step, the
-   agents' own AI, GitHub); Nastavení → Buddy has two.
-9. **The journal.** `buddy-persona` lines name the operation (`save`, `apply`), the outcome
-   and the reason, never a name, a value or a revision; an apply's line only when its
-   outcome changes, so a busy hour is one line.
-10. **An answer never takes back what the page knows** (`buddy-client.ts`; Pablo's review
-    of #637). A reading of `GET /api/buddy` can be under way while the page learns
-    something newer from its own operations: the persona its save wrote, the persona a 409
-    says is there now, a sign-in that finished, one the Launchpad holds no more, a sign-out
-    Hermes confirmed. Each of these moves one epoch. A reading begun before the epoch moved
-    may have been served before that change, so its answer is dropped and the reading
-    asked again, at most three times; whoever waits for that reading (a sign-out does)
-    waits for the fresh answer. A save's answer is installed only when no later save's
-    answer was, since two answers can arrive out of order. A counter is the simplest sound
-    order here: the persona's revisions have none (each is a sha256 of the file), the
-    sign-in has no revision at all, and the server keeps no order of the page's requests.
-    The server's side has nothing alike: it reads the files on every request and keeps no
-    state from a reading, and its re-applies run one at a time.
-
-**Not decided here.** Profiles (the shaping's PR 4), Telegram (PR 5; the step's Telegram
-part comes with its state, which only Hermes holds), the account's e-mail beside Připojeno
-(H-d), "Vyžaduje pozornost" for a refused refresh (H-a), and Buddy's T3 surface (T-a to T-c).
+1. **Where.** Only on an Osobní Prostředí whose recorded entry names Buddy's origin (the shell
+   document's `buddy`, the routes' `buddyOrigin`, F60): the Začínáme step, its dialog, Nastavení →
+   Buddy and `POST /api/buddy/persona`. Elsewhere the step and the section draw nothing and every
+   Buddy route answers 404 `buddy-absent`.
+2. **His step is a basic, first.** `first-run.ts` has a fourth basic, `buddy`, before the AI
+   (`buddyBasics`; elsewhere the basics stay three). It is done once the person confirmed his names
+   and `~/Buddy` holds them (`namesStep`, F64); missing while they are not confirmed; not known
+   while it is read, when his reading failed, or while confirmed names wait for `~/Buddy`.
+   Začínáme says "Hotovo X ze 4 kroků.", its navigation "X/4" and the shell's prompt "Dokončit
+   nastavení (X ze 4)" through `setup.buddy`, which is additive in `lazurio.shell.v1`: absent is no
+   Buddy, and `unknown` counts in the total but is neither done nor missing.
+3. **The order.** The tour, the line in Apps and the shell's prompt lead to Buddy first. The
+   agents' AI is offered beside his step, not held behind it. The order is in one place,
+   `first-run.ts`.
+4. **The dialog "Seznamte se s Buddym"** (`buddy-dialog.ts`): his introduction in his own words
+   (F60's addendum of 2026-10-26), which change at once with Tykej mi, then his questions: his
+   name, the person's name with two sentences that show the forms guessed from it (the wireframe's
+   `czechNames`) and Opravit, then ty or vy; Pokračovat saves them with the person's confirmation.
+   English asks for one form and stores it in all three cases.
+5. **Nastavení → Buddy** (`buddy-panel.ts`), the last section of Settings, shown only with Buddy.
+   Stav: his name and whether he works, and his introduction to play again. Jméno a oslovení: his
+   name, Vyká vám / Tyká vám, the person's name with Opravit, and Uložit. No model, no reason
+   code, and no sentence under its title (F56's addendum (6)): without Buddy it says only that
+   there is nothing to set up, and with him its head takes no room.
+6. **The persona's route.** `POST /api/buddy/persona {buddyName, address, user: {nominative,
+   accusative, dative}, revision, confirm?}` behind F63's admission. The members are checked before
+   the file is compared, so a refusal names the member whatever the file (400
+   `invalid-buddy-name`, `invalid-address`, `invalid-user-nominative` and its cases,
+   `invalid-user` for the user's shape, `invalid-revision`, `invalid-confirm`); F64's writer writes
+   only over `revision` (null: there was none), else 409 `persona-changed` with the persona as it
+   is now; 409 `persona-busy` and `persona-unsafe` write nothing. Then F64's apply runs and is
+   answered within 20 s as `applied: {state, reason?}`, `waiting` when it takes longer.
+   `GET /api/buddy` names the persona: `buddyName`, `address`, `user`, `confirmed`, `revision` and
+   `pending`; null where there is none the checks would take.
+7. **What did not reach Buddy, the Launchpad finishes** (`src/buddy/persona-save.ts`). It applies
+   again after a failure 30 s later, doubling up to 15 minutes, one apply at a time in this
+   process. It reads once when it starts and again every two minutes, and a reading that finds
+   `~/Buddy` not what the persona renders starts an apply, at most once per 15 s, so a Launchpad
+   that restarted takes it up. Nothing is stored for it. `pending` is that difference, or an apply
+   under way or scheduled; the page says it in one line and reads again every 10 s while it is
+   shown.
+8. **Words.** Lazurio's own lines say vy (root decision 0199). Buddy's own lines in the dialog are
+   pairs by his address (`buddy…Ty`, `buddy…Vy`; the same text in English). No line names a model,
+   a command or a reason code, and nobody is a "pomocník".
+9. **The journal.** `buddy-persona` lines name the operation (`save`, `apply`), the outcome and the
+   reason, never a name, a value or a revision; an apply's line only when its outcome changes.
+10. **An answer never takes back what the page knows** (`buddy-client.ts`; Pablo's review of
+    #637). A reading of `GET /api/buddy` can be under way while the page learns something newer
+    from its own operations: the persona its save wrote, or the persona a 409 says is there now.
+    Each of these moves one epoch. A reading begun before the epoch moved is dropped and asked
+    again, at most three times. A save's answer is installed only when no later save's answer was.
+    A counter is the simplest sound order here: the persona's revisions have none (each is a
+    sha256 of the file), and the server keeps no order of the page's requests.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
-| The AI waits for Buddy, as the wireframe draws it | A sign-in OpenAI refuses for the account would lock the person out of the agents, GitHub and the Personal Workspace; set aside as Q4 recommends, one switch (`buddyGate`) |
-| Keep the step's state in the browser, as the wireframe does | Začínáme reads live facts only (0201): another browser would disagree; rejected for Hermes's card and `confirmed_at` |
-| Save on every keystroke, as the wireframe does | Each change is an apply, which may restart his gateway; rejected for Uložit in Settings and Pokračovat in the dialog |
-| Answer the route only after the apply | An apply that waits for the drain and T3 Code's stop takes minutes; rejected for 20 s, then `waiting` and the Launchpad finishing it |
-| A pending flag in a file of the Launchpad | A second record beside F64's, which a crash could leave stale; rejected for F64's owed record and retries in memory |
-| `pending` from F64's full read (`lazurio buddy persona`) | It runs `hermes acp --check` on every reading of the page; rejected for F64's owed record |
-| The Telegram part now, as "Nepřipojeno" | The installer may have connected his bot, and the page cannot read Hermes's state before PR 5; rejected for the part arriving with its state |
-| Ask the person for the grammatical cases (Q3) | Grammar talk in a beginner dialog; rejected for the guess, shown in two sentences, with Opravit |
-| One dialog per step instead of three screens | Splits the introduction from the sign-in it follows; rejected for the wireframe's dialog, which the sign-in alone also serves from Settings |
-| Tell a newer reading by its revision | Revisions have no order, and the sign-in has none; rejected for the page's own epoch |
-| Abort the reading under way when the page learns something | An answer already served would still arrive in some browsers, and the page's requests take no signal; dropping it on arrival does the same, and asking again brings what is true now |
-| Install every answer as it arrives, as before | An older reading took back a saved name, its confirmation and its revision, and the next save got an avoidable 409 (Pablo's review); rejected |
+| The AI waits for Buddy, as the wireframe draws it | It would hold the agents, GitHub and the Personal Workspace behind his meeting; rejected |
+| Keep the step's state in the browser, as the wireframe does | Začínáme reads live facts only (0201): another browser would disagree; rejected for `confirmed_at` |
+| Save on every keystroke, as the wireframe does | Each change is an apply; rejected for Uložit in Settings and Pokračovat in the dialog |
+| Ask the person for the grammatical cases | Grammar talk in a beginner dialog; rejected for the guess, shown in two sentences, with Opravit |
+| Tell a newer reading by its revision | Revisions have no order; rejected for the page's own epoch |
 
-**Verified by** `tests/buddy-persona-save.test.ts` (a read shows the names, the confirmation
-and the file's revision; a write over the revision read, the first confirmation kept; 409
-with the persona as it is now and nothing written; each refused member named, nothing
-written; `waiting` retried every 15 s until applied; an apply longer than a moment answers
-`waiting` and a second save joins it; an owed refresh after a restart taken up once, not
-again a moment later; failures retried later and later, a throw counted as failed, nothing
-after close; the journal without a name, a value or a revision),
-`tests/launchpad-buddy.test.ts` (the route over HTTP: written, confirmed, applied by F64's
-real apply in a fixture without Hermes, which owes the refresh and stays pending; 409, 400
-for each member and shape, exact fields, 405; admission and 404 as for F63's routes; the
-journal without names), `tests/first-run-buddy.test.ts` (four basics with Buddy, three
-elsewhere; done only signed in and confirmed; the order, the waits and the gate; the tour's
-stops within a dozen words; the line in Apps; the shell's prompt "(X ze 4)" and its
-additive member; the "?" stops), `tests/buddy-view.test.ts` (the prototype's `czechNames`
-cases; the step, the dialog's screens and Nastavení → Buddy from every state and reason; ty
-and vy at once; English with one form; the draft and its body; a countdown that never
-redraws), `tests/buddy-client.test.ts` (the sign-in from start to signed in; a new code or a
-cancel Hermes refuses keeps the code shown; outdated, no gateway, no answer; a persona saved,
-refused, changed meanwhile, in English with one form; a reading under way that answers after
-a save, after a 409's current persona, after a sign-out or after a finished sign-in, each
-dropped and asked again; an older save's answer after a newer one's; a reading overtaken
-every time, which stops after three tries) and `tests/buddy-voice.test.ts` (vy in
-Lazurio's lines, ty or vy only in Buddy's own pairs, no developer word, no "pomocník"). In a
-browser, the worktree's Launchpad in hosted mode with F63's fake gateway and Buddy's entry,
-in Czech and English, light and dark, at 1440 and 390 px: the whole path from Přihlásit
-Buddyho through Připojeno, Tykej mi, Opravit and Teď ne to a done step, then Nastavení →
-Buddy with its menu, Odhlásit's confirm and a rename; no error of the page in the console.
+**Verified by** `tests/buddy-persona-save.test.ts`, `tests/launchpad-buddy.test.ts`,
+`tests/first-run-buddy.test.ts`, `tests/buddy-view.test.ts`, `tests/buddy-dialog.test.ts`,
+`tests/buddy-client.test.ts` and `tests/buddy-voice.test.ts`.
 
 **Honest limits.**
-- No real Osobní Prostředí ran it: the browser check used a local harness (the hosted
-  Launchpad, F63's fake gateway, a proxy for the gateway's Host, cookie and same-origin);
-  the acceptance as Bob on Ring 0 comes next (0204, 0178).
-- A persona file the installer would refuse reads as none: the page offers an empty
-  introduction, and its save answers `persona-changed` since that file's revision is not
-  shown; `lazurio buddy persona` names the member to fix.
-- A failed apply also shows "Projeví se…" while the Launchpad retries it; the journal says
-  why.
-- The retries live in the Launchpad's memory: after a restart only an owed refresh of
-  stored prompts is taken up again; T3 settings that waited for Buddy's T3 Code are applied
-  by the next save or `lazurio buddy persona --apply`.
-- The Launchpad's page is light only (the design system has no dark mode yet), so a dark
-  device shows it as a light one.
-- His face is his picture from his origin, the launcher's; where it does not load, his
-  initial.
+- A persona file the checks refuse reads as none: the page offers an empty introduction, and its
+  save answers `persona-changed` since that file's revision is not shown; `lazurio buddy persona`
+  names the member to fix.
+- The Launchpad's page is light only (the design system has no dark mode yet), so a dark device
+  shows it as a light one.
+- His face is his picture from his origin, the launcher's; where it does not load, his initial.
 
 ### F65 addendum of 2026-11-30: Buddy GEN4's introduction never opens by itself
 
 **Decided by Matěj (Organization Admin) on 2026-11-30**, in his answer in the Control Plane form
 at 08:40:53Z: „Úvod k Buddymu se sám neotvírá; zůstává v Začínáme a v Nastavení, ano.“ It
-replaces the rule of #1153 (2026-11-21), by which a person moved over from the older Buddy saw
-his beats once, by themselves, as a tour that ended in his window.
+replaces the rule of #1153 (2026-11-21), by which a person who already had Buddy saw his beats
+once, by themselves, as a tour that ended in his window.
 
 - **Why.** A test on a phone found the tour over the page at the first visit of every new
   browser: whether it was seen was kept only in that browser (`lazurio.buddy-introduced:<id>`),
@@ -24265,574 +24205,11 @@ his beats once, by themselves, as a tour that ended in his window.
 - **His address on the phone beat** is a link to his recorded origin (the entry's `buddyOrigin`),
   opened in a new tab, so a person can tap it or long-press to copy it. No origin is composed.
 
-## F66 — Buddy's Telegram: his own bot from BotFather, connected in Nastavení → Buddy through Hermes's own writers
+## F66 — Buddy is reached in Lazurio, on a phone in the browser over the tailnet
 
-*Buddy GEN3 (note of 2026-11-16).* Telegram is not part of Buddy GEN4's standard configuration under decision 0210's addendum of 2026-11-16 (decided, not yet deployed). The text below stays in force for people with Buddy GEN3 until their conversion and is then retired.
-
-**Proposed for plan DEV-6676 in the Buddy lead's shaping of 2026-10-25 (its §1.6, §2, §3.8,
-§3.9 and PR 5; questions Q1 and Q2 decided as recommended), built now on the Organization
-Admin's decision of 2026-10-26 to bring Telegram before the profiles; implemented in this
-revision on F63, F64 and F65. The Organization Admin decides it.** Root decision 0207 (addendum of 2026-10-18)
-gives every Buddy his own bot, which his person creates at @BotFather. Until now nothing in the
-Launchpad connected it: a person sent the token BotFather gave them to a maintainer, who relayed
-it into the interim installer (`buddy-install.sh --telegram-stdin`). The bar is a Buddy simple
-enough for anyone's mother.
-
-1. **Where.** Only on an Osobní Prostředí whose recorded entry names Buddy's origin, as F63 and
-   F65; elsewhere the routes answer 404 `buddy-absent`.
-   - Nastavení → Buddy gets a group **Kanály** with one row, Telegram: Nepřipojeno,
-     Připojuje se…, Čeká na vaši zprávu, or Připojeno: @bot, and one action: Připojit;
-     Pokračovat with Zrušit while it starts or waits; Odpojit behind a confirm.
-   - "Seznamte se s Buddym" ends with Připojit Telegram beside Teď ne (F65 point 4 had Teď ne
-     alone). It closes that dialog and opens **Připojit Telegram**; the step is done before
-     it and never waits for Telegram. Once his bot is connected, the screen says so.
-     Opened from there, Připojit Telegram is part of the meeting: however it closes
-     (Hotovo, Zavřít, Escape), the meeting ends as Teď ne ends it (F60's addendum of
-     2026-10-26), and Buddy's window opens with his first message, as in the approved
-     prototype (prototypes-lazurio #92). Opened from Kanály, closing it ends nothing.
-   - The step gets the optional part Telegram (volitelné) with the same state (F65 left it
-     for "the part arriving with its state"); it never decides whether the step is done.
-   - Připojit Telegram is the wireframe's dialog (prototypes-lazurio #90,
-     `BuddyTelegram.tsx`) in three steps: (1) Založte bota u @BotFather: open BotFather, send
-     /newbot, choose a name and a username that ends in "bot", copy the token he sends, with
-     Otevřít BotFather; (2) Vložte token, který vám BotFather poslal: one field; (3) Otevřete
-     svého bota a stiskněte Start: Otevřít @bot and its address as a code to scan, then
-     "Je to váš účet …?" for each account that wrote to the bot.
-2. **One truth, Hermes's writers.** Telegram's settings stay Hermes's, in Buddy's
-   `~/.hermes/.env` and `config.yaml`, written only through Hermes's own dashboard API over
-   F63's client (Lazurio/hermes-agent `v0.22.4-lazurio.3`); the Platform never writes either
-   file. Everything shown is read live from Hermes on each `GET /api/buddy`.
-
-   | Operation | Hermes's writer |
-   | --- | --- |
-   | Připojit | `PUT /api/messaging/platforms/telegram {env: {TELEGRAM_BOT_TOKEN}, enabled: true}` (`hermes_cli/web_routers/messaging.py:975-1035`), then `PUT /api/config` with the quiet keys (point 5; `config_env.py:117-158`), then, where Hermes advertises it, `PUT /api/config {config: {gateway: {unauthorized_dm_pairing_message}}}` with Buddy's words (point 12) |
-   | "Ano, to jsem já" | `PUT /api/env {key: TELEGRAM_HOME_CHANNEL}` (`config_env.py:328-339`), then `POST /api/pairing/approve {platform, request_id}` (`ops.py:91-117`) where Hermes holds a request, then `PUT /api/messaging/platforms/telegram {env: {TELEGRAM_ALLOWED_USERS}}` last |
-   | Odpojit | `PUT /api/messaging/platforms/telegram {enabled: false, clear_env: [TELEGRAM_BOT_TOKEN, TELEGRAM_ALLOWED_USERS]}`, `DELETE /api/env {key: TELEGRAM_HOME_CHANNEL}` (`config_env.py:1067-1082`; 404 where there is none) |
-   | the state | `GET /api/messaging/platforms` (`messaging.py:916-931`, its Telegram card) and, while it waits, `GET /api/pairing` (`ops.py:84-88`) |
-   | a change of his persona | `PUT /api/config` with his words again, while his bot is connected from here and the words changed (point 12) |
-
-   `enabled` is written explicitly, so a token saved any other way (Hermes's own wizard, which
-   leaves it implicit) ends the same. `PUT /api/messaging/platforms/telegram` refuses the home
-   channel (a setup-hidden key, `hermes_cli/setup_hidden_env.py:19`), so it goes through
-   `PUT /api/env`, which saves it in the gateway's own process and publishes it to its
-   environment at once (`hermes_cli/config.py:2722, 2787`): the person's first message
-   finds it, where Hermes would otherwise answer "No home channel is set … /sethome"
-   (`gateway/run_turn_prepare.py:551-585`).
-3. **The token.** Its shape is Hermes's own rule (`plugins/platforms/telegram/
-   dashboard_card.py:9`), bounded (1 to 20 digits, a colon, 30 to 200 characters of
-   `[A-Za-z0-9_-]`), checked in the page and again in the core. Then **Telegram itself** says
-   whose token it is (`getMe`, no redirect followed, 10 s) before anything is saved: a token
-   Telegram does not know (401, 404, not a bot) is `token-refused`; no answer, a timeout, its
-   flood limit or any other answer is `telegram-unreachable`; neither saves anything. The
-   reason is Hermes's start: a gateway whose only platform is refused at its start exits
-   with 78 (`gateway/run_startup.py:1450-1453`), which the unit `hermes gateway install`
-   writes parks for good (`RestartPreventExitStatus=78`, `hermes_cli/gateway.py:3282`), and
-   with it Buddy's chat in Lazurio and these very routes, so the person could not even fix the
-   token. getMe also names the bot, which Hermes's card does not. The token is a string of one
-   request's body for one connect: never written by the Platform, logged, journaled, answered
-   or kept in the page (the field is `type=password`, `autocomplete=off`, emptied as it is
-   sent and when the dialog closes).
-   - **F63's client takes a body** for exactly these writes (`gatewayBodyCalls`: the
-     messaging platform, `/api/pairing/approve`, `PUT` and `DELETE /api/env`, `PUT
-     /api/config`), one JSON object of at most 16 KiB, as `application/json` with its exact
-     length; any other call with a body is refused before anything is sent. The rest of F63
-     stays: `node:http` without a proxy, loopback, no `Origin`, a ticket per call, and only a
-     401 (Hermes authenticates before any route runs, so nothing ran) sends the same body once
-     more with a new ticket; nothing else is ever sent twice. This amends F63 point 2 ("a body
-     is never sent"). A failure after the request was handed to Hermes (no answer within the
-     client's 15 seconds, a connection cut, an answer too large) is marked `uncertain`: it may
-     still run there. Nothing listening, a refused ticket and Hermes's own "not ready" answer
-     are clear, since nothing ran (point 13).
-4. **The person's account.** A bot with a token and no allowlist answers an unknown account
-   with Hermes's pairing code and lets nothing through (`gateway/config.py:645`
-   `unauthorized_dm_behavior` "pair", `gateway/authz_mixin.py:716-758`). The page lists the
-   accounts that wrote to it, by Telegram's name (its username, else its full name, as Hermes
-   keeps it), newest first, with a handle of this process (an HMAC of Hermes's request id
-   under a key of the process): never Hermes's request id, never the account's numeric id.
-   Hermes's approval alone is not the end the interim installer leaves: with no allowlist
-   configured it writes neither `TELEGRAM_ALLOWED_USERS` nor the home channel
-   (`gateway/pairing.py:135-162`), so others would keep getting codes and Delegace would find
-   no chat. So "Ano, to jsem já" writes the home channel, then Hermes's own approval, which
-   takes the request off its list (one that expired meanwhile, a 404, leaves nothing to
-   approve), and the allowlist last. The allowlist lets the account in, keeps everyone else
-   out (`allowlist_suppresses_pairing` makes Hermes ignore unknown senders once it exists), is
-   what Delegace reads, and is what the state reads as connected (point 7). So the page says
-   connected only once all three are written. A write that fails before it (Hermes's 500, a
-   gateway that stops) answers `failed` or `unavailable` and leaves the account offered, by
-   Hermes's request or by its approval the allowlist does not name yet, and "Ano" again
-   finishes it without a second approval. (Review of 2026-10-26: the allowlist used to go
-   first, so a failure after it read as connected, hid the account and left no home channel
-   and no approval.) An account Hermes approved earlier and the allowlist does not name (a
-   reconnect, an approval from a terminal) is offered the same way, without a second approval. Two
-   accounts at once: both are listed, "Botovi napsalo víc lidí. Vyberte svůj účet."; once one
-   is allowed, the other gets nothing more (its request expires in Hermes's hour).
-5. **The end state is the installer's** (`buddy-install.sh` 2026-10-26.1): the token, that
-   one account in `TELEGRAM_ALLOWED_USERS`, `TELEGRAM_HOME_CHANNEL` that account's private
-   chat (`:1301-1313`), `platforms.telegram.enabled: true` (`:1809`) and the quiet keys
-   (`:1370-1394`: no tool progress, no long-running heartbeat, no autoraise notice, no warning
-   notifications, no restart notices, and the messages that arrived while the gateway was down
-   kept). The quiet keys are written at the connect, before the restart that reads them; the
-   installer writes the same values on every run, with or without Telegram, so its next run
-   finds them in place. Two deliberate differences, which the Buddy lead kept on 2026-10-26
-   because Lazurio manages those keys for Buddy: the approval sets the home channel even where
-   one is set (the installer keeps one already there), and a person's own value of one of the
-   six quiet keys is replaced at the connect (the installer keeps a user's value).
-6. **One restart, Buddy idle, never in quick succession** (`src/buddy/telegram-restart.ts`).
-   Hermes's writer restarts nothing; the platform shows `pending_restart` until the gateway
-   starts again. A connect and a disconnect owe one restart, and it is F64's: the gateway's
-   unit as systemd holds it, Hermes's `active-work` (no answer counts as busy), `systemctl
-   --user restart`, under F64's apply turn, units reread first and never restarted on when
-   systemd refuses. What is owed is derived as F64 derives it: the Platform's own record
-   `~/.local/state/lazurio/buddy/telegram-changed.json` (0600 in 0700) carries the change's
-   time, and a restart is owed while the gateway's main process started before it. Any start
-   after it settles it, whoever made it, so two Připojit, an Odpojit and a persona change
-   before one restart need that one restart. A restart this owes also waits until the gateway
-   has run two minutes since its last start: Telegram answers a bot that reconnects again and
-   again with its flood limit (on a person's Buddy, after a wizard restarted the gateway
-   several times, polling came back only about three minutes later). It is asked again every
-   15 seconds while it waits, later and later after a failure (30 s, doubled each time, at most
-   15 minutes), and once when the Launchpad starts, where a change was ever recorded. systemd
-   that does not answer (`systemctl --user show` failing or timing out, F64's turn unusable)
-   keeps the restart owed and is asked again the same way, later and later; the idle rule and
-   the two minutes still hold once it answers (review of 2026-10-26: no answer used to drop
-   the restart until the next change). Only a gateway with no unit at all owes nothing, since
-   whoever starts it reads the files then. A connect or a disconnect answers once its change
-   is recorded; the restart runs beside it, so no answer waits for a drain. The page says
-   "Projeví se, až Buddy dokončí, co právě dělá." (connect) or "Odpojí se, až Buddy dokončí,
-   co právě dělá." (disconnect) while it is owed, and while the gateway restarts and cannot
-   be asked, within two minutes of this restart, it stays "Připojuje se…" (or off after a
-   disconnect) rather than "Nepodařilo se ověřit".
-7. **The state** (`telegramStatusOf`, a pure function of Hermes's card): `none` without a
-   token or switched off; `starting` while a restart is owed, and while Telegram connects,
-   retries, was briefly disconnected or never reported: on its way, never an error, so a flood
-   limit or a timeout at first reads "Připojuje se…"; `waiting` once it runs and nobody is
-   allowed, with who asked; `connected` once the allowlist holds anyone; `failed` only for
-   Hermes's fatal states: `refused` (`telegram_auth_error`: Telegram no longer takes the
-   bot), `conflict` (`telegram_polling_conflict`: another program polls the same bot) or
-   `failed`; `unknown` when Hermes cannot be asked. The bot's username is the one getMe gave
-   at the connect, kept beside a sha256 of Hermes's own display-only preview of the token
-   (`telegram-bot.json`, 0600, never the token) and shown only while Hermes still holds a
-   token of that preview; otherwise "Připojeno" alone.
-8. **Odpojit** switches the platform off and clears its token and allowlist through Hermes's
-   writer. As soon as Hermes has the bot off, the bot's record goes and the restart that takes
-   it out of the running gateway is owed, whatever the cleanup after it does; until then the
-   row says so. Then it asks Hermes once to remove the home channel, and nothing asks again.
-   - One Hermes does not remove then (a 500, a gateway that stops, no answer within the
-     client's 15 seconds) stays, and the journal says so (`home-channel` `left`). No reading,
-     connect or approval ever asks Hermes to remove it.
-   - A leftover is inert while Telegram is off. The disconnect answers only after Hermes's
-     writer took the token and the allowlist away and switched the platform off. At
-     `v0.22.4-lazurio.3`, Hermes starts only an enabled platform with a token
-     (`gateway/config.py:666-670`), and its cron delivery and its `send_message` tool refuse a
-     platform that is switched off when no running adapter serves it
-     (`cron/scheduler_delivery.py:1195-1200`, `tools/send_message_tool.py:324-328`). Delegace
-     never reads the home channel: it writes to the chat its drop-in names, else to the first
-     account of the allowlist, which the disconnect cleared
-     (`src/buddy/delegace/delegace:289-307`).
-   - The next approval writes its own home channel over a leftover (point 4).
-   - Why only once: Hermes's `DELETE /api/env` removes whatever is there
-     (`hermes_cli/web_routers/config_env.py:1067-1082`, its body only the key,
-     `hermes_cli/web_models.py:26-28`). A DELETE that timed out here may still run in Hermes
-     later, so a retry could remove a newer approval's home channel. The disconnect's one
-     DELETE cannot: Hermes serves these calls in the gateway's own process (F63), and an
-     approval goes through only once the restart the reconnect owes is done (the next
-     bullet). So the approval reaches a gateway that started after that DELETE was sent; a
-     request the old gateway held either ran before it stopped or never runs.
-   - **"Ano, to jsem já" only after the restart.** The page offers it only then (point 7: a
-     restart owed reads `starting`). A page from before the change, in another tab, still
-     shows it, so the core checks it too. While a restart is owed, by the last change or by a
-     write that ended without a clear answer (point 13), the approval writes nothing and
-     answers Telegram's state as it is, `starting`, which the page shows as „Připojuje se…“.
-     The journal says `approve` `pending` `restart-owed`. Once the restart is done, the same
-     "Ano" goes through. (The Buddy lead, 2026-10-27.)
-   - (Reviews of 2026-10-26 and 2026-10-27: such a failure first answered before the restart
-     was owed, so the running gateway kept polling the old bot. Then a reading retried the
-     DELETE, later under the lock of every change and with a record of its own, and a retry
-     that timed out could still run after a reconnect's approval and erase its home channel.)
-   - Hermes's pairing store keeps its approvals, so a reconnect of the same account needs one
-     confirmation and no new Start. The installer's next run finds no Telegram and does not
-     ask for a token.
-9. **Delegace** (#607, #627) needs nothing more: it reads `TELEGRAM_ALLOWED_USERS` from
-   `~/.hermes/.env` on every notice (`telegram_target`), so a Telegram connected later reaches
-   its Kanban card and its last resort at the next round, with no restart of
-   `delegace.service`; the installer starts that service with or without Telegram. Which
-   conversation a notice goes to (#627) is the fork's overlay at `v0.22.4-lazurio.3`
-   (`gateway/lazurio_buddy_channel.py`). After Odpojit its Telegram notices wait again, as on
-   an Environment without Telegram (#607 stays open for the web's fallback).
-10. **Routes and journal.** `POST /api/buddy/telegram/connect {token, intent?}`, `…/approve {request}`
-    and `…/disconnect {}` behind F63's admission (the hosted same-origin rule for every POST,
-    exact fields, 16 KiB, 415, 405, no query): 400 `invalid-token` or `invalid-request`, 409
-    `blocked` `request-gone` or `superseded`, 400 `invalid-intent`, 503 `buddy-unavailable`
-    with the gateway's reason, otherwise `{kind: "telegram", state, reason?, bot?, botQr?,
-    requests?, pending?, held?, retry?, intent?}` or `failed {reason: token-refused |
-    telegram-unreachable | failed}` (`held`, `retry` and `intent`: point 13; `intent` only in
-    the answer to the page whose connect waits, never in a reading). `GET /api/buddy` names
-    `telegram` the same way. The journal (`scope: "buddy-telegram"`) names the operation
-    (`connect`, `approve`, `disconnect`, `restart`, `pairing-text`, `home-channel`), the
-    outcome and the reason: never the token, a preview, an account, a name, Buddy's words, a request or a
-    handle. Hermes's own words (`message`, `error_message`, `detail`) never leave the core.
-11. **Words.** Nastavení and Připojit Telegram speak in Lazurio's voice (root decision 0199);
-    the last screen of "Seznamte se s Buddym" stays in Buddy's (F65). No line names Hermes, a
-    gateway, pairing or a restart; "token" only as BotFather says it to the person. The "?" of
-    Nastavení → Buddy gets a third stop, Kanály.
-12. **His words to an account his bot does not know yet.** At the tag, Hermes answers the
-    person's Start with its developer copy, in English whatever Buddy speaks: "If you run this
-    bot, open a terminal and run: `hermes pairing approve telegram <code>`"
-    (`locales/en.yaml:863`, `gateway/run_inbound_unauthorized.py:40-46`). Lazurio/hermes-agent#19
-    (merged as 5a91c801 and released in `v0.22.4-lazurio.4`, overlay row "pairing: a
-    configured text replaces the reply that gives an unknown sender its code") lets `unauthorized_dm_pairing_message` in `config.yaml` replace that one
-    reply. Hermes reads the key when it replies, so a change needs no restart, and it records
-    the request exactly as before, so the page still lists it. A ready gateway advertises the
-    row as `lazurio-pairing-message-v1` in its `identify`.
-    - The words are Buddy's, in his name and address and the Folder's language, as his
-      SOUL.md (`buddyTelegramPair`): „Dobrý den, tady Rex. Potvrďte prosím v Lazuriu, že jste
-      to vy, a pak mi napište znovu.“ (vy), „Ahoj, tady Rex. Potvrď prosím v Lazuriu, že jsi
-      to ty, a pak mi napiš znovu.“ (ty), "Hi, this is Rex. Please confirm in Lazurio that
-      it's you, then write to me again." They carry no code, no command and no Hermes. Buddy
-      and vy stand in where no persona can be read.
-    - They ask the person to write again because Hermes says nothing when the page approves:
-      `POST /api/pairing/approve` only writes its pairing store and answers
-      (`hermes_cli/web_routers/ops.py:91-117`). The page then says "Hotovo. Napište Buddymu do
-      Telegramu."
-    - The connect writes them after the quiet keys, through Hermes's own config writer, in the
-      `gateway:` section. Hermes reads its sibling `unauthorized_dm_decline_message` there too,
-      after the top level (`gateway/config_loader.py:108-112`), and it exports every top-level
-      scalar of `config.yaml` into the gateway's environment (`gateway/run.py:2075-2077`). A persona applied from the Launchpad
-      (Začínáme, Nastavení → Buddy, or a refresh it owes) writes them again while the bot's
-      record says it was connected from here, and only when the words changed. That write never
-      holds the apply up, and restarts nothing unless it ends without a clear answer (point
-      13).
-    - **Feature detection.** F63's client takes a `capability` a call needs: a gateway whose
-      `identify` does not list it is not asked (`outdated`), as `requireContract` does for the
-      sign-in. An older Hermes (`v0.22.4-lazurio.3` lists none) therefore gets no write and
-      keeps its own reply, and the connect works the same. A refusal, a gateway that cannot be
-      asked, or words that cannot be read change nothing else either. The journal says which:
-      `pairing-text` `written`, `outdated`, `failed`, `unavailable` with the gateway's reason,
-      or `unknown`.
-13. **A write without a clear answer holds every Telegram change until its restart.** Hermes
-    runs a write in a thread of the gateway (`scoped_to_thread`,
-    `hermes_cli/web_routers/config_env.py:328-349`), and the client giving up does not stop it. So a write that timed out may still run later, after a
-    newer one. For example, an approval's home channel for account A could land after account
-    B was approved on the same gateway, so the allowlist names B and the home channel A while
-    the state reads connected (the reviewer's finding of 2026-10-27).
-    - Every Telegram write the core makes is covered: the connect's token, quiet keys and
-      words, an approval's home channel, Hermes's approval and the allowlist, a persona's
-      words, and the disconnect's off write. When one ends `uncertain` (point 3), the core
-      records a restart as owed through F64's controller (point 6), as a change does, and the
-      controller holds a **barrier** until that restart. The journal says `restart-owed` with
-      the reason.
-    - The restart ends the gateway that may still run it: such a write either ran before that
-      gateway stopped or never runs.
-    - **One barrier for every change; the latest intent is kept** (the Buddy lead, 2026-10-27,
-      on the reviewer's Platform #674: a disconnect after a connect whose token write timed out
-      went to Hermes, the old token write landed after it, and the restart brought the bot
-      back). While the barrier holds, Připojit, "Ano, to jsem já", Odpojit and his words send
-      nothing to Hermes. Hermes reads `.env` and `config.yaml` only when the gateway starts, so
-      no change would reach the running bot before that restart anyway: the barrier costs the
-      person no time, it only orders the writes.
-      - Připojit answers `starting` with `held` („Připojuje se…“) and an id of that connect:
-        random, not derived from the token, given only to the page that asked and never in a
-        reading. Only that page keeps the token, in its memory, as before, with the id, and
-        it sends both once more when a reading says `retry`. The Launchpad says `retry` for
-        ten minutes after the barrier lifts; until its follow-up has run, the reading stays
-        `held`. In the change queue the core takes the token again only with the id of the
-        connect that is still the latest change, and only once: a retry taken is spent, even
-        if Telegram or Hermes then refuses it. A newer Připojit or Odpojit, whether it goes
-        through or not, or an approval that writes ends that connect, and so do the ten
-        minutes. A retry that comes while the connect still waits keeps it waiting with the
-        same id; any other is refused, 409 `superseded`, and its page forgets the token
-        quietly. (The reviewer's Platform #676: one `retry` for every page and a retry that
-        carried only the token let an older tab's retry undo a newer connect or disconnect.)
-        A reading without `retry` (a later Odpojit, the ten minutes gone) and closing the
-        dialog forget the token too. The Platform still never writes, logs or returns it.
-      - Each visit of the dialog has an identity. Closing it ends the visit and forgets its
-        token, and an answer that comes after (the first Připojit's or a retry's, or an
-        approval's) keeps no token, moves no step, shows no line and sends nothing (the
-        reviewer's Platform #677: a `held` answer after the close restored the token, and
-        the next visit sent it).
-      - Odpojit records its intent in `telegram-intent.json` (0600 in Buddy's 0700 state
-        directory; `{schema_version, intent: "disconnect", at}`, no secret) and answers `none`
-        with `pending` („Odpojí se, až Buddy dokončí, co právě dělá.“). Once the barrier lifts,
-        the controller's follow-up makes it once: the off write, the one home-channel DELETE
-        and the restart that owes. Then the file goes. Hermes not ready yet asks it again later
-        and later (15 seconds, doubled, at most 15 minutes). Hermes refusing it drops the
-        intent, and the page shows Telegram as Hermes has it, with Odpojit. The file outlives a
-        Launchpad restart, whose start asks the follow-up once.
-      - The latest intent wins. A later Připojit replaces a disconnect that waits (the file
-        goes, and a connect made ends it too); a later Odpojit replaces a connect that waits,
-        and the page is never asked for that token. "Ano, to jsem já" is no intent: it writes
-        nothing while the barrier holds or a disconnect waits, and answers the state.
-      - His words wait too, and the lift writes the current ones again where his bot is
-        connected from here; the next connect writes them anyway.
-    - **The lift.** The barrier lifts only once the gateway that took the write is gone: a
-      restart made, a gateway found started after the write's own record
-      (`telegram-uncertain.json`, written at the write's end, before anything else), or one
-      found stopped. It never lifts while systemd is still stopping the gateway (its process
-      may still run the write), and never by an attempt that began before a later change or
-      write in doubt: the attempt that one asks for decides. The record keeps the barrier and
-      its restart across a Launchpad restart.
-    - The disconnect's one DELETE needs nothing more: its restart is owed before it is sent
-      (point 8), and only an approval could conflict with it, which waits for that restart.
-    - A gateway without a systemd unit is the exception: no restart is owed there and the
-      barrier lifts at once, so there is no such guarantee (the limits below).
-    - **Future option, not now:** a conditional or ordered write in Hermes. A fork overlay
-      would give each write the gateway's per-process write sequence, and Hermes would refuse
-      one older than the last it took. A late write would then be harmless without a restart,
-      and the barrier could go. Not now: `v0.22.4-lazurio.4` has just shipped (the Buddy lead,
-      2026-10-27).
-    - Every pair of a write in doubt and a later change, before its restart:
-
-      | Write in doubt, then | What the barrier does | What the person sees |
-      | --- | --- | --- |
-      | Připojit, then Odpojit (#674) | Nothing goes to Hermes; the disconnect is kept on disk. The late token write may still land in the old gateway; after the restart the follow-up makes the disconnect over it | Nepřipojeno, „Odpojí se, až Buddy dokončí, co právě dělá.“, then Nepřipojeno |
-      | Odpojit, then Připojit | Nothing goes; the connect replaces the disconnect (its file goes). After the restart the page is asked (`retry`) and sends the token once | „Připojuje se…“, then Čeká na vaši zprávu |
-      | Připojit, then Připojit (another tab) | Nothing goes; the latest connect is the one the page sends after the restart | „Připojuje se…“ |
-      | Odpojit, then Odpojit | Nothing goes; one intent, made once | „Odpojí se…“ |
-      | "Ano", then "Ano" (the same or another account) | Nothing is written. After the restart the account is still offered, and "Ano" goes to the new gateway, which no late write of the old one reaches | „Připojuje se…“, then "Je to váš účet …?" |
-      | "Ano", then Odpojit | Nothing goes; the disconnect is made after the restart and clears the allowlist and the home channel a late approval write left | „Odpojí se…“, then Nepřipojeno |
-      | Odpojit, then "Ano" | Nothing is written, also after the restart while the disconnect waits | „Odpojí se…“, then Nepřipojeno |
-      | Připojit, then "Ano"; "Ano", then Připojit | Nothing goes; the connect is sent by the page after the restart, and its account asks again | „Připojuje se…“ |
-      | His words (a persona change), then any change | His words are a write like any other: the change waits as in the rows above | as above |
-      | Any write, then his words | Not sent; the lift writes the current words where his bot is connected from here | nothing on the page |
-      | Repeated: another write in doubt during the restart's attempt | That attempt lifts nothing; the one the second write asks for decides | the same line, longer |
-      | Repeated: the restart waits (Buddy busy, two minutes since the last start, systemd not answering or still stopping the gateway, a Launchpad restart) | The barrier waits with it, asked again as point 6 says; the write's record keeps both | the same line, longer |
-      | Repeated: the follow-up's disconnect, Hermes not ready after the restart | Asked again later and later; "Ano" waits; a refusal drops the intent | „Odpojí se…“, or Telegram as Hermes has it, with Odpojit |
-      | Two pages: Připojit in tab A (in doubt), then Připojit in tab B (#676) | B's connect is the latest and ends A's. After the restart only B's id goes on, once; A's retry, before or after B's, is refused | „Připojuje se…“ in both, then B's bot; A's tab forgets its token |
-      | Two pages, then Odpojit after the restart, or kept behind a new write in doubt (#676) | Odpojit ends the connect that could go on: both retries are refused, and the disconnect stands | „Odpojí se…“, then Nepřipojeno |
-      | Any, then the dialog closes before an answer comes (#677) | The visit is over: its answer keeps no token and sends nothing again | the next visit starts afresh |
-
-      `tests/buddy-telegram.test.ts` runs the four writes (Připojit, Odpojit, "Ano", his words)
-      against the four changes, sixteen pairs, with the late write released in the old gateway
-      before the restart.
-
-**Not decided here.** Hermes's reply to a sender it rate-limits (three requests already
-pending) stays its own English. Hermes's card names no bot username; the name getMe gave,
-beside the digest of Hermes's preview, stays (the Buddy lead, 2026-10-26). A Start link with
-a one-time code (the wireframe's `t.me/<bot>?start=<code>`) would need Hermes to take one; not
-now, and "Je to váš účet …?" stays (the Buddy lead, 2026-10-26). The installer and Machines
-(#701) stop taking a token by agents once this is pinned (shaping I-d). Profiles (PR 4).
-
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| Hermes's "Create with QR" (`/api/messaging/telegram/onboarding/*`) | Nous Research's service creates a managed child bot and hands its raw token to Hermes: a third party knows the token, and the bot is not purely the person's own (0207); rejected (Q2) |
-| A shared Lazurio bot with a pairing link | Excluded by root decision 0207's addendum of 2026-10-18 |
-| The token relayed by a maintainer into the installer (`--telegram-stdin`) | What this replaces; the option stays for recovery |
-| Save the token and let Hermes find out at its restart | A refused token as the only platform makes the gateway exit 78 and systemd parks it: Buddy's chat and these routes go with it; rejected for Telegram's `getMe` first |
-| Hermes's `POST /api/messaging/platforms/telegram/test` as the check | Reads the running gateway's card and answers `pending_restart` until a restart; it checks no token; not used |
-| Hermes's pairing approval alone | Writes no allowlist where none exists and no home channel: strangers keep getting codes, Delegace finds no chat, Hermes asks the person to `/sethome`; rejected for the allowlist, the home channel, then the approval |
-| `hermes config set TELEGRAM_HOME_CHANNEL` | Another process: the running gateway sees it only at its next `.env` reload, so the first message could get Hermes's "No home channel" notice; rejected for `PUT /api/env` in the gateway's own process |
-| The Platform writing `.env` or `config.yaml` | A second writer of Hermes's own files; rejected |
-| Restart at once, as Hermes's QR apply does | Interrupts Buddy's turn, and quick restarts meet Telegram's flood limit; rejected for idle and two minutes apart |
-| Owe a restart by the times of `.env` and `config.yaml` | Every writer of those files (Hermes itself, the installer) would restart Buddy; rejected for the Platform's own record of its own changes |
-| A restart owed only in the Launchpad's memory | Lost with a Launchpad restart (an update); rejected for the record, taken up at start |
-| The restart inside F64's persona apply and its controller | The names' "Projeví se…" line would show for a Telegram change; rejected for a controller of its own over F64's pieces and under F64's turn |
-| Hermes's request ids or the account's id in the page | Hermes's own handles in the browser (F63 rejected the same for the sign-in); rejected for per-process HMAC handles and names only |
-| The bot's username in a Launchpad copy shown whatever Hermes holds | Would name a bot another token replaced; rejected for the name beside a digest of Hermes's live preview |
-| Revoke Hermes's pairing approvals at Odpojit | A reconnect of the same account would need a new Start; kept, and offered for one confirmation |
-| Keep the allowlist and the home channel at Odpojit | Another account could never pair (the allowlist silences pairing), and the installer's next run would stop for a missing token; rejected |
-| Hermes's reply to the Start as it is | Tells the person, in English, to run a command in a terminal; rejected for Buddy's words through the fork's key (point 12) |
-| `unauthorized_dm_behavior: decline` with its configurable message | Answers without recording a request, so the page would have nothing to approve; rejected |
-| Hermes's locale overlay (`$HERMES_HOME/locales/<lang>.yaml`, `agent/i18n_layers.py`) | Keyed by the gateway's language, not Buddy's; no dashboard writer, so the Platform would write Hermes's files; cached for the process; rejected |
-| Write the key whatever Hermes advertises | An older Hermes keeps a key nothing reads, and the journal could not say why the person still reads Hermes's reply; rejected for the capability |
-| The key at the top level of `config.yaml` | Hermes exports top-level scalars into the gateway's environment; rejected for the `gateway:` section |
-| Clear the words at Odpojit | They are read only for an unknown account's code, and only while Telegram runs; kept, so a reconnect writes them again anyway |
-| The allowlist first at "Ano, to jsem já" | A failure after it read as connected, hid the account, and left no home channel and no approval; rejected for the allowlist last |
-| Owe the disconnect's restart after its cleanup | A failed cleanup answered before the restart was owed, so the running gateway kept polling the old bot; rejected for the restart owed as soon as the bot is off |
-| A reading that retries the DELETE of a home channel a disconnect left (a record of the Platform's, under the lock of every change, checked again before it) | A retry that times out on the client may still run in Hermes after a reconnect's approval and erase its home channel; no check before it and no longer timeout closes that. Rejected (the Buddy lead, 2026-10-27, on the reviewer's finding): the disconnect asks once, and the next approval writes over a leftover |
-| A DELETE conditional on the value it expects | Would close any late DELETE in Hermes itself, but its writer takes only the key (`hermes_cli/web_models.py:26-28`): a fork change, not taken now; the one DELETE cannot overtake an approval (point 8) |
-| Leave the home channel at Odpojit without asking | Inert while Telegram is off, but a reconnect's restart attaches it to the new bot until the approval (`plugins/platforms/telegram/gateway_env.py:18`); rejected for one DELETE in the disconnect's own flow, and a leftover only where Hermes did not remove it |
-| Drop the restart when systemd does not answer | Lost until another change or a Launchpad restart; rejected for keeping it owed and asking later and later |
-| A conditional or ordered write in Hermes (the value it expects, or a sequence number it checks) | Would make a late write harmless in Hermes itself, but its writers take neither: a fork overlay with a per-process write sequence for every writer. The future option, not taken now (`v0.22.4-lazurio.4` has just shipped); the barrier and its restart reach the same with what exists (point 13) |
-| The barrier only at "Ano, to jsem já" | A disconnect after a connect in doubt went to Hermes and the late token write undid it (#674), and a late off write could undo a new connect; rejected for one barrier for every change |
-| Refuse every change while a write is in doubt | Correct, but the person would have to come back and press again; rejected for keeping the latest intent |
-| The Platform keeps the waiting connect's token to send it after the restart | A token on the server beyond one connect; rejected for the page's memory and `retry` |
-| One `retry` for every page, the retry carrying only the token | Every waiting page resends, and the core cannot tell an older tab's retry from a new Připojit: it undid a newer connect or disconnect (#676); rejected for the id of the latest connect, taken once in the change queue |
-| An id derived from the token (its digest) | Names the bot, not the intent: two connects of the same token, or a token pasted again, could not be told apart, and a value from the secret would leave the core; rejected for a random id |
-| Keep the waiting connect across a Launchpad restart (its id on disk) | Its token lives only in the page, which reconnects to a new Launchpad process anyway; not now: after a Launchpad restart its retry is refused and the person connects again |
-| Make the disconnect that waits before the restart | Only Hermes's writers write its files, and the running gateway is the one that may still run the late write; rejected for the follow-up after the restart |
-| Lift the barrier when systemd reports the gateway not running | A gateway systemd is still stopping may finish the write; rejected for asking again until it has stopped |
-| A longer timeout | Hermes may hold a write longer than any timeout, and the page would wait that long; rejected |
-| Serializing only the HTTP exchange (the core's lock) | The lock is let go when the client gives up, while Hermes may still run the write; rejected for the restart an uncertain write owes |
-
-**Verified by** `tests/buddy-hermes-gateway.test.ts`: a named write carries its JSON body as
-`application/json` with its exact length and the same grant (one ticket, no `Origin`, no
-cookie); every other call none; a body for any other call, an array or more than 16 KiB is
-refused before anything is asked, and 16 KiB exactly goes; a 401 sends the same body once more
-with a new ticket, a second 401 is `refused`, a 500 and a timeout are never sent again;
-`HTTP_PROXY` never sees a body (a process of its own). `tests/buddy-telegram.test.ts`, against
-the stand-in for Buddy's gateway whose Telegram is derived from Hermes's code at
-`v0.22.4-lazurio.3` (95e80b77, `tests/fixtures/fake-hermes-gateway.ts`, not recorded): the state
-table, Telegram's waits read as on its way and a restart owed as `starting`; the card only as
-Telegram's; a connect that asks Telegram first and then sends exactly the token and `enabled`,
-the quiet keys, and asks one restart; a token of another shape, one Telegram does not know and
-Telegram not answering saving nothing; Hermes's refusal, failure and absence as closed reasons
-with its words nowhere; the bot's name only while Hermes holds a token of its preview; two
-accounts asking, handles of the page's own, the approval's writes in order and the installer's
-end state (that account allowed and its chat the home channel, a later stranger getting
-nothing); a request gone writing nothing; an earlier approval offered and completed without a
-second; the disconnect's writes; one operation at a time; getMe's answers (a bot, 401, 404, not
-a bot, 429, 500, no JSON, a redirect to a bot, a name of no shape, an answer too large, a
-timeout, nobody listening), the token only in the path. In every one, neither the token, an
-account, a request id nor Hermes's words appear in an answer or the journal. A gateway that
-cannot be asked while the restart runs, and right after it, reads as on its way (or off after
-a disconnect), and as unknown before anything was asked or after the two minutes. Buddy's
-words (point 12): written by the connect, in the `gateway:` section beside the quiet keys,
-where the stand-in advertises the capability, and the person's Start answered with them;
-never asked of a gateway that does not advertise it, whose own reply with its command stays;
-a refusal and words that cannot be read journaled, the connect the same; after a persona
-change written again only while connected from here and only when they changed; F63's client
-sending a call that names a capability only to a gateway that lists that exact text. A write
-of "Ano, to jsem já" refused (500) at the home channel, at Hermes's approval or at the
-allowlist, or a gateway draining at the allowlist, claiming nothing and leaving the account
-offered, then "Ano" again finishing it without a second approval; a request expiring between
-the list and the approval (404) leaving the account allowed. The reviewer's regression: a
-disconnect's home-channel DELETE that Hermes holds past the client's timeout, the restart
-already owed and the bot's record gone before Hermes answers it, the disconnect answering all
-the same with the home channel journaled as left, readings while Telegram is off asking
-nothing, then a reconnect, its restart and the approval of another account, then the held
-DELETE released with its gateway stopped: the new account's home channel stays and only one
-DELETE ever reached Hermes. A home channel Hermes refuses to remove (500) staying while no
-reading asks again, with or without a token saved elsewhere, and the next approval writing
-over it. Both fail on the code with a reading's retry. An approval from a page from before a
-second Připojit, while its restart is owed, writing nothing and answering `starting`, then
-going through after the restart; it fails without the check. The reviewer's second race: account
-A's home channel held by Hermes past the client's timeout owing a restart, account B's approval
-before it writing nothing and answering `starting`, then after the restart B approved, with the
-allowlist and the home channel both B, and A's held write never running. A connect whose token
-Hermes holds past the timeout owing a restart that "Ano" waits for. Both fail on the code before
-the rule. `tests/buddy-hermes-gateway.test.ts`: no answer in time, a connection cut after the
-request and an answer too large are `uncertain`; nothing listening, Hermes's own "not ready"
-and a refused ticket are not. The barrier (point 13), in `tests/buddy-telegram.test.ts`:
-the reviewer's #674 sequence (a connect's token write held past the client's timeout, Odpojit
-writing nothing and kept on disk at 0600, the held write released and landing in the old
-gateway, the restart, and the end state disconnected by the follow-up, its file gone); the
-inverse (a disconnect's off write in doubt, Připojit writing nothing and replacing it, the
-late off write landing, and after the restart the page asked once, the connect going, `retry`
-gone); his words held and the latest ones written after the restart; the sixteen pairs of
-the table; a lift between a connect's look at the barrier and its keeping the connect, still
-answered `held` and the page asked after it; a reading between the lift and the follow-up
-still `held`; a disconnect that waits while Hermes is not ready, "Ano" writing nothing, then
-made once when asked again; one Hermes refuses, dropped. `tests/buddy-telegram-restart.test.ts`:
-the barrier blocked, kept on disk at 0600, lifted by the restart and the follow-up asked once;
-a write in doubt during an attempt not lifted by it; the follow-up asked again after 15 s,
-then 30 s; a Launchpad that starts with only the write's record restarting and lifting it; one
-without a barrier asking the follow-up once; a gateway systemd is still stopping holding it
-until it has stopped; repeated writes in doubt, each lifted once, one by a restart F64's
-apply made.
-`tests/buddy-view.test.ts`, `tests/buddy-client.test.ts`, `tests/buddy-telegram-dialog.test.ts`:
-`held` and `retry` read only as true, a held answer its own result, and the dialog keeping the
-token in memory, sending it once on `retry`, keeping it while it waits again, and forgetting it
-without `retry`, on close and after a refusal. The id (#676 and #677): in
-`tests/buddy-telegram.test.ts`, two pages with two tokens (A's write in doubt and landing late,
-B the latest), the readings carrying no id, then A's retry refused before B's, B's going on
-once, and A's and B's again, in either order, refused, B's bot staying; the same two pages
-after a disconnect, both refused and nothing back; and with the disconnect kept behind a new
-write in doubt (his words), both refused and the disconnect made; a retry while its connect
-still waits keeping it with the same id; a fresh connect after the restart, an approval that
-writes and the ten minutes each ending it; a retry taken and then not answered by Telegram,
-an Odpojit Hermes refuses and a Připojit Telegram refuses each ending it too. In `tests/buddy-telegram-dialog.test.ts`, the
-reviewer's probe: two real dialogs as two tabs against the real core and the stand-in for
-Buddy's gateway, A's token write held past the client's 1 s, B's connect waiting behind it,
-A's old write landing, the restart, then B's reading first (B connects, or B disconnects) and
-A's older reading delivered late: A's retry refused, B's outcome staying, neither tab sending
-again. The dialog: the retry carrying the id its held answer gave; a superseded answer
-forgetting the token quietly; a close before the first answer and before a retry's answer
-each leaving exactly the calls already made and nothing after the dialog opens again; a
-visit opened again while an old answer is on its way sending anew; an approval answered after
-the close neither holding up "Ano" nor showing its line. `tests/buddy-client.test.ts`: the id
-sent with the token, a held answer with a valid id held and without one saved, `superseded`
-its own result. `tests/launchpad-buddy.test.ts`: `intent` taken only as 32 hex digits (400
-`invalid-intent`), an extra field 400, and an id no connect waits under refused 409
-`superseded` before Telegram or Hermes is asked.
-`tests/buddy-telegram-restart.test.ts`: one restart while idle and none owed after; busy and
-no answer waiting, two changes needing one restart; two minutes after any start; a start by
-anyone settling it; a stopped gateway and a gateway with no unit owing nothing; systemd not
-answering keeping the restart owed, asked again after 30 s, then twice as long each time and
-at most every 15 minutes, and once it answers still waiting for Buddy to be idle and for the
-two minutes; the Launchpad's start taking it up; F64's turn held; units reread first and a
-refused reread restarting nothing; refused restarts asked later and later. `tests/launchpad-buddy.test.ts`: the routes over HTTP (connect,
-the person's Start, approve, 409, disconnect, with the journal's exact lines and no secret in
-any of them, his words in Czech and ty for his persona at the connect, the person's Start
-answered with them, and his words again after a persona change from the page),
-token-refused and telegram-unreachable saving nothing, 503 without the gateway,
-and the admission, exact fields, 400s, 405 and 404 `buddy-absent` of F63 for the three new
-routes. `tests/buddy-view.test.ts`, `tests/buddy-client.test.ts`, `tests/buddy-voice.test.ts`
-and `tests/first-run-buddy.test.ts`: the row, the dialog's steps, the step's optional part, the
-client's operations and its reading every 4 s while Telegram starts or waits, the words (vy,
-no mechanism, "token" only as BotFather says it) and the third "?" stop. **Mutation checks:**
-each of 30 guards removed or loosened fails a test: the body only for named writes, its bound,
-its object, its content type, the same body after a 401, no second send of a failed write;
-Telegram's word first, the token's shape first, `enabled` explicit, the quiet keys, the journal
-without the token, the opaque handle, the allowlist and the home channel at the approval, the
-allowlist cleared at a disconnect, a restart owed read as `starting`, Telegram's waits never an
-error, the bot's name tied to the preview, getMe's refusal and its refused redirect; the
-two-minute spacing, no answer as busy, F64's turn, the reread before the restart, the derived
-owing, the record's time; the page's handles only, the waiting line, the 4 s reading and the
-route's handle check. For the barrier, each of 25 more guards removed or loosened fails a
-test: Odpojit and Připojit going to Hermes while it holds, the intent not kept or not made, a
-held connect leaving the disconnect, `retry` never said, a connect made not ending what
-waited, "Ano" while a disconnect waits, a refused disconnect kept, the follow-up outside the
-queue, a reading between the lift and the follow-up not `held`, the words sent, an attempt
-lifting a barrier raised during it, a stopping gateway lifting it (and read as stopped), the
-write's record owing nothing or ignored at start, the barrier not read back, no follow-up or
-no second ask, and the page's `held`, `retry` and close rules. For the id and the dialog's
-visits, each of 22 more: a retry taken whatever its id, its id not compared, not consumed, a
-disconnect, an approval that writes or a fresh connect not ending it, its time not checked, a
-held answer without its id, a retry while its connect still waits refused, a disconnect kept
-behind a new barrier leaving it; the route dropping the id or taking any shape; the client
-calling an answer without a valid id held, a superseded retry a failure, or sending no id;
-the dialog sending the retry without its id or keeping a superseded token; the first send's,
-a retry's or an approval's answer taken after its visit closed, and a close that does not
-end the visit or leaves its send blocking the next. In a browser, the worktree's personal
-preview with the stand-in
-(`scripts/preview-launchpad.ts personal cs <port> owner buddy`, which now serves Buddy's
-gateway stand-in and a stand-in for Telegram's answer) in headless Chrome at 1440 and 390 px,
-light and on a dark device: the last screen of "Seznamte se s Buddym", the three steps, a wrong
-paste refused in the page, Připojuje se…, waiting for Start, one account asking, approved,
-Nastavení → Buddy not connected, waiting and connected, and Odpojit; no error of the page.
-
-**Honest limits.**
-- No real Hermes gateway, Telegram or Osobní Prostředí ran: Hermes's Telegram answers are
-  derived from its code, not recorded. The acceptance is Ring 0 (root decision 0204) after a
-  release: a real bot, the person's Start, the approval, a message both ways, Delegace's
-  notice on Telegram, and Odpojit.
-- The Launchpad asks Telegram's Bot API directly for `getMe`, with Bun's `fetch` and the
-  process's proxy settings; an Environment that reaches Telegram only through
-  `TELEGRAM_PROXY` cannot connect here.
-- Buddy's words reach the person only once a Hermes release with Lazurio/hermes-agent#19
-  (`v0.22.4-lazurio.4` or later) is pinned. Until then, and on any older Hermes, the person reads Hermes's English reply with
-  its command, and the page asks the same question. A persona changed outside the Launchpad
-  (`lazurio buddy persona --apply` alone) rewrites them only at the next connect or the next
-  apply in the Launchpad.
-- The bot's name is lost where the record is (another account, a moved home); "Připojeno"
-  then stands alone.
-- A refused restart of the gateway leaves the change owed and retried; a gateway whose
-  Telegram is refused later (a token revoked at BotFather) is "Telegram tohoto bota už
-  nepřijímá" until the person connects it again.
-- Two tabs are one Launchpad: its operations run one at a time, and its restart under F64's
-  turn. No CLI changes Telegram.
-- A write that ended without a clear answer, the disconnect's one DELETE among them, may
-  still run in Hermes after the client gave up on it. It ends with the gateway that took it, at
-  the restart it owes (points 8 and 13), and no change goes on before that restart. Only a
-  gateway without a systemd unit, where no restart is ever owed, is outside this. Only writes
-  that take the sequence or the value they expect (the future option of point 13) would cover
-  that too.
-- While the barrier holds, every change waits as long as the restart does: Buddy idle and two
-  minutes after the gateway's last start. A connect that waits lives in the page's memory
-  only, and its id in the Launchpad's: closing the dialog, ten minutes after the lift, a
-  newer change, or a Launchpad restart forget it, and the person connects again. A Připojit
-  that Telegram or Hermes then refuses has still ended an older connect that waited. A disconnect that waits is made only after the
-  restart, so a late token write can bring the bot back for the time between that restart and
-  the next one the disconnect owes; the page says „Odpojí se…“ until then. Where Buddy's state
-  directory cannot be written, the barrier holds in the Launchpad's memory only, until it
-  restarts.
-- A home channel a disconnect could not remove stays. Until the restart the disconnect owes,
-  the old bot still runs, as after every disconnect, so a home-channel delivery of Hermes (a
-  cron job's) could still reach the person's own chat then. After a reconnect and its
-  restart, and until "Ano, to jsem já", Hermes's home-channel deliveries target the previous
-  account's chat, which Telegram refuses unless that account started the new bot.
-- The page is light only (the design system has no dark UI yet): a dark device shows it light,
-  with a theme's own colours where the Environment chose one.
+**Follows root decision 0210.** The conversation with Buddy lives in Lazurio Chat's T3 Code (F61)
+and opens in his bubble (F60) or at his own address, on a phone too. The standard configuration
+has no other channel, and the Launchpad offers none in Nastavení → Buddy.
 
 ## F67 — Guest Modules: another Organization's Module in the host's workspace, kept current, never run
 
@@ -25250,6 +24627,11 @@ Open questions for the decision:
 
 ## F69 — Stack profiles: the exact tools a Module is built with, changed only by a generation transition or a profile release
 
+> **Amended on 2026-12-29 by [0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with).** Bun is no
+> part of a stack profile, and a new Module starts with the Bun Lazurio carries (the
+> [addendum](#addendum-of-2026-12-29-bun-is-no-part-of-a-profile)). The other tools keep their
+> exact versions and the two kinds of change below.
+
 **Decided by Matěj (Operator) on 2026-11-03 (plan DEV-6593, task-2026-11-03-941;
 the Marketplace template contract of the same day, point 7). Implemented for
 `lazurio module create`; the profile `app-database` has no template yet.** Templates
@@ -25278,7 +24660,7 @@ templates and generated Modules refer to.
 3. **Zod is the one source of the shape of a Module's data** from `app/v3` up. The
    types come from it and the JSON Schema for repository-db and CI is generated from
    it; no hand-written data types. The Platform's own contracts keep JSON Schema with
-   Ajv ([stack evidence](stack-evidence.md)).
+   Ajv.
 4. **TypeScript 7 for applications, TypeScript 6 for Astro.** `astro check` needs
    TypeScript's API, which 7.0 does not have; `content` moves to 7 by a release once
    Astro supports it.
@@ -25297,7 +24679,7 @@ templates and generated Modules refer to.
    it by its own pull request (merging the template's tag, or changing its pins),
    never by an overwrite.
 7. **`lazurio module create` follows the current release** in the same pull request:
-   `stackProfilesRelease`, `scaffoldBunVersion` and the templates. This amends F52
+   `stackProfilesRelease` and the templates. This amends F52
    and its addendum of 2026-10-14:
    - A new Module pins the profiles' Bun, no longer this repository's own
      `packageManager` (this repository stays on its pins).
@@ -25462,6 +24844,27 @@ new Module gets name the socket beside host and port. Nothing else changes.
 `defaultScaffoldVersions.moduleKit` `0.9.0`. `2027.04` is taken, so this
 release is `2027.05`. The table of `2027.04` stays in
 [stack-profiles.md](stack-profiles.md#202704).
+
+**Addendum: release 2027.06 (2026-12-06; asked for by the coordinating agent OSOBNÍ MODULY so that a Module's app offers the view preview of Matěj's decision of 2026-12-06, „Přepínač pohledu: postavit teď.“ and „Přepínač pohledu: A, ve štítku STAGING“, and so that the templates Mission Control and Deals adopt module-kit 0.10.0 on a profile that says so; confirmed by the Operator on 2026-12-06 at about 15:38Z: „Potvrzuji vydání profilů 2027.06 (module-kit 0.10.0).“).**
+The common base pins `@lazurio/module-kit` v0.10.0 instead of v0.9.0
+(Lazurio/module-kit#18). v0.10.0 only adds: with the cookie `lazurio-view=user`,
+outside production, a person with the whole Environment is answered as an
+Application User with `preview: "user"`, `dataWriter` decides by the real
+entry, and `get_app_context` says `preview_supported`; without the cookie and
+in production nothing changes. No template changes besides its pin.
+`lazurio module create` follows: `stackProfilesRelease` `2027.06` and
+`defaultScaffoldVersions.moduleKit` `0.10.0`. `2027.05` is taken, so this
+release is `2027.06`. The table of `2027.05` stays in
+[stack-profiles.md](stack-profiles.md#202705).
+
+### Addendum of 2026-12-29: Bun is no part of a profile
+
+Root decision 0267. The profiles no longer name a Bun: `lazurio module create` writes the
+one the Lazurio that runs it carries into `packageManager` and `@types/bun`, and the Module
+moves it with its own changes. The other tools keep their exact versions and the two kinds
+of change; the current release stays `2027.06`, and an existing Module changes nothing for
+this.
+
 ## F70 — A source Environment's routes come from its home access service: its own key, registered; targets pinned and with their deadline
 
 **Proposed 2026-11-03 (root decision 0224, plan DEV-6687 M7 step 4; Lazurio/LazurioPlatform#766).
@@ -25791,10 +25194,11 @@ The methods and types are in `openai/codex` at tag `rust-v0.166.0`:
      person never chooses a technology.
      - **Telefon.** With the person's own ChatGPT sign-in in Codex, this is
        *Spárovat telefon*: the pairing of this decision, with the prerequisites
-       line and the paired phones with *Odebrat přístup*. On the Organization's AI
-       (AI pool), pairing by code does not work. There the route is the ChatGPT
-       app over SSH with a password, and until it exists without a terminal the
-       card says only that it is coming (*připravujeme*).
+       line and the paired phones with *Odebrat přístup*. The phone app
+       and Codex must use the same person's personal or work ChatGPT account.
+       Offer pairing only when remote control is supported. An Organization's
+       own provider account or API key alone does not qualify (0215, 0229,
+       amended 2026-12-16).
      - **Počítač.** ChatGPT Desktop over SSH with a key: F49's page, unchanged in
        behaviour, at `/settings/ssh`. Its title is Počítač, it links back to
        Připojení, and the SSH config and `known_hosts` blocks are folded under
@@ -25813,8 +25217,6 @@ The methods and types are in `openai/codex` at tag `rust-v0.166.0`:
    list and answers one of these states:
    - `ready`;
    - `no-remote-control`: the daemon is not `connected`, or the methods are missing;
-   - `organization-ai`: Codex runs on Organization-provided AI without the person's
-     ChatGPT sign-in;
    - `team`;
    - `no-chatgpt`.
 
@@ -25941,11 +25343,6 @@ points above:
   pages. Začínáme gets an optional row *Telefon přes ChatGPT* where pairing is
   offered.
 - **Ways not built yet, and how the page shows them.**
-  - Telefon over SSH with a password, for the Organization's AI: the Telefon card
-    says *Pro Prostředí s AI Organizace telefon připravujeme.* and offers nothing.
-    The person on that Environment otherwise sees an empty way and would look for
-    it, so one line says it is coming. Today an agent sets the password
-    (Lazurio/LazurioPlatform#266).
   - Počítač in one click (the prototype's six steps with the key confirmed in the
     browser): not shown. Today's Počítač works, and a second route for the same
     device would only make the person choose.
@@ -25969,8 +25366,6 @@ points above:
   convergence does not run `enable-remote-control`. A daemon that is off therefore
   reads as `ready`.
 - **States.**
-  - `organization-ai` is Codex's `account/read` answering
-    `requiresOpenaiAuth: false`. It shows the *připravujeme* line and no sign-in.
   - `no-chatgpt` is signed out, or signed in with an API key. It shows "Nejdřív se
     přihlaste svým účtem ChatGPT." with *Přihlásit se*.
 - **Not built yet.** The doctor check `codex-remote-control`.
@@ -26453,12 +25848,29 @@ repository. The `chrome://print/` attribution and bubbles other than the transla
 verified. One person and one headless page were used; two people at once and a real agent's
 Computer Use during a hold were not run.
 
-## F75 — People's computers for agents: Lazurio Agent Desktop pairs through the Launchpad and attaches over HTTPS
+## F75 — People's computers for agents through Agent Desktop in Lazurio App
+
+*(Scope note of 2026-12-20: Lazurio App here is the existing app from `Lazurio/lazurio-app`,
+called Lazurio App (Alpha) in agent texts, which carries Agent Desktop on contract v3. The
+amendments of 0241 and 0248 of that day keep it as the one desktop app and end the
+`Lazurio/lazurio-app-v2` direction; the procedure below does not change.)*
+
+### F75 addendum of 2026-12-16 — current connection procedure
+
+On an approved Mac or Windows PC, open Agent Desktop in Lazurio App and enable control for
+your own Work Environment. Personal Environments do not support this yet. The computer opens
+the v3 channel with a short-lived hand-over from Lazurio Auth. Settings → Connections lists
+computers after their first connection. Turn control off in the app to prevent reconnection.
+The device lock and checks for old pairing records still apply.
+
+### Historical proposal and amendments (superseded connection procedures)
+
+The standalone pilot ended on 2026-12-16. The following record describes earlier designs and
+test evidence. The pairing page, key registry and v1 handshake were retired in #1050.
 
 **Proposed 2026-11-12 by the implementing agent for root decisions 0240 and 0241 (0241 in
 review, #939). Implemented in the same pull request on the Environment's side; accepted only
-when the owner accepts it.** A person's own computer (macOS, Windows) runs the utility Lazurio
-Agent Desktop (`Lazurio/lazurio-agent-desktop`). The person pairs it with an Environment once,
+when the owner accepts it.** A person's own computer (macOS, Windows) ran the prototype. The person pairs it with an Environment once,
 and while the switch in the application is on, the agents and bots of that Environment work in
 the computer's applications through MCP. 0240 sets the boundary: nothing connects into a
 personal Device, it is used only over a channel it opened itself, and the switch is its owner's.
@@ -26706,3 +26118,346 @@ main took F73 for an Organization's tools (#992), so people's computers are F75.
   pairing's write and the removed computer stays removed.
 - `tests/computers-broker.test.ts`: commands with a password and a token leave only their exit
   codes in the history.
+
+## F76 — The Platform's web: new screens on the stack of T3 Code, in a package of their own
+
+**Approved by an owner on 2026-12-26 for the screens inside Lazurio Chat (Beta).** The
+Launchpad's pages are written by hand in DOM and CSS. The screens that show inside Chat
+(F36's addendum of 2026-12-26) must look and behave like the rest of it, and take its
+changes with it, so they are written anew instead of being moved.
+
+1. **One package, `apps/web`**, in this repository: React, Tailwind, Base UI, Effect atoms and
+   `gt-react`, at the versions of the T3 Code release Chat is built on. The Launchpad's core,
+   its API and its pure rules (`src/launchpad/*-view.ts`) stay where they are and are imported;
+   how the old pages draw is not carried over. There is no second core and no beta branch.
+2. **T3 Code's components are taken over, not rewritten.** `upstream.json` names each file with
+   its hash, the release and the commit; they keep their paths, are never edited here, and
+   `scripts/upstream.ts` takes the next release. A test compares the hashes. An adapted file is
+   listed as such. The licence is in the package (MIT, `LICENSE.t3code`).
+3. **Icons are Lazurio's own**, drawn for the target design. T3's components import
+   `lucide-react`; an alias gives them Lazurio's, and Lucide's only where there is none.
+   The drawings are under MIT, for anyone to use, Lazurio Chat's repository first (an owner,
+   2026-12-27; [licensing](licensing.md)). One of them, `key`, is Lucide's.
+4. **Built by Bun into the executable**, as the shell's script is, and loaded when a screen is
+   first asked for. Nothing is added to a page of today's Launchpad. The shell's script, which
+   every app loads, takes on only `<lazurio-screen>` and its protocol (9 kB, 2 kB compressed)
+   and stays free of React.
+5. **Each screen replaces one page of the Launchpad in time.** Until then both work over the
+   same API, and an Environment without Chat's own panel sees no change.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Go on in the Launchpad's hand-written DOM | No new dependencies. Every component of Chat would be drawn a second time and drift with each release of T3; rejected |
+| Move the old pages into the package | Two ways of drawing in one screen, and the old one never ends; rejected |
+| Vite as T3 Code has it | The same tool as Chat. A second bundler beside the one that already builds the shell and the executable, for no difference in the result; not now |
+| A package shared by Chat and the Platform | One copy of the components, and a release of one waits for the other; not before the copy proves to be a burden |
+
+Costs: 24 packages in the files a screen loads (their licences are served beside them), and
+the translation generator `gt` with its dependencies in development. Taking the way back is
+removing `apps/web`, the routes in `src/launchpad/web.ts` and the workspace.
+
+### F76 addendum of 2026-12-27: the skills agents find here, read by the Launchpad
+
+Points 1, 3 and 5 are replaced by the addendum of 2026-12-29 below.
+
+The target design has a page Skills in Apps: what the person's agents can do, by the module or
+the Organization it belongs to. Nothing answered that question: the harnesses read their skills
+from files, and the Launchpad knew only those it writes itself. An owner asked for the API to
+be extended where it does not reach, with the reason recorded, and approved this route on
+2026-12-27.
+
+1. **`GET /api/skills`** answers `{ kind: "skills", groups }`. A group is a home: the
+   Organization, one of its modules (a shared Module checked out here included), the personal
+   space once it is verified as this account's, or the Folder with Lazurio's own. Each has
+   `kind`, `root` (its directory relative to the Folder), `name`, `organization`, `stone`,
+   `skills: [{ path, name, description }]` and `unread`. The homes are the catalog's, in its order
+   and under the names Apps shows; a home without a skill is left out. So is a checkout GitHub
+   refused when the last synchronization asked for it, with unsaved work in it too, and with an
+   Organization's root all its modules: the page does not offer what the person no longer
+   reaches. It is no boundary. The files stay on this Environment's disk, where its agents read
+   them, until the synchronization removes the copy (F72). Where GitHub gave no answer nothing is
+   left out, as in Apps: before the first synchronization, and where the owner of an
+   Organization's root could not be verified, which an outage says as well as an ended
+   membership.
+2. **What is read** is `.agents/skills/<name>/SKILL.md` in each home, the source every harness's
+   copy or link comes from, for the first 200 names there. The name and the description are its
+   head's (YAML), said as they are. A head without a description, or one that is not YAML, is no
+   skill a harness can choose: it is counted in `unread`, as is a file over 256 KiB, a head over
+   8 KiB, a link, and every name over the 200. One of them spoils no other.
+3. **`GET /api/skills/document?path=<path>`** answers one of them with its `text`, its `home` and
+   whether Lazurio writes it (`managed`). The path is compared with those the homes list and is
+   never opened as it came; anything else is `404`. The `text` is a small tree the Launchpad reads
+   from the Markdown with Bun's own parser (`src/launchpad/skill-text.ts`): only known tags, HTML
+   as text, a link only to `http:` or `https:`, a picture as its description. A comment is text
+   too, for an agent reads it; only the note Lazurio writes into its own skills is left out, and
+   the page says the same in words. A text deeper than 32 levels or of more than 10 000 elements
+   is one block, as it is written.
+4. **Read-only, and only for the screens.** The checkout rule of F23 (real directories and
+   regular files of the account, no link followed), no git, nothing written, no absolute path in
+   an answer. GitHub is asked only whose the personal space is, as `GET /api/content` asks it
+   (kept a minute). Both sit behind the admission of every read and answer only where a screen
+   does: without Chat's own panel in the handover they are `404`, as the screens are.
+5. **The page prepares a message.** "Use in Chat" and "Change with an agent" open a new
+   conversation with the text unsent (F36's addendum of 2026-12-26). A skill Lazurio writes
+   offers no change: an edited one stops the Folder's updates. Who wrote a skill, when, and who
+   has it is not said, because nothing verified tells it.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The text in the list | One route. 49 real skills are 347 KB of text and some 20 KB of names and descriptions, and the list is read again whenever the person comes back; rejected |
+| A field of `/api/catalog` | One read. The catalog is kept while its own directories do not change and is read on every page of the shell; the skills would slow and invalidate it; rejected |
+| Asking a harness for its list | Says exactly what one harness sees in one directory. Starts a process per home, differs between harnesses and gives no text; rejected |
+| The Markdown as plain text | Nothing to read into. A long skill with tables and code is hard to read; replaced by the tree of point 3 |
+| A Markdown library in the page, or T3 Code's own | Draws more, such as coloured code. A new dependency, T3's with a WASM archive, that draws content of repositories in the page; rejected, the runtime the Launchpad already has reads it |
+| HTML from the Launchpad | Less code in the page. Needs `dangerouslySetInnerHTML` and a sanitizer; rejected |
+
+Verified by `tests/launchpad-skills.test.ts` over a real Folder, by
+`tests/launchpad-skill-text.test.ts` for the text and its bounds, by
+`tests/launchpad-web.test.ts` for whom and where they answer, by
+`apps/web/src/screens/apps/skillsView.test.ts` and in Chromium by
+`tests/apps-screen-browser.test.ts`.
+
+### F76 addendum of 2026-12-29: skills are an Organization's, and stand in Settings
+
+Decision [0249](decision-register.md), point 11, as amended on 2026-12-29: a skill of an
+Organization lives in one place, the Organization's root repository. Whoever reads the
+repository has the skill, whoever writes into it may change it, and a change is reviewed as
+any other. An owner decided the same day that the skills leave Apps for Settings, and that
+Apps hold only the applications, their search and New app. This replaces points 1, 3 and 5 of
+the addendum of 2026-12-27; points 2 and 4 hold.
+
+1. **`GET /api/skills`** lists the Organizations of this Folder, each with the skills of its
+   root checkout, and in a Personal Environment the person's own, from their verified
+   Personalspace: the decision speaks of an Organization, and these belong to none. Skills of
+   a module, of a shared Module and of Lazurio's Folder are not listed. A group has `kind`
+   (`organization` or `personal`), `root`, `name`, `avatar` (the Organization's picture on
+   GitHub, as the shell's document names it), `skills`, `unread` and `listed`, which is `false`
+   where not even the names could be read. An Organization without a skill is there too, so
+   that the first one has where to start; a checkout GitHub refused is not.
+2. **`GET /api/skills/document?path=<path>`** answers without `managed`: nothing Lazurio writes
+   is among them.
+3. **`GET /api/skills/write?root=<root>`** answers `{ kind: "skills-write", write }`: GitHub's
+   own `permissions.push` on the Organization's root repository, by the question that already
+   decides about a Module Maintainer (`module-maintainer.ts`), asked once per repository and
+   kept as long. The repository is the one the last synchronization read of the
+   Organization's declaration. No record, no answer, another owner and a Team Environment are
+   no. It decides what the page offers and grants nothing.
+4. **The section Skills of Settings** is one searched list per Organization. A skill opens in a
+   window with its text. "Use in Chat", "Change with an agent" and "New skill" prepare a message
+   that is not sent; the last two name the root repository and its review. Whoever may not
+   write, or where that is not known, is offered "Suggest a change" alone.
+5. **The shell says which sections there are**: `settingsSections` of the class of
+   `<lazurio-screen>`, so that Chat lists Skills only over a Platform that draws them, and only
+   where the Environment has an Organization or is the person's own.
+6. **Two origins more for the pictures** of the screen Settings: `github.com`, whose address of
+   an avatar the shell's document already has, and `avatars.githubusercontent.com`, where it
+   redirects. No referrer is sent, and without the picture the section shows a sign.
+7. **The old places in Apps stay**: `skills` and `preferences` say that they are in Settings and
+   lead there, `templates` is the choice in New app, which now shows the pictures of a template
+   and what it can do.
+
+Writing a skill in the window and sending it for review from there is a next step, not part of
+this one.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The right to write as a field of the list | One read. The list would wait for GitHub, once per Organization; rejected |
+| The remote of the checkout as the repository | Works before the first synchronization. A checkout may point elsewhere than the Organization declares; rejected |
+| Chat asks the Launchpad which sections there are | No property of the element. Chat reads the Launchpad only through the shell; rejected |
+
+Verified by `tests/launchpad-skills.test.ts`, `tests/module-maintainer.test.ts`,
+`tests/launchpad-web.test.ts`, `tests/shell-screen.test.ts`,
+`apps/web/src/screens/settings/skillsView.test.ts` and in Chromium by
+`tests/apps-screen-browser.test.ts`.
+
+### F76 addendum of 2026-12-29: an application has its page in Apps
+
+An owner decided the same day that a person who works in the new Chat need not come to the old
+Launchpad at all. The menu of an application still led to the Launchpad's page of a module, and
+so did a link opened in a new tab.
+
+1. **A place of the screen is the Launchpad's own path**: `app/<organization>/<module>`, and
+   likewise a shared application and a repository with services. What is there is decided by the
+   rule the old page uses (`catalogSelection`), so nothing is named twice.
+2. **The page has what the old one has**: what the app does, its version, how it is and why, what
+   starts and stops it, its development version where a build failed (F58), its repository and
+   its log. All of it comes from the same API and the same pure rules (`module-view.ts`,
+   `catalog-view.ts`). Where something is wrong, "Fix it with an agent" prepares a message with
+   the reason; nothing is sent.
+3. **Apps say Application and the app's repository**, never module. The words are an overlay of
+   the Launchpad's catalog (`src/launchpad/app-words.ts`) under the same keys, so a rule that
+   gives a reason gives it to both. Commands, files and identifiers keep their names, and so
+   does a brief to an agent, whose skill is named so.
+4. **A link that another tab may open leads to Chat** (`/lazurio/apps?at=…`). A test asks every
+   card, row, menu and page of the screen that none leads to a page of the Launchpad.
+5. **The Dashboard comes back to `/screen/apps`.** It accepts only the Launchpad's origin, and
+   that page, opened on its own, goes on to Chat.
+
+A page of a service opens in the Environment's browser through an agent. Opening it there
+directly, as the old page does, is a next step.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Restyle the old module page | One page. It stays what people without the new Chat have, and they see no change; rejected |
+| Change the words of the catalog | No overlay. The old pages would speak of applications between menus that speak of modules; rejected |
+| A dialog over the cards | No new place. A person could not return to it or send its address; rejected |
+
+Verified by `apps/web/src/screens/apps/appPage.test.ts`, `tests/app-words.test.ts` and in
+Chromium by `tests/apps-screen-browser.test.ts`.
+
+## F77 — The workshop: a working copy for each task, and a status that measures before anything deletes
+
+**Proposed 2026-12-29 by the implementing agent for root decision 0242** (its amendment of the
+same day: the workshop). Nothing starts the clean-up on its own yet, and the rules agents read do
+not name the workshop yet (0049, "The place of worktrees"), so it holds only what somebody made
+there by the command.
+
+1. **The place is `<Folder>/workshop/<task>/<repository>`**, private to the account. A marker,
+   `.lazurio-workshop.json`, says that Lazurio created it; a folder of that name without the
+   marker is somebody else's and is neither used nor read. `.lazurio-task.json` keeps the T3 Code
+   threads a task was created from, for the later question whether its Chat is running. It is
+   written before the first copy is made. A task whose record is missing or damaged stays, and a
+   later create does not replace the record: nobody would know that an earlier Chat is missing.
+2. **`lazurio workshop create <checkout> --task <name>`** makes a Git worktree of a primary
+   checkout. A branch that is on GitHub is continued from there, so a cleaned task goes on; a new
+   one starts from the default branch GitHub names. A branch with commits GitHub lacks is taken as
+   it is, and one that is only behind is fast-forwarded. There is no reset and no force. A path
+   that merely lies inside another repository is refused, because its copy would be of the wrong
+   one.
+3. **`lazurio workshop status`** says what the clean-up would do. A merged task is one whose
+   every checkout stands exactly on the head of a merged pull request, has no change, no ignored
+   file of its own, no other branch or stash of a clone that GitHub lacks, and no loose file beside
+   it; any other goes after 7 days without a change. What would be lost is counted: changed files,
+   ignored files, commits no remote branch holds, stashes of a clone, loose files. An ignored folder
+   counts unless its name is one that an installation, a build or a test run makes again
+   (`node_modules`, `dist`, `.cache` and the like; the list is `isRemade`).
+4. **What keeps a task:** a Chat that asked for its copy and is running or could not be asked; an
+   enabled scheduled task of the Chat that names it or goes on in one of its threads; a process of the account that stands in it, runs from it, has a file of
+   it open or names it in its command; a user unit, timer or crontab line that names it; a Git lock;
+   a document or video outside a code checkout; another file system mounted inside; and anything
+   that could not be read or that Git did not answer. A unit, their folder or a crontab that cannot
+   be read keeps every task, because nobody knows what it refers to; no crontab is an answer. A symbolic link in a task is never followed. Among the
+   units a linked unit or drop-in folder is read as systemd reads it, and where the link leads counts
+   as a reference. When GitHub
+   does not answer, nothing counts as merged. Looking at a copy takes no optional Git lock, so it
+   does not count as work.
+5. **The Organization's setting** is `settings.workshop` of its `lazurio.organization.json`:
+   `clean_up` (boolean) and `idle_days` (1 to 365), each optional; what is absent is Lazurio's own, on
+   and 7 days. It reaches an Environment as every other setting (F45) and governs the Organization's
+   Environments only. The status measures by the period and says when the clean-up is turned off;
+   merged work does not wait for the period. An Organization writes it only once all its Environments
+   and its Dashboard know it, because to an older reader the whole section is invalid and it keeps
+   the settings it applied last.
+6. **`--existing`** measures the worktrees in the Organizations' `.worktrees/` by the same rules, to
+   learn how people work before the clean-up is turned on. The clean-up will not touch them.
+
+The Chat is asked through T3 Code's own command (`t3 thread read`) and API
+(`scheduledTasks.subscribe`), with a session that may only read, lives two minutes and is revoked
+after the look; its database is never opened. A state this version does not know counts as running,
+an answer it does not understand as unknown, and a Chat that does not answer about its tasks keeps
+every task. The last change of a Chat's thread counts as activity. An Environment without T3 Code has
+no Chat to ask. A client that is not T3 Code (a desktop application over SSH) is seen by its processes and by
+the files it changes.
+
+**The clean-up is `lazurio workshop clean`**, the only code that deletes in the workshop
+(`src/workshop/clean.ts`). It has no option to force a task out or to choose another period. One runs
+at a time. For each task the status would delete, it
+
+1. takes the lock that `create` takes too and asks everything once more: files, Git, processes,
+   units, the Chat and its tasks (merged pull requests are asked once in a run; a merge stays true);
+2. renames the task aside, so that nobody enters it by its path, and looks again at what could have
+   slipped in: a process inside, a mount, a file changed since step 1. Any of them brings it back;
+3. writes the record (`workshop/.lazurio-cleaned.jsonl`: time, task, size, why, how much was lost and
+   which worktrees they were; not a copy). Without the record nothing is deleted;
+4. renames it once more to say that it was decided and looks for a process, a mount or a newer
+   file; whoever is inside keeps a working copy, because its worktrees are still listed. Then it
+   takes exactly its worktrees off their repositories' lists, never a branch, and asks Git whether
+   they are off. A repository that is gone has no list; one that cannot be reached, or whose list
+   cannot be read whole, leaves the task not finished. It looks a last time and deletes the task.
+   Links are removed, not followed.
+
+A clean-up cut off before step 4 leaves `.checking-<task>.<id>`, which the next one puts back and
+judges anew. Whatever stops step 4, also Git that does not answer or somebody who went in, leaves
+`.removing-<task>.<id>`; the next one goes through the whole step again by the record, and without
+its record leaves it. Until then the task is named as not finished, never as deleted. Somebody who goes in after the
+worktrees were taken off keeps the files, but Git no longer works in them. A process that opens a
+file by another way in the moment between the last look and the deletion loses it; the lock, the rename and the rest of a Chat
+make that moment short, not impossible. A folder of the same disk mounted inside a task looks like
+any other folder, so mounts are read from the kernel's list. A clone in a task stays while a worktree
+made from it lies elsewhere, and while its list of them cannot be read. The status ends with what was deleted lately.
+
+**Before it starts on its own:** measuring at other Organizations and a trial in which a tester tries
+to make it delete live work or leave the workshop. Processes that do not let the account read them
+(the service manager, an SSH or GPG agent) are listed, not guessed at.
+
+**Measured 2026-12-29** on one hosted Work Environment with `--existing`: 193 worktrees, 21.9 GiB;
+53 would go, 3.2 GiB, 23 of them with something that is nowhere else. All 53 were compared with
+`git status`, `du`, `find`, `fuser` and the pull requests themselves and agreed. The first published
+run said 111 and 23: it took a folder that holds several worktrees one level deeper for a single
+one, so that one recent file kept them all. The Environment had been cleaned by hand the day before,
+so this says little about the space to gain.
+
+| Alternative (0257) | Trade-off / disposition |
+| --- | --- |
+| T3 Code's own clean-up of worktrees | Exists. It knows only the worktrees T3 made for a thread, and Lazurio's threads have none; its checks were the model |
+| `systemd-tmpfiles` with an age | Standard and installed. It knows ages, not merged pull requests, unpushed commits or a unit that refers to a path; rejected |
+| `git worktree prune`, `git maintenance` | Remove records of copies that are already gone, never a copy; `worktree add` and `worktree remove` are used |
+| A full clone for each task | Independent of the primary checkout. Every task would hold the whole history; rejected |
+
+Verified by `tests/workshop.test.ts` and `tests/workshop-clean.test.ts` on real Git repositories and by `tests/t3-links-rpc.test.ts`.
+
+## F78 — What has to keep running: installed from a repository, listed by the service manager itself
+
+**Proposed 2026-12-29 by the implementing agent for root decision 0242** (its amendment of the
+same day: helper scripts). Scripts that run regularly had their only copy in somebody's Documents
+or in a worktree, and stopped with the first clean-up of that folder. The rules agents read do not
+name the command yet, and nothing is moved to it by this decision.
+
+1. **The original is a folder of a repository** in the Folder, with `lazurio.service.json`: its
+   name, one line of description, the program with its arguments and, for a regular run, a systemd
+   calendar expression. Without one the program keeps running. The file is taken whole or not at
+   all: a key this version does not know may be a condition it would not keep.
+2. **`lazurio service install <folder>`** installs what is published on the repository's default
+   branch, asked of GitHub at that moment. Local changes, another branch and a worktree are never a
+   source. The committed bytes are compared after they are written. A link, a submodule, over 500
+   files or over 50 MB is refused.
+3. **The copy is `<Folder>/services/<name>`**, read-only, so a program that keeps its data beside
+   itself fails on its first run instead of losing them later. Its data belong in the directory
+   named by `LAZURIO_SERVICE_DATA`, under `~/.local/state/lazurio/services`, which no command of
+   this group deletes.
+4. **The list is the units.** Each service is a systemd user unit `lazurio-service-<name>`, with a
+   timer when it has a schedule, and the unit records the Folder, checkout, folder, branch and
+   commit it came from. There is no second list that could disagree with what runs, and it outlives
+   the copies: `lazurio service restore` brings a deleted copy back at the commit it had. A unit
+   without Lazurio's first line is somebody else's.
+5. **Nothing updates on its own.** `install` again brings the newest published version and `list`
+   says when the checkout knows one. The person who installs a service decides what runs here; a
+   merge in a repository must not become a command in every Environment (the reason F73 keeps
+   commands out of the Organization's settings).
+6. **A copy changed by hand is never overwritten or deleted.** `install` and `restore` name it and
+   `remove` leaves it.
+7. **An installation is recorded before its first change** and the record goes only after systemd
+   runs the result. A run that stopped in between, or that systemd refused, is therefore known:
+   `list` says so, `install` and `restore` finish it, with a reload and a restart, even when the
+   source moved on in the meantime. The record also names the two temporary folders the
+   installation may use beside the copies. Only those are ever cleared.
+8. **It runs as the person**, with their rights, as an agent does in the Environment (0172). The
+   limits of a declaration protect the machine from a program that grew; they are not a sandbox.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Plain systemd units written by each agent | What there was: nobody knows where the original is, and the unit points at a folder that somebody deletes |
+| `systemctl --user link` to the file in the checkout | Follows whatever branch and local change the checkout has; rejected |
+| The Chat's scheduled tasks | They start an agent and cost a turn; a script every minute is not one |
+| Declared in the Organization's settings and installed everywhere | Every write to the Organization's repository becomes a command in all its Environments; rejected as in F73 |
+| A registry file of installed services | A second authority beside systemd; rejected |
+
+**Verification.** `tests/service.test.ts` with real Git repositories and a stand-in for systemd:
+installed bytes and rights, nothing local installed, a newer version only when asked, restored
+after the whole folder was deleted, at the version it had, a hand-made change kept through
+install, restore and remove, data kept, a timer turned into a running program and back, somebody
+else's unit and folder left alone, an update stopped between the copy and the units and one refused
+by systemd at each step finished by the next command, other people's files with similar names kept,
+GitHub not answering. On a real systemd user manager (Linux x64, 2026-12-29): a timed, a running and a failing
+service installed, listed, their copies deleted and restored, and removed; `%` and `$` in arguments
+arrived as written. Not verified: a service in an installed release, and another architecture.

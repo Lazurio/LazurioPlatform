@@ -25,8 +25,8 @@ import {
   moduleStackProfile,
   personalModulePortPool,
   planModuleScaffold,
+  replaceModuleSlotText,
   reservedModuleSlugs,
-  scaffoldBunVersion,
   scaffoldZodVersion,
   stackProfilesRelease,
   stackProfileUrl,
@@ -53,8 +53,8 @@ import {
 // the module manifest, each app's runtime and preparation, and the catalog.
 // Synthetic names only.
 
-const posixTest = test.skipIf(!["darwin", "linux"].includes(process.platform));
-const versions = { bun: scaffoldBunVersion, ...defaultScaffoldVersions };
+// A fixed Bun, so the plans below stay the same when Lazurio carries another.
+const versions = { bun: "1.4.4", ...defaultScaffoldVersions };
 const pool = { start: 24_000, end: 24_099 };
 const organization = {
   kind: "organization",
@@ -158,17 +158,27 @@ function file(result: ModuleScaffoldPlan, path: string): string {
 // 31f3b466… (bun-service) and 69047960… (python-uv). Its AGENTS.md names the
 // Application host's socket beside host and port, so `none` changes too;
 // before it `none` was 3b74e3ee…, the root's hash.
+// Since the stack profiles' release 2027.06 (module-kit v0.10.0, the view
+// preview of a Module version) every stack with an app pins v0.10.0 and every
+// Bun stack names 2027.06; `none` does not change. Before it they were
+// 4fef3745… (vite-react), a9424311… (astro), c6eda586… (astro-starlight),
+// d03a9f04… (bun-service) and 422fc0c4… (python-uv).
+// Since the stacks whose fresh Module is ready-for-live get the job
+// lazurio-readiness (#1463) vite-react, astro and astro-starlight change;
+// bun-service, python-uv and `none` do not. Before it they were 57fb9d48…
+// (vite-react), ed478c65… (astro), 1c8200b9… (astro-starlight) and 3c90edf5…
+// (the plan with a display name and a Team).
 const rootTreeHashes: Readonly<Record<string, string>> = {
   "vite-react":
-    "sha256:4fef3745494099ba0a381dacfe26422bc06bdd4b255b0e109865113bf94c23f0",
+    "sha256:cfe393e4eef24e73cd8d761234e5fc60ea64ed04ee7cea2bd5e8672f73be764e",
   astro:
-    "sha256:a9424311988aba58796a2920da49e314e88e04da2d351565b1d50cb72df37c53",
+    "sha256:84afef813a1839d662cfa4b79d992877512fc1f16df183fbb45a70e13191ac12",
   "astro-starlight":
-    "sha256:c6eda58665f6399c9035c2630224bb7228caf34f52fc9915f195f80ff7014519",
+    "sha256:e731e756351b5d4ab6cf200d9933e073daaf52f0c76f9b8b3d6cb55ed45452c8",
   "bun-service":
-    "sha256:d03a9f04ef657ff48b2c89190e12c5e57cf590735dde2d39a02e09ddf0981f50",
+    "sha256:77fce594701ef55cd0ced17d16fcfd8fb5b24f80e698c548adfec9b2990002ff",
   "python-uv":
-    "sha256:422fc0c419dfa009689ed8e488a4ce7d3d3b8b0c2cbc7d9cfdb39e0c50ad992f",
+    "sha256:378c581446dbbc5738ab08bf3b303ee7ef9389ae1d856a903c8eb902e0bdced2",
   none: "sha256:d67ab2deff0ec7e285350db6b9bf929630b3a9b6ee5dd7f7f993f7649d24190d",
 };
 
@@ -181,7 +191,7 @@ describe("planModuleScaffold, the Organization form", () => {
     expect(
       plan({ displayName: "Zákaznický portál", teams: ["web"] }).treeHash,
     ).toBe(
-      "sha256:6a505ee7251ee40425853e576ea2afb9c2604f6ba47b9482cb04ba6a4d7ae845",
+      "sha256:bf438419f3b57000ed7d548c9ada44327ad7b1ce089f0cf3a7f00b139208852f",
     );
   });
 
@@ -382,7 +392,7 @@ describe("planModuleScaffold, every stack", () => {
           ]),
         );
         const packageJson = JSON.parse(file(result, "app/v1/package.json"));
-        expect(packageJson.packageManager).toBe(`bun@${scaffoldBunVersion}`);
+        expect(packageJson.packageManager).toBe(`bun@${versions.bun}`);
         const runtime = parseAppRuntime(packageJson.lazurio.runtime);
         expect(runtime.id, label).toBe(
           `${owner === "organization" ? "acme" : "personalspace"}-x-${stack}-v1`,
@@ -761,6 +771,105 @@ describe("insertModuleSlotText", () => {
   });
 });
 
+describe("an Organization's root-level application slot (#1436)", () => {
+  test("placement root: the slot and its data at the root's own paths, never for a person", () => {
+    const result = plan({
+      slug: "mission-control",
+      placement: "root",
+      teams: ["core"],
+      data: true,
+    });
+    expect(result.modulePath).toBe("mission-control");
+    expect(result.slot).toMatchObject({
+      path: "mission-control",
+      slug: "mission-control",
+      space: "root",
+      git: {
+        url: "git@github.com:AcmeHQ/mission-control.git",
+        branch: "main",
+      },
+    });
+    expect(result.data?.repository).toBe("mission-control-data");
+    expect(result.data?.slot).toMatchObject({
+      path: "mission-control/db",
+      slug: "mission-control-data",
+      materialization: "repository_db_mount",
+      git: {
+        url: "git@github.com:AcmeHQ/mission-control-data.git",
+        branch: "v3",
+      },
+    });
+    expect(
+      plan({ slug: "design-system", placement: "root", stack: "none" }).slot
+        .path,
+    ).toBe("design-system");
+    // Only the root-level applications, and only an Organization's.
+    expectCode(
+      () => plan({ slug: "infra", placement: "root" }),
+      "reserved_slug",
+    );
+    expectCode(
+      () => plan({ slug: "portal", placement: "root" }),
+      "reserved_slug",
+    );
+    expectCode(
+      () => personal({ slug: "mission-control", placement: "root" }),
+      "invalid_owner",
+    );
+    // A workspace module still never takes one.
+    expectCode(() => plan({ slug: "design-system" }), "reserved_slug");
+  });
+
+  test("replaceModuleSlotText writes the slot over the declared one and keeps every other byte", () => {
+    const text = [
+      "{",
+      '  "module_slots": [',
+      '    { "path": "workspace/billing" },',
+      "    {",
+      '      "path": "mission-control",',
+      '      "status": "planned_slot"',
+      "    },",
+      '    { "path": "mission-control/db" }',
+      "  ]",
+      "}",
+      "",
+    ].join("\n");
+    const slot = {
+      path: "mission-control",
+      status: "active",
+      teams: ["core"],
+    };
+    const next = replaceModuleSlotText(text, slot);
+    expect(next).toBe(
+      text.replace(
+        '{\n      "path": "mission-control",\n      "status": "planned_slot"\n    }',
+        '{\n      "path": "mission-control",\n      "status": "active",\n      "teams": [\n        "core"\n      ]\n    }',
+      ),
+    );
+    // Never a second slot of a path, never a slot that is not declared.
+    expectCode(
+      () =>
+        replaceModuleSlotText(text, {
+          path: "design-system",
+          status: "active",
+        }),
+      "manifest_insert_failed",
+    );
+    const twice = text.replace(
+      '{ "path": "workspace/billing" }',
+      '{ "path": "mission-control" }',
+    );
+    expectCode(
+      () => replaceModuleSlotText(twice, slot),
+      "manifest_insert_failed",
+    );
+    expectCode(
+      () => replaceModuleSlotText("not json", slot),
+      "manifest_invalid",
+    );
+  });
+});
+
 describe("insertModulePortPoolText", () => {
   test("declares the pool right before module_slots and keeps every other byte", () => {
     const next = insertModulePortPoolText(
@@ -889,8 +998,8 @@ describe("a new module and its stack profile", () => {
             /^github:Lazurio\/[a-z-]+#v\d+\.\d+\.\d+$/.test(version),
           `${stack}: ${name} ${version}`,
         ).toBe(true);
-      expect(pkg.packageManager).toBe(`bun@${scaffoldBunVersion}`);
-      expect(pins["@types/bun"], stack).toBe(scaffoldBunVersion);
+      expect(pkg.packageManager).toBe(`bun@${versions.bun}`);
+      expect(pins["@types/bun"], stack).toBe(versions.bun);
       expect(pins["@biomejs/biome"], stack).toBe("2.6.4");
       expect(pins, stack).toMatchObject({
         ...profileTools[profile ?? ""],
@@ -935,7 +1044,6 @@ describe("the Platform reads a generated personal module", () => {
   let parent = "";
   let folder = "";
   beforeAll(async () => {
-    if (!["darwin", "linux"].includes(process.platform)) return;
     parent = await realpath(await mkdtemp(join(tmpdir(), "module-scaffold-")));
     folder = join(parent, "Lazurio");
     await initializeFolder(
@@ -987,53 +1095,50 @@ describe("the Platform reads a generated personal module", () => {
     return moduleRoot;
   }
 
-  posixTest(
-    "every stack is listed as personalspace/<module>; a Bun app is executable and its default app is read",
-    async () => {
-      const roots = new Map<string, string>();
-      for (const stack of moduleScaffoldStacks)
-        roots.set(
-          stack,
-          await materialize(personal({ stack, slug: `notes-${stack}` })),
-        );
-      const catalog = await readFolderCatalog(folder, heldBy("example"));
-      // No output names a personal module's owner: not its login (its
-      // runtime id is `personalspace-<slug>-v1`), not its directory.
-      expect(JSON.stringify(catalog.personalspace)).not.toContain("example");
-      const listed = new Map(
-        (catalog.personalspace?.modules ?? []).map((module) => [
-          module.module,
-          module,
-        ]),
+  test("every stack is listed as personalspace/<module>; a Bun app is executable and its default app is read", async () => {
+    const roots = new Map<string, string>();
+    for (const stack of moduleScaffoldStacks)
+      roots.set(
+        stack,
+        await materialize(personal({ stack, slug: `notes-${stack}` })),
       );
-      for (const stack of moduleScaffoldStacks) {
-        const module = listed.get(`notes-${stack}`);
-        expect(module?.organization, stack).toBe("personalspace");
-        if (stack === "none") {
-          expect(module?.reason).toBe("no-app");
-          continue;
-        }
-        if (stack === "python-uv") {
-          // The plan's warning: listed, not startable until the uv adapter.
-          expect(module?.reason).toBe("default-app-invalid");
-          continue;
-        }
-        expect({
-          stack,
-          executable: module?.executable,
-          reason: module?.reason,
-        }).toEqual({
-          stack,
-          executable: true,
-          reason: undefined,
-        });
-        const application = await readModuleApplication(
-          roots.get(stack) as string,
-        );
-        expect(application.kind, stack).toBe("declared-runtime-plan");
+    const catalog = await readFolderCatalog(folder, heldBy("example"));
+    // No output names a personal module's owner: not its login (its
+    // runtime id is `personalspace-<slug>-v1`), not its directory.
+    expect(JSON.stringify(catalog.personalspace)).not.toContain("example");
+    const listed = new Map(
+      (catalog.personalspace?.modules ?? []).map((module) => [
+        module.module,
+        module,
+      ]),
+    );
+    for (const stack of moduleScaffoldStacks) {
+      const module = listed.get(`notes-${stack}`);
+      expect(module?.organization, stack).toBe("personalspace");
+      if (stack === "none") {
+        expect(module?.reason).toBe("no-app");
+        continue;
       }
-    },
-  );
+      if (stack === "python-uv") {
+        // The plan's warning: listed, not startable until the uv adapter.
+        expect(module?.reason).toBe("default-app-invalid");
+        continue;
+      }
+      expect({
+        stack,
+        executable: module?.executable,
+        reason: module?.reason,
+      }).toEqual({
+        stack,
+        executable: true,
+        reason: undefined,
+      });
+      const application = await readModuleApplication(
+        roots.get(stack) as string,
+      );
+      expect(application.kind, stack).toBe("declared-runtime-plan");
+    }
+  });
 });
 
 describe("planModuleScaffold with data (--data)", () => {

@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import { appsHelp, runAppsCommand } from "./agent-entry/cli";
 import { runBrainSetup } from "./brain/at-start";
 import { brainHelp, runBrainCommand } from "./brain/cli";
+import { browserBuildHelp, runBrowserBuildCommand } from "./browser/build-cli";
 import {
   browserCommandWithoutNotice,
   browserHelp,
@@ -21,12 +22,12 @@ import {
   isContentCommand,
   runContentCommand,
 } from "./content/cli";
+import { deviceHelp, runDeviceCommand } from "./device/cli";
 import { doctorHelp, runDoctorCommand } from "./doctor/cli";
 import { executorHelp, runExecutorCommand } from "./executor/cli";
 import { filesHelp, runFilesCommand } from "./files/cli";
 import { FolderAdoptionError } from "./folder/handover-layout";
 import { initializeFolder } from "./folder/initialize-folder";
-import { inspectLegacyPaths } from "./folder/inspect-legacy-paths";
 import { inspectProfileChange } from "./folder/inspect-profile-change";
 import {
   folderInstructionsHelp,
@@ -39,6 +40,7 @@ import {
   inspectOwnedDirectory,
 } from "./folder/owned-directory";
 import { executionOs } from "./folder/platform";
+import { presetPurpose } from "./folder/presets";
 import { previewFolder } from "./folder/preview";
 import { parseFolderProfile } from "./folder/profile";
 import { resumeInitialization } from "./folder/resume-initialization";
@@ -116,14 +118,20 @@ import {
   catalogHelp,
   runCatalogCommand,
 } from "./organizations/cli";
-import { inspectOrganizationConversion } from "./organizations/inspect-conversion";
 import { readOrganizationApplications } from "./organizations/read-applications";
 import {
   RoleUsageError,
   roleHelp,
   runOrganizationRoleCommand,
 } from "./organizations/role-cli";
+import { routeHelp, runOrganizationRoute } from "./organizations/route";
+import {
+  runOrganizationSkillsCommand,
+  SkillsUsageError,
+  skillsHelp,
+} from "./organizations/skills-cli";
 import { recoverHelp, recoverySource, runRecoverCommand } from "./recover/cli";
+import { runServiceCommand, serviceHelp } from "./service/cli";
 import { runThemeCommand, themeHelp } from "./theme/cli";
 import { runToolsCommand, ToolsUsageError, toolsHelp } from "./tools/cli";
 import { openedView } from "./tools/sign-in-page";
@@ -148,8 +156,17 @@ import { selectActivator } from "./update/launchpad-activation";
 import { layout } from "./update/layout";
 import { detectServiceControl } from "./update/service-control";
 import { runVaultCommand, vaultHelp } from "./vault/cli";
+import { runWorkshopCommand, workshopHelp } from "./workshop/cli";
 
 // Update commands return their own typed output and stable exit status.
+/** A command whose output is a file's exact bytes (`lazurio device`): written
+ * as it is, without the newline console.log would add (#1419). */
+function emitExact(output: CommandOutput): number {
+  if (output.stdout) process.stdout.write(output.stdout);
+  if (output.stderr) process.stderr.write(output.stderr);
+  return output.code;
+}
+
 function emit(output: CommandOutput): number {
   if (output.stdout) console.log(output.stdout);
   if (output.stderr) console.error(output.stderr);
@@ -199,7 +216,6 @@ async function installedLaunchpad(explicitBase: string, folder: string) {
     buddySignalAtStart: buddySignalProcess({
       path: process.env.PATH,
       home: process.env.HOME,
-      platform: process.platform,
     }),
     // ChatGPT's apps in the operator's Codex (decision F42's addendum of
     // 2026-10-27): exactly where it sets Executor up.
@@ -368,6 +384,18 @@ export async function runCli(args: string[]): Promise<number> {
     return emit(await runRecoverCommand(args.slice(1)));
   // Its answer already says whether an update is available.
   if (args[0] === "doctor") return emit(await runDoctorCommand(args.slice(1)));
+  // Only the requested payload or a closed error code, no update diagnostics.
+  if (
+    args[0] === "organization" &&
+    (args[1] === "directory" ||
+      args[1] === "target" ||
+      args[1] === "instructions")
+  ) {
+    const result = await runOrganizationRoute(args);
+    if (result.code === 0) console.log(result.stdout);
+    else console.error(result.stderr);
+    return result.code;
+  }
   const code = await runOtherCommand(args);
   // Every other command ends with the one-line notice (docs/update.md
   // "Surfaces"): from `last-check.json` only, on stderr, never the network.
@@ -375,6 +403,7 @@ export async function runCli(args: string[]): Promise<number> {
   // service and the default browser (root decision 0201 point 5).
   if (
     args[0] !== "launchpad" &&
+    args[0] !== "device" &&
     !(args[0] === "browser" && browserCommandWithoutNotice(args.slice(1)))
   ) {
     const notice = await noticeAfterCommand();
@@ -387,24 +416,10 @@ async function runOtherCommand(args: string[]): Promise<number> {
   // The link alone on stdout; the notice follows on stderr.
   if (args[0] === "chat")
     return emit(await runChatCommand(args.slice(1), processContext()));
-  // Buddy's chat (decision F61), his state and his sign-in (decision F63):
-  // JSON on stdout; a running sign-in writes each state as it changes, and
-  // Ctrl-C cancels it.
-  if (args[0] === "buddy") {
-    const interrupt = new AbortController();
-    const onInterrupt = () => interrupt.abort();
-    if (args[1] === "sign-in") process.once("SIGINT", onInterrupt);
-    try {
-      return emit(
-        await runBuddyCommand(args.slice(1), {
-          ...processContext(),
-          signal: interrupt.signal,
-        }),
-      );
-    } finally {
-      process.removeListener("SIGINT", onInterrupt);
-    }
-  }
+  // Buddy's chat (decision F61), his state (decision F63) and his persona:
+  // JSON on stdout.
+  if (args[0] === "buddy")
+    return emit(await runBuddyCommand(args.slice(1), processContext()));
   // The Environment's theme (root decision 0208): its JSON on stdout.
   if (args[0] === "theme")
     return emit(await runThemeCommand(args.slice(1), processContext()));
@@ -412,6 +427,15 @@ async function runOtherCommand(args: string[]): Promise<number> {
   // view unit runs until it is stopped.
   if (args[0] === "browser" && args[1] === "serve")
     return runViewService(args.slice(2), process.env);
+  // Which Chrome the Environment browser is, and its change (decision F38's
+  // addendum of 2026-12-29): the steps go to stderr.
+  if (args[0] === "browser" && args[1] === "build")
+    return emit(
+      await runBrowserBuildCommand(args.slice(2), {
+        ...processContext(),
+        progress: (line) => console.error(line),
+      }),
+    );
   // The Environment browser (decision F38): a thread's window and the link to
   // its view.
   if (args[0] === "browser")
@@ -432,6 +456,10 @@ async function runOtherCommand(args: string[]): Promise<number> {
         progress: (line) => console.error(line),
       }),
     );
+  // The agent on the user's own computer (LZD-0067): read-only context over
+  // SSH, the tool that every release updates.
+  if (args[0] === "device")
+    return emitExact(await runDeviceCommand(args.slice(1), processContext()));
   // People's computers for agents (decision F75): the list and removal.
   if (args[0] === "computer")
     return emit(await runComputerCommand(args.slice(1), processContext()));
@@ -476,6 +504,24 @@ async function runOtherCommand(args: string[]): Promise<number> {
   if (args[0] === "files")
     return emit(
       await runFilesCommand(args.slice(1), {
+        ...processContext(),
+        cwd: process.cwd(),
+      }),
+    );
+  // The workshop (decision 0242): a working copy for a task, what its clean-up
+  // would do, and the clean-up, which nothing starts on its own yet.
+  if (args[0] === "workshop")
+    return emit(
+      await runWorkshopCommand(args.slice(1), {
+        ...processContext(),
+        cwd: process.cwd(),
+      }),
+    );
+  // Scripts and programs that have to keep running here (decision 0242),
+  // installed from a repository.
+  if (args[0] === "service")
+    return emit(
+      await runServiceCommand(args.slice(1), {
         ...processContext(),
         cwd: process.cwd(),
       }),
@@ -637,6 +683,20 @@ async function runOtherCommand(args: string[]): Promise<number> {
       return 2;
     }
   }
+  if (args[0] === "organization" && args[1] === "skills") {
+    try {
+      const { code, text } = await runOrganizationSkillsCommand(
+        args,
+        processContext(),
+      );
+      console.log(text);
+      return code;
+    } catch (error) {
+      if (!(error instanceof SkillsUsageError)) throw error;
+      console.error(`${error.message}\n${skillsHelp}`);
+      return 2;
+    }
+  }
   if (args[0] === "organization" || args[0] === "module") {
     try {
       const { code, text } = await runCatalogCommand(args, processContext());
@@ -648,24 +708,7 @@ async function runOtherCommand(args: string[]): Promise<number> {
       return 2;
     }
   }
-  if (args[0] === "legacy-paths-inspect") {
-    const { values, tokens } = parseArgs({
-      args: args.slice(1),
-      strict: true,
-      tokens: true,
-      options: { home: { type: "string" } },
-    });
-    if (!values.home || tokens.length !== 1)
-      throw new Error("One explicit home fixture required");
-    const result = await inspectLegacyPaths(values.home);
-    console.log(JSON.stringify(result));
-    return result.kind === "observed" ? 0 : 2;
-  }
-  if (
-    ["organization-inspect", "organization-conversion-preview"].includes(
-      args[0] ?? "",
-    )
-  ) {
+  if (args[0] === "organization-inspect") {
     const { values, positionals, tokens } = parseArgs({
       args: args.slice(1),
       strict: true,
@@ -674,14 +717,9 @@ async function runOtherCommand(args: string[]): Promise<number> {
     });
     if (!values.directory || positionals.length !== 0 || tokens.length !== 1)
       throw new Error("One explicit Organization directory required");
-    const result =
-      args[0] === "organization-conversion-preview"
-        ? await inspectOrganizationConversion(values.directory)
-        : await readOrganizationApplications(values.directory);
+    const result = await readOrganizationApplications(values.directory);
     console.log(JSON.stringify(result));
-    return ["applications-observed", "conversion-draft"].includes(result.kind)
-      ? 0
-      : 2;
+    return result.kind === "applications-observed" ? 0 : 2;
   }
   if (args.length === 1 && args[0] === "app-request") {
     const request = await readApplicationRequest(Bun.stdin.stream());
@@ -709,17 +747,14 @@ async function runOtherCommand(args: string[]): Promise<number> {
     console.log(`Lazurio — Folder profiles
 
 folder-preview --folder <absolute Folder directory>
-  --access <local|remote> --purpose <human|buddy|ai_colleague>
-  --locale <cs|en> --detail <concise|technical>
-  --coordination <direct|coordinator>
+  --access local --locale <cs|en> --detail <concise|technical>
 
-All five choices are required. OS is detected in the Environment that runs the command.
-Alternatively supply --profile <JSON> instead of the five profile choices.
+Supply all three options or a complete --profile <JSON>.
 Optional --previous-digest <sha256> is inventory input, not proof of ownership.
 The directory must already exist and be caller-owned, non-shared and stable.
 No files are written by folder-preview. No command installs or migrates Lazurio.
-profile-preview uses the same profile choices and --folder, plus required
---expected-revision <positive integer>. It reads existing .lazurio state and
+profile-preview takes the same options with --access matching the preset (local or
+remote) and --expected-revision <positive integer>. It reads existing .lazurio state and
 creates/removes only its operation lock. It does not apply the proposed change.
 Both profile commands accept optional --preset <name> to change the workspace preset
 within what the recorded Environment handover allows; omitted keeps the current preset.
@@ -788,26 +823,16 @@ Without a Launchpad: {organizationDirectory, operation, selection} with operatio
 status or stop addresses an application owned by the systemd user manager directly,
 through the same core, runner and coordination lock. Where applications are
 session-scoped it answers launchpad-required; it never starts or prepares anything.
-open returns the local URL in the Environment that runs it; it does not launch a browser or tunnel.
-Native Windows filesystem inspection is not yet qualified.`);
-    console.log(`legacy-paths-inspect --home <absolute owned home directory>
-Read-only macOS inventory of Lazurio, Conglomerate and Conglomerate_GEN3 paths.
-No implicit home discovery, content inspection, locks, moves or migration approval.
-Exit 0 means observations available, NOT that migration is safe; 2 means blocked.
-organization-inspect --directory <canonical Organization directory>
+open returns the local URL in the Environment that runs it; it does not launch a browser or tunnel.`);
+    console.log(`organization-inspect --directory <canonical Organization directory>
 Read declared workspace applications without executing scripts or querying GitHub.
 Requires canonical Organization and module inventory documents; no GEN3 fallback.
 Output is local declaration evidence, not access, readiness or permission to launch.
-Per-module conflicts remain explicit even when other modules are observed.
-organization-conversion-preview --directory <legacy Organization directory>
-Preview only: canonical Organization adoption is decided upstream (decision 0145).
-Reads legacy declarations and inventory; outputs a lossless canonical JSON draft only.
-Refuses an occupied canonical target, conflicting declarations or observed drift.
-No files, locks, provider requests or applications are created. Output may contain
-private Organization metadata: keep it in the owning scope, not public logs.
-This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 blocked.`);
+Per-module conflicts remain explicit even when other modules are observed.`);
     console.log(catalogHelp);
     console.log(roleHelp);
+    console.log(skillsHelp);
+    console.log(routeHelp);
     console.log(checkHelp);
     console.log(contentHelp);
     console.log(moduleHelp);
@@ -819,14 +844,18 @@ This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 
     console.log(buddyHelp);
     console.log(themeHelp);
     console.log(browserHelp);
+    console.log(browserBuildHelp);
     console.log(appsHelp);
     console.log(filesHelp);
+    console.log(workshopHelp);
+    console.log(serviceHelp);
     console.log(folderInstructionsHelp);
     console.log(integrationsHelp);
     console.log(vaultHelp);
     console.log(executorHelp);
     console.log(brainHelp);
     console.log(computerHelp);
+    console.log(deviceHelp);
     console.log(githubHelp);
     console.log(machineHelp);
     return 0;
@@ -853,6 +882,10 @@ This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 
       purpose: { type: "string" },
       locale: { type: "string" },
       detail: { type: "string" },
+      // Without effect. An updater of a release before base-instructions-226
+      // runs this version's `profile-update` with it (refresh-needed.ts), so
+      // refusing it would fail the Folder refresh of that update. It goes
+      // once no installation updates from such a release.
       coordination: { type: "string" },
     },
   });
@@ -1095,25 +1128,22 @@ This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 
     throw new Error("Explicit expected revision required");
   const folder = values.folder;
   if (!folder) throw new Error("Explicit --folder required");
-  const axes = {
-    access: values.access,
-    purpose: values.purpose,
-    locale: values.locale,
-    detail: values.detail,
-    coordination: values.coordination,
-  };
   if (
     values.profile !== undefined &&
-    Object.values(axes).some((value) => value !== undefined)
+    ["access", "purpose", "locale", "detail"].some((key) => supplied.has(key))
   )
     throw new Error("Profile JSON and profile choices cannot be mixed");
   const profile = parseFolderProfile(
     values.profile !== undefined
       ? JSON.parse(values.profile)
-      : { os: executionOs(process.platform), ...axes },
+      : {
+          os: executionOs(process.platform),
+          access: values.access,
+          purpose: values.purpose ?? presetPurpose,
+          locale: values.locale,
+          detail: values.detail,
+        },
   );
-  if (profile.os !== executionOs(process.platform))
-    throw new Error("Profile OS does not match this Environment's OS");
   if (initializing) {
     console.log(JSON.stringify(await initializeFolder(folder, profile)));
     return 0;

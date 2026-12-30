@@ -85,7 +85,7 @@ T3 Code is not part of this candidate; its version is recorded only so that a ch
 | Machine | Kind | R1 | R2 | `recover` R1 / R2 | `active` R1 / R2 | `/health` R1 / R2 | `NRestarts` R1 / R2 | Modules started and opened | T3 Code |
 |---|---|---|---|---|---|---|---|---|---|
 | `4cb47f16810a7edb` | work (Owner) | 23:24:55Z | 23:31:59Z | healthy / healthy | 0.1.31-rc.3 / 0.1.31-rc.3 | 0.1.31-rc.3 / 0.1.31-rc.3 | 0 / 0 | Knowledgebase and Design system, each started from its tile and opened on its own origin with HTTP 200; the chat answered | 0.1.10-preview.20261121.1 |
-| `7d3f2189170e39ea` | work (services) | 23:25:00Z | 23:32:03Z | healthy / healthy | 0.1.31-rc.3 / 0.1.31-rc.3 | 0.1.31-rc.3 / 0.1.31-rc.3 | 0 / 0 | none to start: its one tile is the Organization's AI pool service, a service page and not a module | 0.1.2-lazurio.6 |
+| `7d3f2189170e39ea` | work (services) | 23:25:00Z | 23:32:03Z | healthy / healthy | 0.1.31-rc.3 / 0.1.31-rc.3 | 0.1.31-rc.3 / 0.1.31-rc.3 | 0 / 0 | no module to start, a service page and not a module | 0.1.2-lazurio.6 |
 | `9289bc065828421b` | work (team) | 23:25:30Z | 23:32:32Z | healthy / healthy | 0.1.31-rc.3 / 0.1.31-rc.3 | 0.1.31-rc.3 / 0.1.31-rc.3 | 0 / 0 | none to start: Apps shows 0 module tiles | 0.1.2-lazurio.6 |
 | `c04fe553256c9e52` | work (member) | 23:25:35Z | 23:32:37Z | healthy / healthy | 0.1.31-rc.3 / 0.1.31-rc.3 | 0.1.31-rc.3 / 0.1.31-rc.3 | 0 / 0 | Knowledgebase, started from its tile and opened on its own origin with HTTP 200; the chat answered | 0.1.9-lazurio.2 |
 | `bce5a5489ecd7010` | personal (Owner) | 23:24:50Z | 23:31:54Z | healthy / healthy | 0.1.31-rc.3 / 0.1.31-rc.3 | 0.1.31-rc.3 / 0.1.31-rc.3 | 0 / 0 | none to start: Apps shows 0 module tiles | 0.1.10-preview.20261128.1 |

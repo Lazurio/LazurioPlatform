@@ -48,6 +48,7 @@ export type ContentItem =
  * hosting prepares), `not-for-this-environment` (an item its kind never
  * holds), `folder-unreadable` (the Folder's state could not be read). */
 export type ContentRefusal =
+  | "root-binding-conflict"
   | "prepared-by-hosting"
   | "not-for-this-environment"
   | "folder-unreadable";
@@ -179,6 +180,27 @@ export type ContentFailure = Readonly<{
   cause?: ContentFailureCause;
 }>;
 
+/** A named root and both immutable GitHub IDs from the recorded handover. */
+export type RootPin = Readonly<{
+  repository: string;
+  organizationId: string;
+  repositoryId: string;
+}>;
+
+export function handoverRoot(
+  machine: MachineBinding | null,
+): RootPin | undefined {
+  const owner = machine?.owner;
+  if (owner?.kind !== "organization" || !owner.rootRepository) return undefined;
+  if (owner.organizationId === undefined)
+    throw new Error("Missing root owner ID");
+  return Object.freeze({
+    repository: owner.rootRepository.locator,
+    organizationId: String(owner.organizationId),
+    repositoryId: String(owner.rootRepository.repositoryId),
+  });
+}
+
 /** What the Folder's recorded preset admits. */
 export type ContentScope =
   | Readonly<{ allowed: false; reason: "prepared-by-hosting" }>
@@ -187,7 +209,10 @@ export type ContentScope =
       /** `folder`: the Organizations the Folder holds, and any other one an
        * install names; `none`: no Organization; otherwise exactly this
        * GitHub login (the handover's Organization). */
-      organizations: "folder" | "none" | Readonly<{ only: string }>;
+      organizations:
+        | "folder"
+        | "none"
+        | Readonly<{ only: string; organizationId?: number }>;
       personalspace: boolean;
       /** The person a personal Remote Environment belongs to: its
        * Personalspace must be theirs. `githubId: null` is a free personal
@@ -247,12 +272,18 @@ export function contentScope(
       });
     case "hosted-organization-personal":
     case "hosted-organization-steward":
+    case "hosted-organization-sensitive":
       // A work Environment holds the Organization of its handover only. A
       // binding without one (impossible for this preset) admits nothing.
       return machine?.owner.kind === "organization"
         ? Object.freeze({
             allowed: true,
-            organizations: Object.freeze({ only: machine.owner.organization }),
+            organizations: Object.freeze({
+              only: machine.owner.organization,
+              ...(machine.owner.organizationId === undefined
+                ? {}
+                : { organizationId: machine.owner.organizationId }),
+            }),
             personalspace: false,
             personalOwner: null,
           })

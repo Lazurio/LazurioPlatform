@@ -39,7 +39,7 @@ import { BodyTooLarge, readJsonBody } from "./json-body";
 //   the identity's rights elsewhere.
 // An Organization's scope follows the person's role, which the request does
 // not carry: the core resolves it live from GitHub through gh (an active
-// Organization Owner's membership: the Organization Admin; `maintain` or
+// Organization Owner's membership for the full install; `maintain` or
 // `write` on the root repository: a Module Maintainer or Module Contributor;
 // or `read` on it with an active membership: a Module Reader) and fails
 // closed with `role-unverified` when GitHub confirms none. A public

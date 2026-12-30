@@ -572,18 +572,25 @@ export class Pickers {
       await this.onControl(send, open.found, focusScript, null);
   }
 
-  /** A tab's document changed or the tab ended: its pickers close. Returns
-   * the people and tokens to tell. */
-  closeTab(
-    targetId: string,
-    ended: boolean,
-  ): { viewer: unknown; token: string }[] {
+  /** A tab's open pickers close, its page as it is. Returns the people and
+   * tokens to tell. */
+  closeOpen(targetId: string): { viewer: unknown; token: string }[] {
     const closed: { viewer: unknown; token: string }[] = [];
     for (const [token, open] of this.open)
       if (open.targetId === targetId) {
         this.open.delete(token);
         closed.push({ viewer: open.viewer, token });
       }
+    return closed;
+  }
+
+  /** A tab's document changed or the tab ended: its pickers close
+   * (`closeOpen`) and what was known of its page is forgotten. */
+  closeTab(
+    targetId: string,
+    ended: boolean,
+  ): { viewer: unknown; token: string }[] {
+    const closed = this.closeOpen(targetId);
     for (const key of [...this.worlds.keys()])
       if (this.belongs(targetId, key)) this.worlds.delete(key);
     this.armed.delete(targetId);

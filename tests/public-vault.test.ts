@@ -1,16 +1,8 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  realpath,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { browserSocketUrl, connectCdp } from "../src/browser/people/cdp";
+import { connectCdp } from "../src/browser/people/cdp";
 import { initializeHandoverFolder } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import {
@@ -54,6 +46,7 @@ import type { ToolRunner } from "../src/tools/status";
 import type { VaultUnsupportedReason } from "../src/vault/context";
 import type { VaultHost } from "../src/vault/flow";
 import { processVaultHost } from "../src/vault/host";
+import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 import { ownContext } from "./fixtures/fake-vault";
 import { binding } from "./fixtures/machine-bindings";
 import services from "./fixtures/machine-context-services.json";
@@ -77,7 +70,6 @@ import {
 // Folder recorded as Work and as Team, without and with `vault`, and on four
 // controls that are not public. Example names only.
 
-const posix = process.platform !== "win32";
 const uid = process.getuid?.() ?? -1;
 const signedOut: ToolRunner = async () => ({
   exitCode: 1,
@@ -414,7 +406,7 @@ async function servedTry(preset: PresetName, withVault: boolean) {
     {},
     undefined,
     undefined,
-    { home, platform: process.platform, folder },
+    { home, folder },
     undefined,
     undefined,
     undefined,
@@ -480,7 +472,7 @@ const trezorApi: readonly (readonly ["GET" | "POST", string])[] = [
 ];
 
 for (const entry of tryCases)
-  test.skipIf(!posix || uid === 0)(
+  test.skipIf(uid === 0)(
     `hosted, ${entry.name}: Trezor ${entry.withVault ? "is there, its vault a Team one, its guide vault-agents" : "stays withheld: absent from the column, 404 as page and API"}`,
     async () => {
       const app = await servedTry(entry.preset, entry.withVault);
@@ -645,7 +637,7 @@ const controlVaults = [
     listed: true,
   },
   {
-    name: "services-01, the services Environment of a server",
+    name: "containers-01, the services Environment of a server",
     handover: services,
     preset: "hosted-organization-team",
     answer: { kind: "own", environment: "team" },
@@ -661,7 +653,7 @@ const controlVaults = [
 ] as const;
 
 for (const control of controlVaults)
-  test.skipIf(!posix || uid === 0)(
+  test.skipIf(uid === 0)(
     `control, ${control.name}: its vault is its preset's kind and listed as before`,
     async () => {
       const { parent, vaultHost } = await machineOf(
@@ -699,8 +691,6 @@ for (const control of controlVaults)
 const chrome: string | null = (() => {
   const named = process.env.LAZURIO_TEST_CHROME;
   if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
   for (const name of [
     "google-chrome",
     "google-chrome-stable",
@@ -771,7 +761,7 @@ async function servedWithoutBoot(
     {},
     undefined,
     undefined,
-    { home, platform: process.platform, folder },
+    { home, folder },
     undefined,
     undefined,
     undefined,
@@ -846,23 +836,12 @@ async function headlessChrome(executable: string) {
       "--disable-gpu",
       // The runners' Linux user namespaces refuse Chrome's own sandbox;
       // only this test's loopback pages are opened.
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     { stdout: "ignore", stderr: "ignore" },
   );
-  const portFile = join(profile, "DevToolsActivePort");
-  const started = Date.now();
-  // A cold Chrome on a Linux runner that runs four test files at once took
-  // longer than 15 s to write its port on two main runs in a row (#1065's
-  // shards put this file beside module-built.test.ts); the second Chrome of
-  // the same file starts in time.
-  while (!existsSync(portFile)) {
-    if (Date.now() - started > 45_000) throw new Error("Chrome did not start");
-    await Bun.sleep(100);
-  }
-  const port = Number((await readFile(portFile, "utf8")).split("\n")[0]);
-  const cdp = await connectCdp(await browserSocketUrl(port));
+  const cdp = await connectCdp(await chromeDevToolsSocket(profile));
   return {
     async open(url: string, options: Readonly<{ javascript?: false }> = {}) {
       const { targetId } = (await cdp.send("Target.createTarget", {
@@ -973,7 +952,7 @@ async function until(
   }
 }
 
-test.skipIf(chrome === null || !posix || uid === 0)(
+test.skipIf(chrome === null || uid === 0)(
   "without its boot document, try-01 without a vault keeps Trezor hidden while its entry is slow and when it fails; the same Environment not public shows it once its entry arrives",
   async () => {
     if (chrome === null) return;
@@ -1070,7 +1049,7 @@ test.skipIf(chrome === null || !posix || uid === 0)(
   90_000,
 );
 
-test.skipIf(chrome === null || !posix || uid === 0)(
+test.skipIf(chrome === null || uid === 0)(
   "without its boot document and without its script, try-01 without a vault shows no Trezor when the page reveals itself: its bundle missing, or JavaScript off",
   async () => {
     if (chrome === null) return;
@@ -1145,7 +1124,7 @@ test.skipIf(chrome === null || !posix || uid === 0)(
   90_000,
 );
 
-test.skipIf(!posix || uid === 0)(
+test.skipIf(uid === 0)(
   "a page served without its boot document has Trezor hidden as written, public or not, until its script decides",
   async () => {
     for (const input of [

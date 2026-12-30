@@ -1,4 +1,5 @@
 import type { ExecutorPhase, ExecutorStatus } from "../executor/flow";
+import { element } from "./elements";
 import {
   executorAction,
   executorFacts,
@@ -49,17 +50,6 @@ export function createExecutorPanel(
   let unreadable = false;
   let reading = 0;
   let running: ExecutorPhase | null = null;
-
-  const element = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className = "",
-    text?: string,
-  ): HTMLElementTagNameMap[K] => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  };
 
   async function read(): Promise<void> {
     const turn = ++reading;

@@ -26,7 +26,10 @@ import {
 // - `GET /api/mcp/servers/<slug>`: a custom server's transport, endpoint or
 //   command; `GET /api/tools?integration=<slug>`: its tools.
 // Only the fields named here are read; an answer of another shape makes the
-// source `unreadable`, never a guess. A connection's health detail and
+// source `unreadable`, never a guess. Only an integration whose slug no page
+// or call of Lazurio can carry is left out, with its connections, so it does
+// not hide the others: Executor derives a slug in `[a-z0-9_]` from a server's
+// name, but keeps one that an agent or its API names, whatever it is. A connection's health detail and
 // response samples (upstream data) are never read.
 
 const slugPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -73,17 +76,17 @@ export function healthState(lastHealth: unknown): AccountState {
 }
 
 export function parseConnections(values: unknown[]): ExecutorConnection[] {
-  return values.map((value) => {
+  return values.flatMap((value) => {
     const connection = object(value);
     const { owner, name, integration } = connection;
     if (
       (owner !== "org" && owner !== "user") ||
       typeof name !== "string" ||
       !namePattern.test(name) ||
-      typeof integration !== "string" ||
-      !slugPattern.test(integration)
+      typeof integration !== "string"
     )
       throw new Unreadable();
+    if (!slugPattern.test(integration)) return [];
     const health = connection.lastHealth;
     const identity =
       health === null || health === undefined
@@ -131,7 +134,7 @@ export function parseIntegrationList(values: unknown[]): Listed[] {
       throw new Unreadable();
     // Executor's own tools and other static namespaces are no Integrace.
     if (kind !== "mcp" && kind !== "openapi" && kind !== "graphql") continue;
-    if (!slugPattern.test(slug)) throw new Unreadable();
+    if (!slugPattern.test(slug)) continue;
     if (displayUrl !== undefined && typeof displayUrl !== "string")
       throw new Unreadable();
     listed.push({

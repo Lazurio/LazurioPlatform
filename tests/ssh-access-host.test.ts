@@ -21,6 +21,24 @@ import { bindings } from "./fixtures/machine-bindings";
 const hostKey =
   "AAAAC3NzaC1lZDI1NTE5AAAAIDSQ6IIHQipQN9YXjjwhCNuecXaQZ6xS2/QbEsUFltVy";
 
+// A local project is the page's default only where the Environment serves it
+// (LZD-0067, Control Plane r122): the flag passes through, and is absent
+// otherwise, so the page keeps the remote project.
+test("the computer's settings carry the local project only where the Environment serves it", () => {
+  const input = {
+    user: "alex",
+    tailnet: { state: "known" as const, dnsName: "member-1.north.example" },
+    hostKey: { type: "ssh-ed25519" as const, key: hostKey },
+    machine: bindings.organization,
+    folder: "/home/alex/Lazurio",
+  };
+  const served = computerSettings({ ...input, localProject: true });
+  const team = computerSettings({ ...input, localProject: false });
+  expect(served.state === "ready" && served.localProject).toBe(true);
+  expect(team.state === "ready" && "localProject" in team).toBe(false);
+  expect(computerSettings(input)).toEqual(team);
+});
+
 test("the same node label in two Organizations has separate SSH and Codex identities", () => {
   const answers = ["north", "south"].map((organization) =>
     computerSettings({
@@ -101,57 +119,54 @@ test("the tailnet name is Self.DNSName while Tailscale runs with MagicDNS", () =
   });
 });
 
-test.skipIf(process.platform === "win32")(
-  "Tailscale is asked on the PATH, and its absence or failure is said, not guessed",
-  async () => {
-    const directory = await realpath(
-      await mkdtemp(join(tmpdir(), "ssh-tailnet-")),
+test("Tailscale is asked on the PATH, and its absence or failure is said, not guessed", async () => {
+  const directory = await realpath(
+    await mkdtemp(join(tmpdir(), "ssh-tailnet-")),
+  );
+  try {
+    const asked: string[][] = [];
+    const answer: { exitCode: number; stdout: string } = {
+      exitCode: 0,
+      stdout: JSON.stringify({
+        BackendState: "Running",
+        Self: { DNSName: "alex-work.example-org.ts.example." },
+      }),
+    };
+    const run: ToolRunner = async (command) => {
+      asked.push([...command]);
+      return { ...answer, stderr: "" };
+    };
+    const tools = {
+      path: directory,
+      home: directory,
+      platform: "linux",
+      run,
+    };
+    expect(await readTailnet(tools)).toEqual({
+      state: "unavailable",
+      reason: "tailscale-missing",
+    });
+    expect(asked).toEqual([]);
+    const tailscale = join(directory, "tailscale");
+    await writeFile(tailscale, "#!/bin/sh\nexit 0\n");
+    await chmod(tailscale, 0o755);
+    expect(await readTailnet(tools)).toEqual({
+      state: "known",
+      dnsName: "alex-work.example-org.ts.example",
+    });
+    expect(asked).toEqual([[tailscale, "status", "--json"]]);
+    answer.exitCode = 1;
+    expect(await readTailnet(tools)).toEqual({
+      state: "unavailable",
+      reason: "tailscale-failed",
+    });
+    expect(await readTailnet({ ...tools, run: async () => "timeout" })).toEqual(
+      { state: "unavailable", reason: "tailscale-failed" },
     );
-    try {
-      const asked: string[][] = [];
-      const answer: { exitCode: number; stdout: string } = {
-        exitCode: 0,
-        stdout: JSON.stringify({
-          BackendState: "Running",
-          Self: { DNSName: "alex-work.example-org.ts.example." },
-        }),
-      };
-      const run: ToolRunner = async (command) => {
-        asked.push([...command]);
-        return { ...answer, stderr: "" };
-      };
-      const tools = {
-        path: directory,
-        home: directory,
-        platform: "linux",
-        run,
-      };
-      expect(await readTailnet(tools)).toEqual({
-        state: "unavailable",
-        reason: "tailscale-missing",
-      });
-      expect(asked).toEqual([]);
-      const tailscale = join(directory, "tailscale");
-      await writeFile(tailscale, "#!/bin/sh\nexit 0\n");
-      await chmod(tailscale, 0o755);
-      expect(await readTailnet(tools)).toEqual({
-        state: "known",
-        dnsName: "alex-work.example-org.ts.example",
-      });
-      expect(asked).toEqual([[tailscale, "status", "--json"]]);
-      answer.exitCode = 1;
-      expect(await readTailnet(tools)).toEqual({
-        state: "unavailable",
-        reason: "tailscale-failed",
-      });
-      expect(
-        await readTailnet({ ...tools, run: async () => "timeout" }),
-      ).toEqual({ state: "unavailable", reason: "tailscale-failed" });
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  },
-);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test("the host key is the ed25519 key of the .pub file, without its comment", async () => {
   expect(hostKeyOf(`ssh-ed25519 ${hostKey} root@alex-work\n`)).toEqual({

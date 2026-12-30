@@ -532,68 +532,62 @@ test("the routes about one Organization read the catalog without its Personalspa
 // The operating system's watch, on a real Folder: an app's package and a
 // module's manifest written in place show within a moment, without the
 // Launchpad being told.
-test.skipIf(process.platform === "win32")(
-  "a real Folder: an app's package or a module's manifest written in place shows within a moment",
-  async () => {
-    await folderFixture(async (path) => {
-      const reading = createCatalogReading(path, {
-        holder: unverifiedPersonalspace,
-      });
-      try {
-        const web = (catalog: Catalog) =>
-          catalog.organizations
-            .find((entry) => entry.directory === "alpha_GEN3")
-            ?.modules.find((entry) => entry.module === "web");
-        const until = async (done: (catalog: Catalog) => boolean) => {
-          for (let attempt = 0; attempt < 100; attempt++) {
-            const catalog = await reading.read();
-            if (done(catalog)) return catalog;
-            await Bun.sleep(30);
-          }
-          return reading.read();
-        };
-        const first = await reading.read();
-        expect(web(first)?.executable).toBe(true);
-        // The read after the first reads anew behind it; then it is kept.
-        expect(await reading.read()).toBe(first);
-        await Bun.sleep(100);
-        const settled = await reading.read();
-        expect(await reading.read()).toBe(settled);
-        const module = join(
-          path,
-          "organizations",
-          "alpha_GEN3",
-          "workspace",
-          "web",
-        );
-        // The module's manifest, written in place, says nothing usable.
-        const manifestPath = join(module, "lazurio.module.json");
-        const manifest = await readFile(manifestPath, "utf8");
-        await writeFile(manifestPath, "{}");
-        const refused = await until(
-          (catalog) => web(catalog)?.executable === false,
-        );
-        expect(refused).not.toBe(settled);
-        expect(web(refused)?.reason).toBeDefined();
-        // Written back: the module is there again.
-        await writeFile(manifestPath, manifest);
-        const back = await until(
-          (catalog) => web(catalog)?.executable === true,
-        );
-        expect(web(back)?.executable).toBe(true);
-        // The app's package, one directory down, loses its runtime.
-        const packagePath = join(module, "app", "package.json");
-        const declared = JSON.parse(await readFile(packagePath, "utf8"));
-        delete declared.lazurio;
-        await writeFile(packagePath, JSON.stringify(declared));
-        const undeclared = await until(
-          (catalog) => web(catalog)?.executable === false,
-        );
-        expect(web(undeclared)?.executable).toBe(false);
-      } finally {
-        reading.close();
-      }
+test("a real Folder: an app's package or a module's manifest written in place shows within a moment", async () => {
+  await folderFixture(async (path) => {
+    const reading = createCatalogReading(path, {
+      holder: unverifiedPersonalspace,
     });
-  },
-  20_000,
-);
+    try {
+      const web = (catalog: Catalog) =>
+        catalog.organizations
+          .find((entry) => entry.directory === "alpha_GEN3")
+          ?.modules.find((entry) => entry.module === "web");
+      const until = async (done: (catalog: Catalog) => boolean) => {
+        for (let attempt = 0; attempt < 100; attempt++) {
+          const catalog = await reading.read();
+          if (done(catalog)) return catalog;
+          await Bun.sleep(30);
+        }
+        return reading.read();
+      };
+      const first = await reading.read();
+      expect(web(first)?.executable).toBe(true);
+      // The read after the first reads anew behind it; then it is kept.
+      expect(await reading.read()).toBe(first);
+      await Bun.sleep(100);
+      const settled = await reading.read();
+      expect(await reading.read()).toBe(settled);
+      const module = join(
+        path,
+        "organizations",
+        "alpha_GEN3",
+        "workspace",
+        "web",
+      );
+      // The module's manifest, written in place, says nothing usable.
+      const manifestPath = join(module, "lazurio.module.json");
+      const manifest = await readFile(manifestPath, "utf8");
+      await writeFile(manifestPath, "{}");
+      const refused = await until(
+        (catalog) => web(catalog)?.executable === false,
+      );
+      expect(refused).not.toBe(settled);
+      expect(web(refused)?.reason).toBeDefined();
+      // Written back: the module is there again.
+      await writeFile(manifestPath, manifest);
+      const back = await until((catalog) => web(catalog)?.executable === true);
+      expect(web(back)?.executable).toBe(true);
+      // The app's package, one directory down, loses its runtime.
+      const packagePath = join(module, "app", "package.json");
+      const declared = JSON.parse(await readFile(packagePath, "utf8"));
+      delete declared.lazurio;
+      await writeFile(packagePath, JSON.stringify(declared));
+      const undeclared = await until(
+        (catalog) => web(catalog)?.executable === false,
+      );
+      expect(web(undeclared)?.executable).toBe(false);
+    } finally {
+      reading.close();
+    }
+  });
+}, 20_000);

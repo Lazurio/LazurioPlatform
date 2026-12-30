@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { renderBuddyLayer } from "../src/folder/buddy";
-import { buddyLayerPaths, outputPaths } from "../src/folder/outputs";
+import { curatedApps } from "../scripts/integrations-apps";
+import { recordedOutputPaths } from "../src/folder/outputs";
 import {
   maxOwnInstructionsBytes,
   ownInstructionsAllowed,
@@ -12,6 +12,8 @@ import {
 import { renderOutputs } from "../src/folder/preview";
 import { instructionTemplateRevision } from "../src/folder/render";
 import { maxVoiceBytes } from "../src/folder/voice";
+import { integrationsCatalog } from "../src/integrations/catalog";
+import { toolCatalog } from "../src/tools/catalog";
 import { compositions, environments } from "./fixtures/folder-compositions";
 
 // The template revision names the bytes of the generated Folder (decision
@@ -28,8 +30,8 @@ import { compositions, environments } from "./fixtures/folder-compositions";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-166",
-  digest: "0f3d2fa637674fdcafc4dff88b9a4f735d09f2218df336d1b2db09f8983d700d",
+  revision: "base-instructions-235",
+  digest: "60787d668d6fc24626ab63577908ff43159c4b44b05b372e50f621bf98187b93",
 } as const;
 
 function renderedDigest(): string {
@@ -37,12 +39,8 @@ function renderedDigest(): string {
   for (const [index, composition] of compositions().entries()) {
     const outputs = renderOutputs(composition);
     hash.update(`${index}\0`);
-    for (const path of outputPaths) hash.update(`${path}\0${outputs[path]}\0`);
-    // Buddy's Lazurio layer carries the same revision (decision F14's
-    // addendum of 2026-10-21).
-    const layer = renderBuddyLayer(composition);
-    for (const path of buddyLayerPaths)
-      hash.update(`${path}\0${layer[path]}\0`);
+    for (const path of recordedOutputPaths(outputs))
+      hash.update(`${path}\0${outputs[path]}\0`);
   }
   return hash.digest("hex");
 }
@@ -65,6 +63,13 @@ test("the generated Folder renders the bytes pinned for the current template rev
   expect(renderedDigest()).toBe(digest);
 });
 
+test("leave room for personal instructions and the Organization root in every profile", () => {
+  for (const composition of compositions()) {
+    const agents = renderOutputs(composition)["AGENTS.md"];
+    expect(Buffer.byteLength(agents)).toBeLessThanOrEqual(16_000);
+  }
+});
+
 test("default and maximum plain voice fit the generated-document budget across preset compositions", () => {
   for (const composition of compositions()) {
     expect(
@@ -76,7 +81,7 @@ test("default and maximum plain voice fit the generated-document budget across p
         overrides: { [composition.profile.locale]: "x".repeat(8192) },
       },
     })["AGENTS.md"];
-    expect(Buffer.byteLength(custom)).toBeLessThanOrEqual(32 * 1024);
+    expect(Buffer.byteLength(custom) + 8_000).toBeLessThanOrEqual(32 * 1024);
     expect(custom.indexOf("x".repeat(8192))).toBeLessThan(1500);
   }
 });
@@ -129,7 +134,10 @@ test("the default voice and the longest own instructions fit the generated-docum
       "AGENTS.md"
     ];
     expect(agents).toContain(text);
-    tightest = Math.min(tightest, 32 * 1024 - Buffer.byteLength(agents));
+    tightest = Math.min(
+      tightest,
+      32 * 1024 - 8_000 - Buffer.byteLength(agents),
+    );
     // The planner's budget agrees: the default voice leaves the whole bound.
     expect(
       personTextBudget(
@@ -207,7 +215,10 @@ test("a custom voice and own instructions that fill their shared budget fit the 
         ownInstructions: text,
       })["AGENTS.md"];
       expect(agents).toContain(text);
-      tightest = Math.min(tightest, 32 * 1024 - Buffer.byteLength(agents));
+      tightest = Math.min(
+        tightest,
+        32 * 1024 - 8_000 - Buffer.byteLength(agents),
+      );
     }
   }
   expect(tightest).toBeGreaterThanOrEqual(0);
@@ -230,5 +241,35 @@ test("every agent is pointed to the manual for a Lazurio mechanism, in AGENTS.md
         ? "**Mechanismus z manuálu, ne odhadem.**"
         : "**A mechanism from the manual, not a guess.**",
     );
+  }
+});
+
+// Exercise the generated instructions, including optional tools and skills,
+// as well as both sides of the Integrations catalog generation.
+test("only routed Environments direct web work to the Environment browser", () => {
+  const retired = /browser[ _-]*use(?![a-z])|@browser\b/i;
+  for (const catalog of [toolCatalog, curatedApps, integrationsCatalog.apps])
+    expect(JSON.stringify(catalog)).not.toMatch(retired);
+
+  for (const composition of compositions()) {
+    const outputs = renderOutputs(composition);
+    for (const [path, content] of Object.entries(outputs))
+      expect(`${path}\n${content}`).not.toMatch(retired);
+
+    const agents = outputs["AGENTS.md"];
+    const manual = outputs["manual/this-machine.md"];
+    const routed = composition.machine?.entry?.browserOrigin !== undefined;
+    for (const text of [agents, manual]) {
+      expect(text.includes("preview_*")).toBe(routed);
+      if (text === manual)
+        expect(text.includes("agent-browser --cdp 9222 --session")).toBe(
+          routed,
+        );
+    }
+    if (!routed) continue;
+    expect(agents).toMatch(/T3 Code.*preview_\*.*lazurio browser window/);
+    expect(agents).toContain("2FA");
+    expect(agents).toContain("CAPTCHA");
+    expect(agents).toContain("Computer Use");
   }
 });

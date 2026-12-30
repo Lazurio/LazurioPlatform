@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { inspectBunToolchain } from "./bun-toolchain";
+import { observeBunVersion } from "./bun-toolchain";
 import { startGuardedProcess } from "./guarded-process";
 import {
   type inspectInstallAuthority,
@@ -115,11 +115,8 @@ async function runBunOwnerProcess(
   const signal = input.signal;
   const deadline = performance.now() + input.timeoutMs;
   if (signal?.aborted) return Object.freeze({ kind: "cancelled" as const });
-  const toolchain = await inspectBunToolchain({
-    ...launch,
-    packageManager: authority.packageManager,
-  });
-  if (toolchain.kind !== "toolchain-observed") return toolchain;
+  if ((await observeBunVersion(launch)) === null)
+    return Object.freeze({ kind: "toolchain-unavailable" as const });
   if (!(await verifyInstallAuthority(authority)))
     return Object.freeze({ kind: "authority-changed" as const });
   if (signal?.aborted) return Object.freeze({ kind: "cancelled" as const });

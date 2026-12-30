@@ -39,12 +39,11 @@ export const catalogHelp = `organization list [--folder <absolute Folder>] [--js
   Machine handover names its owner, with no directory and no modules, which
   is not an installed Organization and is not in the table), its shared
   Modules (guests: Modules of another Organization, its home Organization,
-  mounted at workspace/<Home>_GEN3/<module>, each with homeOrganization,
+  mounted at workspace/<Home>_GEN3/<module>, in a GEN4 root at
+  workspace/<Home>_GEN4/<module>, each with homeOrganization,
   guest true and whether it is checked out; read-only, never run here), and
   on a Folder with a Personalspace its group (personalspace), which is not
-  an Organization and is not in the table; on a Personal Environment with
-  its own AI pool, that group also lists the pool's repository with its
-  service and page, as in Server services.
+  an Organization and is not in the table.
 module list [<Organization>] [--folder <absolute Folder>] [--json]
   The modules of every Organization, or of the one named by its slug or
   directory name: its workspace modules and, when declared with a
@@ -55,14 +54,20 @@ module list [<Organization>] [--folder <absolute Folder>] [--json]
   module_slots[].teams; an older manifest's legacy alias (workspaces, then
   workspace) is read for compatibility and named once per Organization; a
   module that declares none is in the default Team workspace. Shared Modules
-  of another Organization (workspace/<Home>_GEN3/<module>) follow, listed
+  of another Organization (workspace/<Home>_GEN3/<module>, in a GEN4 root
+  workspace/<Home>_GEN4/<module>) follow, listed
   read-only under their home Organization (guests in --json, with
   homeOrganization and guest true): they are kept up to date here and never
   run, and a change to one goes as a pull request to its home repository
   under its home Organization's rules. On a Folder
   with a Personalspace (the local and hosted-personal presets) the modules in
   personalspace/<owner>/workspace/ follow as personalspace/<module>, with no
-  Teams; name the group personalspace to list only them. More than one
+  Teams; name the group personalspace to list only them. Naming one group
+  adds, in --json, its workspaceTabs where it declares them: an
+  Organization's settings.workspace.tabs, the Personalspace's the same
+  section of lazurio.personalspace.json in its root; each tab a name and
+  module ids, a module in no tab belongs to the first, a tab grants no
+  access, and an invalid declaration gives none. More than one
   directory in personalspace/ is refused (personalspace-ambiguous) and none
   of them is read. Only the Personalspace of the GitHub account gh is signed
   in with here (on a personal Remote Environment, its Owner's) is read: its
@@ -330,6 +335,11 @@ export async function runCatalogCommand(
           }),
       modules,
       ...(guests.length === 0 ? {} : { guests }),
+      // The named group's tabs (`workspaceTabs`), an Organization's or the
+      // Personalspace's: navigation and context, never access.
+      ...(organization?.workspaceTabs === undefined
+        ? {}
+        : { workspaceTabs: organization.workspaceTabs }),
     },
     organization?.reason !== undefined &&
       organization.modules.length === 0 &&

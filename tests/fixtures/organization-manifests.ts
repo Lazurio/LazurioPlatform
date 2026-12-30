@@ -162,6 +162,7 @@ export const everySetting = {
     chatgpt_apps: { allowed: false },
     microsoft365,
   },
+  workshop: { clean_up: true, idle_days: 14 },
   workspace: { tabs: workspaceTabs },
   access_requests: { enabled: true },
 };
@@ -229,6 +230,9 @@ export const acceptedSettings: readonly (readonly [
   ["access requests off", { access_requests: { enabled: false } }],
   ["Organization tools", { tools: organizationTools }],
   ["a tool at 0.0.0", { tools: [{ tool: "pnpm", minimum: "0.0.0" }] }],
+  ["the workshop's clean-up off", { workshop: { clean_up: false } }],
+  ["the longest period of the clean-up", { workshop: { idle_days: 365 } }],
+  ["empty workshop", { workshop: {} }],
   ["every setting", everySetting],
 ];
 
@@ -238,6 +242,29 @@ export const manifestVariants: readonly ManifestCase[] = [
     "template",
     (v) => {
       v.kind = "template";
+    },
+  ],
+  // A GEN4 root and a template hold nothing for the GEN3 projection
+  // (LZD-0101); a GEN3 root without extensions.legacy is refused below.
+  [
+    "GEN4 root without extensions",
+    (v) => {
+      v.root_repository.locator = "Fixture/Fixture_GEN4";
+      delete v.extensions;
+    },
+  ],
+  [
+    "GEN4 root with empty extensions",
+    (v) => {
+      v.root_repository.locator = "Fixture/Fixture_GEN4";
+      v.extensions = {};
+    },
+  ],
+  [
+    "template without extensions",
+    (v) => {
+      v.kind = "template";
+      delete v.extensions;
     },
   ],
   [
@@ -740,6 +767,27 @@ export const manifestRefusals: readonly ManifestCase[] = [
     },
   ],
   [
+    "GEN4 root with legacy that is no object",
+    (v) => {
+      v.root_repository.locator = "Fixture/Fixture_GEN4";
+      v.extensions.legacy = null;
+    },
+  ],
+  [
+    "GEN4 root with other extensions",
+    (v) => {
+      v.root_repository.locator = "Fixture/Fixture_GEN4";
+      v.extensions = { other: {} };
+    },
+  ],
+  [
+    "name that only holds _GEN4, without extensions",
+    (v) => {
+      v.root_repository.locator = "Fixture/Fixture_GEN4_old";
+      delete v.extensions;
+    },
+  ],
+  [
     "extensions extra",
     (v) => {
       v.extensions.other = {};
@@ -999,6 +1047,11 @@ export const microsoft365Refusals: readonly SettingsCase[] = [
     company({ ...microsoft365, send_mail: "yes" }),
     [issue("settings_type_invalid", `${at365}/send_mail`)],
   ],
+  [
+    "write_sites as text",
+    company({ ...microsoft365, write_sites: "yes" }),
+    [issue("settings_type_invalid", `${at365}/write_sites`)],
+  ],
   // A public client has no secret: the field does not exist.
   [
     "client secret",
@@ -1100,8 +1153,8 @@ export const microsoft365Refusals: readonly SettingsCase[] = [
     [issue("settings_type_invalid", `${at365}/callbacks`)],
   ],
   [
-    "Teams app",
-    company({ ...microsoft365, apps: ["microsoft_teams"] }),
+    "unknown app",
+    company({ ...microsoft365, apps: ["planner"] }),
     [issue("settings_value_invalid", `${at365}/apps/0`)],
   ],
   [
@@ -1124,12 +1177,13 @@ export const microsoft365Refusals: readonly SettingsCase[] = [
     { integrations: { microsoft365: true } },
     [issue("settings_type_invalid", at365)],
   ],
-  // Apps of the catalog only, Teams not yet, at least one, each once.
+  // Apps of the catalog only (Teams since 2026-12-10), at least one, each
+  // once.
   [
     "apps outside the catalog or twice",
     company({
       ...microsoft365,
-      apps: ["outlook", "microsoft_teams", "outlook", 3],
+      apps: ["outlook", "planner", "outlook", 3],
     }),
     [
       issue("settings_value_invalid", `${at365}/apps/1`),
@@ -1357,6 +1411,36 @@ export const chatgptAppsRefusals: readonly SettingsCase[] = [
       issue("settings_type_invalid", `${atChatgpt}/allowed`),
       issue("settings_field_unknown", `${atChatgpt}/plugins`),
     ],
+  ],
+];
+
+const atWorkshop = "/settings/workshop";
+
+/** Settings of the workshop the settings reader refuses (F77). */
+export const workshopRefusals: readonly SettingsCase[] = [
+  [
+    "a clean-up switched by a word",
+    { workshop: { clean_up: "off" } },
+    [issue("settings_type_invalid", `${atWorkshop}/clean_up`)],
+  ],
+  ...[0, -7, 366].map(
+    (days): SettingsCase => [
+      `a period of ${days} days`,
+      { workshop: { idle_days: days } },
+      [issue("settings_value_invalid", `${atWorkshop}/idle_days`)],
+    ],
+  ),
+  ...[1.5, "7", null].map(
+    (days): SettingsCase => [
+      `a period of ${JSON.stringify(days)}`,
+      { workshop: { idle_days: days } },
+      [issue("settings_type_invalid", `${atWorkshop}/idle_days`)],
+    ],
+  ),
+  [
+    "a folder of the Organization's own to clean",
+    { workshop: { path: "/home" } },
+    [issue("settings_field_unknown", `${atWorkshop}/path`)],
   ],
 ];
 

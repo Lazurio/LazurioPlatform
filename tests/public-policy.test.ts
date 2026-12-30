@@ -3,22 +3,17 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  allowedProofImport,
-  forbiddenPath,
-  proofInputViolations,
-  recognizableCredential,
-} from "../scripts/check-public";
+import { forbiddenPath, recognizableCredential } from "../scripts/check-public";
 import { runChild } from "./fixtures/run-child";
 
 test("publication guard rejects secret paths and generated artifacts", () => {
   for (const path of [
     ".env",
-    "proof/.env.local",
+    "src/.env.local",
     "private/data.json",
     "secrets/token.txt",
     "key.pem",
-    "dist/proof",
+    "dist/lazurio",
     "node_modules/pkg/index.js",
   ])
     expect(forbiddenPath(path)).toBe(true);
@@ -31,54 +26,6 @@ test("credential signatures reject known tokens without embedding real secrets",
   expect(recognizableCredential(`ghp_${"x".repeat(36)}`)).toBe(true);
   expect(recognizableCredential(`github_pat_${"x".repeat(60)}`)).toBe(true);
   expect(recognizableCredential("ordinary documentation")).toBe(false);
-});
-test("proof asset policy requires reviewed local inputs", () => {
-  expect(allowedProofImport("./index.html")).toBe(true);
-  expect(allowedProofImport("../.env")).toBe(false);
-  expect(allowedProofImport("./secret.json")).toBe(false);
-});
-
-test("module parser rejects every unreviewed static dependency form", async () => {
-  for (const source of [
-    'import "../outside.ts";',
-    'import value from "../outside.ts"; console.log(value);',
-    'export * from "../outside.ts";',
-    'export { value } from "../outside.ts";',
-    'import value from "../outside.json" with { type: "json" }; console.log(value);',
-    'import value from "../outside.txt" with { type: "file" }; console.log(value);',
-    'const value = require("../outside.ts"); console.log(value);',
-    'require.resolve("../outside.ts");',
-    'import("../outside.ts");',
-  ])
-    expect(await proofInputViolations("proof/main.ts", source)).not.toEqual([]);
-  expect(
-    await proofInputViolations("proof/main.ts", 'import "./core.ts";'),
-  ).toEqual([]);
-  expect(
-    await proofInputViolations("proof/main.ts", 'export * from "./core.ts";'),
-  ).toEqual([]);
-});
-
-test("HTML parser rejects whitespace, unquoted and alternate asset forms", async () => {
-  for (const source of [
-    '<script src = "../outside.ts" type="module"></script>',
-    "<script SRC=../outside.ts type=module></script>",
-    '<script src="./ui.ts" type="module">import "../outside.ts";</script>',
-    '<link rel="stylesheet" href = "../outside.css">',
-    '<img srcset="../outside.png 1x">',
-    '<style>@import "../outside.css";</style>',
-    '<p style="background:url(../outside.png)">text</p>',
-    '<script type="importmap">{"imports":{}}</script>',
-  ])
-    expect(await proofInputViolations("proof/index.html", source)).not.toEqual(
-      [],
-    );
-  expect(
-    await proofInputViolations(
-      "proof/index.html",
-      '<script src = "./ui.ts" type = "module"></script>',
-    ),
-  ).toEqual([]);
 });
 
 test("real Git index secret cannot be hidden by a safe unstaged replacement", async () => {
@@ -185,6 +132,18 @@ test("the browser contract's licence file is the whole MIT text of NOTICE's lice
   expect((await repositoryText("LICENSE")).split("\n")[0]).toBe(
     "Elastic License 2.0",
   );
+});
+
+// Decision F76 point 3: Lazurio's icons are MIT too. One drawing is Lucide's,
+// so whoever copies the file takes Lucide's notice with it.
+test("the icons carry the MIT text of NOTICE's licensor and Lucide's notice", async () => {
+  const notice = await repositoryText("NOTICE");
+  const licensor = /^Copyright 2026 (.+)$/m.exec(notice)?.[1] ?? "";
+  const licence = await repositoryText("apps/web/src/icons/LICENSE");
+  expect(licence).toStartWith(mitLicense(licensor));
+  expect(licence).toContain("ISC License\n\nCopyright (c)");
+  expect(notice).toContain("the file apps/web/src/icons/paths.ts,");
+  expect(notice).toContain("apps/web/src/icons/LICENSE.");
 });
 
 test("NOTICE lists exactly the exception's three parts, and no wider path", async () => {

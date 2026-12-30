@@ -1,0 +1,1509 @@
+{
+  "06e36a26723411c9": "(opens in a new tab)",
+  "7f1f942c9a45ebe1": "Your sign-in to Lazurio ended",
+  "ced45cf9cd0b2fef": "Not finished yet",
+  "b4cd67823218f0db": "The browser does not keep what you write here. When you leave, it is lost.",
+  "d1e37949be64f38d": "Close",
+  "3fa8f2db539948b2": "Loading",
+  "dc78f34938e5ebe2": [
+    "Favourite: ",
+    [
+      "name"
+    ]
+  ],
+  "1de4c7cc84a53fc5": "New app",
+  "bb9aa144448010f4": "Describe it to an agent, who prepares a request for an Organization Admin.",
+  "9f585fa4ec9c239f": "Describe it and an agent builds it with you.",
+  "a2574f8f3909bcee": "Download",
+  "c4c50756a5b9deda": "Ask in chat",
+  "8bbacd934c9c0f5a": "Only the beginning is shown. Download the file to see all of it.",
+  "cc928c57a2ddec1a": "The file is empty.",
+  "2ccd0b07896d31a2": "This file has no preview here.",
+  "14cdaaff34d10840": "The folder could not be read again, so what you see may be out of date.",
+  "06c4da04c0e27d69": "This folder or file does not exist.",
+  "a46466eae1eaec2c": "The Downloads folder cannot be used: it is not a folder, or it is a link to the home folder or the Lazurio Folder. An agent can fix it on request.",
+  "7b2afeb84a3319e1": "The Documents folder cannot be used: it is not a folder, or it is a link to the home folder or the Lazurio Folder. An agent can fix it on request.",
+  "8f1f7fa05825af7f": "The folder could not be read.",
+  "569796ca2e9db910": "Downloads",
+  "e4c2c55f50e86723": "Open Files",
+  "54aa046892677e0e": "Try again",
+  "91a722809443c87f": "You cannot start an app here, or it could not be verified now.",
+  "03af9a052f1f77a0": "This Chat does not take the brief for a new app from here yet. Describe the app to an agent in a new conversation.",
+  "e04f13145dc71ca0": "Steps",
+  "551bae95700d6200": "Method",
+  "e2db01cec7ce378d": "Brief",
+  "79bcadca1736f390": "It will be in your personal space. Choose a ready template, or describe what you need.",
+  "ed49510f28a3eae9": [
+    "It will belong to the Organization ",
+    [
+      "name"
+    ],
+    ". Choose a ready template, or describe what you need."
+  ],
+  "62d108a1c0910cf0": "Apps",
+  "9a84a86c93b7ce21": "Search for an app",
+  "a47b0908c3d827ed": "Your apps could not be read.",
+  "3353e1e20a32da7a": "This app is not here, or you cannot read it.",
+  "6522807e51cb29f1": "State",
+  "14b50cd34333b3fc": [
+    "Read the log of the app ",
+    [
+      "app"
+    ],
+    " (",
+    [
+      "command"
+    ],
+    ") and tell me in plain words what is happening in it."
+  ],
+  "d32f06da5f9f8137": "Read it with an agent",
+  "3032b8847b49bc11": [
+    "The app ",
+    [
+      "app"
+    ],
+    " (",
+    [
+      "name"
+    ],
+    ") in this Environment has a problem. Lazurio says:"
+  ],
+  "e4d2412c166eb0a7": [
+    "Find out why and fix it. The log is read by ",
+    [
+      "command"
+    ],
+    ". A change of its source goes through the ordinary review."
+  ],
+  "473c0c81037bed65": "Fix it with an agent",
+  "28a8f47caaab673b": "Until it is fixed, you can run the app in its development version.",
+  "a336f43ea51822d7": "An agent finds out why and fixes it with you.",
+  "c9ebe6391d2641eb": [
+    "built ",
+    [
+      "time"
+    ]
+  ],
+  "32f50e2de26da758": "Version",
+  "f2e6b91ecc851f35": "App's repository",
+  "7640060e4256836b": "Where the app is changed.",
+  "29a6a7a8cccf54d5": "It opens in the Environment's browser.",
+  "d35d2196b39336d8": [
+    "Open the page of the service ",
+    [
+      "service"
+    ],
+    " in the browser of this Environment and show it to me: ",
+    [
+      "page"
+    ]
+  ],
+  "2f29aa7421059c9e": "Open it with an agent",
+  "9d7d067cc6f98991": "Your apps could not be read again, so what you see may be out of date.",
+  "7262226b77844e6a": "Clear the search",
+  "9dc38be6e76ac2d9": "No app matches the search.",
+  "91d323d2804be1f1": "There is no Organization here yet, so there are no apps.",
+  "2169c8a2b26b10cc": "App templates",
+  "079f5d1ed2fd5c3b": "No template can be added here yet.",
+  "fb382bd45a325761": "A message opens in a new conversation, not sent yet. You can still change it there.",
+  "a9b2bb02292d9db0": "It cannot be verified now that you may start an app here. What you wrote stays.",
+  "f0b940a62418d3f6": "What should the new app do?",
+  "6dda38f13f76eb8d": "A few sentences in your own words are enough. The agent asks about the rest.",
+  "4e893a79e5f1f74a": "Back to the choice",
+  "7b3b7b1ecaf1c7d9": "Describe what the app is for",
+  "796a8bce40c6c717": "For example: I want to plan trips with my team. I need an overview of dates, places and people for each one.",
+  "8a84451257a1a93c": [
+    "The description is too long: ",
+    [
+      "count"
+    ],
+    " of ",
+    [
+      "most"
+    ],
+    " characters. Shorten it, please."
+  ],
+  "1d02bf508e3922c0": "New app from a template",
+  "c2782a2a7ca0e38f": [
+    "New app from the template ",
+    [
+      "title"
+    ]
+  ],
+  "f4c20c7563f4e9c9": "This template cannot be added here.",
+  "3625049ca3119da9": "Skills",
+  "bc6f6e02b04d0c7a": "The skills of your Organization are in Settings now, under Skills.",
+  "89a3785eaca40d44": "Personal preferences",
+  "9fa4c0bd6f27745b": "The language, the tone and your own instructions are in Settings, under Agent communication.",
+  "042b498c58dc4402": "Vault",
+  "855b8bbd05a84d1c": "The vault is in Settings now, under Vault.",
+  "cbc327ef10ca4302": "Reading your apps…",
+  "fa9f4f605b7c3e60": "Favourites",
+  "5bb94761835c3a6c": "Other apps",
+  "15166c1be00d83be": "Unavailable",
+  "f3d098bea18ce46d": "Back to Apps",
+  "82d9625338708d43": "Open Settings",
+  "8167a900012a8474": "Start from a template",
+  "5506ac47d457ba9f": "Take a ready application and an agent adapts it to you.",
+  "5b92a84232482a68": "Choose a template below",
+  "1684d4e0bcbe151d": "Build from scratch",
+  "aa5e9d771b0e249f": "Say in your own words what you need. An agent prepares the request with you.",
+  "a7be7f71abe81a41": "Say in your own words what you need. An agent designs and builds it with you.",
+  "fafab8f9b22e83da": "Describe your own app",
+  "4aa0229d97fef38d": "Open the vault",
+  "6c6260188e1b6b1b": "An agent does it with you. You type no password or key into Chat.",
+  "82aba162b8b8fe61": "The templates could not be read.",
+  "394a1166087ce6fd": "There are no templates yet.",
+  "1341508f3abd660a": "Search for a template…",
+  "9515151c47283de6": "No matching template.",
+  "6f1a2aad46aae810": "About the template",
+  "e6a8ed9ce64a3493": [
+    "Show ",
+    [
+      "picture"
+    ]
+  ],
+  "e80ac53c256085a3": "Files",
+  "3b89afbe41e33667": "Folder path",
+  "4dc325190ba3628c": [
+    "Back to ",
+    [
+      "folder"
+    ]
+  ],
+  "f1bf74f71ec5ef68": "Where to look",
+  "ac53d0dfebe7a30a": "Last modified",
+  "1381f649a54865d2": "Name",
+  "3d7c31730036b724": [
+    [
+      "files",
+      "plural",
+      {
+        "one": [
+          [
+            "files"
+          ],
+          " file"
+        ],
+        "other": [
+          [
+            "files"
+          ],
+          " files"
+        ]
+      }
+    ]
+  ],
+  "1c37b73ec268f9a2": [
+    [
+      "folders",
+      "plural",
+      {
+        "one": [
+          [
+            "folders"
+          ],
+          " folder"
+        ],
+        "other": [
+          [
+            "folders"
+          ],
+          " folders"
+        ]
+      }
+    ]
+  ],
+  "414e3f6e0e5b0df9": "Empty",
+  "0aa7c505ede8ddc6": "Search this folder",
+  "3da5b37c0ca3a403": "Sort by",
+  "559b9c2584333c37": "View",
+  "508d233570f803e1": "Grid",
+  "8542eed2eb4b7c54": "List",
+  "6e5a9f37b20607ca": "Folders",
+  "523822fbb49e4a72": "File type",
+  "cc61c0e08d01bcfe": "All",
+  "63b42fa1bdd043a9": "Download as ZIP",
+  "6e3d04009c3db4c5": "Upload files",
+  "9ad3c73489300c49": "No file matches the search.",
+  "ba3207016a512c9f": "This folder is empty.",
+  "0a6af9ed5931b79b": "No files yet.",
+  "61a3d1ef248832b0": [
+    "Download ",
+    [
+      "name"
+    ]
+  ],
+  "c8d8afe679e2b442": "Drop files to upload them here",
+  "091aaaaf40db14e2": [
+    "Drop files to upload them to ",
+    [
+      "folder"
+    ]
+  ],
+  "38afc4a6995ba43d": [
+    [
+      "name"
+    ],
+    " uploaded."
+  ],
+  "3fd8a5fa50238b55": "Uploads",
+  "4787544a84649cb3": "Close the uploads",
+  "09bef1ee416c16b9": "Folders cannot be uploaded: upload the files inside, or a ZIP.",
+  "522d9cf03359e241": "Waiting",
+  "fb4cd863bfeb2c3b": [
+    "Uploading, ",
+    [
+      "percent"
+    ],
+    "%"
+  ],
+  "5f0bbf82254d050a": "Uploaded",
+  "2710a57a541d8cc1": [
+    "Uploaded as ",
+    [
+      "name"
+    ]
+  ],
+  "a5c0a3c22d4e69b4": "Cancelled. If the file was uploaded in time, it is in the folder.",
+  "50961c67ff831d25": "Cancelled",
+  "47edb71c742ac119": "There is not enough free space.",
+  "a708a54699867d63": "The upload was interrupted. Try again.",
+  "f3730a7dd9256765": "It could not be verified that the file was uploaded. Look in the folder before you upload it again.",
+  "2e56530c64eb0c9a": "This name cannot be used here. Rename the file and try again.",
+  "e11de9522fb67a56": "The folder no longer exists.",
+  "7a2750d4267c96e4": "The upload failed. Try again.",
+  "94cb05c15bd74042": [
+    "Cancel the upload of ",
+    [
+      "name"
+    ]
+  ],
+  "744985ab3a0d1e4e": "Cancel",
+  "d35254d57d471af6": "Integrations",
+  "99dc2bc33b72657d": "Accounts",
+  "b93d7d26051783d3": "How it works",
+  "fe39aead201acfe6": "All agents of this Environment use the connected account.",
+  "5bb63ca3e0077c3a": "You sign in to the Application with your Lazurio account. The sign-in stays in this Environment.",
+  "cf28759a114cf4d7": [
+    "It connects directly: you sign in at ",
+    [
+      "name"
+    ],
+    ". The sign-in stays in this Environment."
+  ],
+  "671e005187e3bb8c": "It connects through Composio, a service of another company, which holds the sign-in. You sign in to Composio first.",
+  "aac56a88ef5f31d2": "It connects through Composio, a service of another company, which holds the sign-in.",
+  "8fdac370a9f9584f": [
+    "The tool ",
+    [
+      "tool"
+    ],
+    " of this Environment serves it and holds the sign-in."
+  ],
+  "714e8f10b64ff29a": [
+    "It connects with the tool ",
+    [
+      "tool"
+    ],
+    " of this Environment."
+  ],
+  "2415dbf39cc5d418": "It signs in through a company app, which an Admin of the Organization sets up once for everybody.",
+  "0f99e0f9a32ee7db": "Composio is a service of another company. In an Organization its Admin allows it.",
+  "9298ad020fe55228": "Nothing in this Environment connects it.",
+  "739bc53e56694bf4": "It lets in only selected programs. Ask an agent in Claude Code or Codex to connect it; it is not shown here.",
+  "23fff7018c58fda9": "Writing works only when an agent connects it in Claude Code or Codex. That is not shown here.",
+  "ae4746669cb824b9": [
+    "The sign-in to ",
+    [
+      "name"
+    ],
+    " is not finished. Finish it in its tab, or start it again."
+  ],
+  "aadab1f6c517e860": "Start again",
+  "54696ff0d5fe1b8e": "Connect",
+  "99d47886a56b92c6": "You sign in to it once and then connect further apps from here.",
+  "01027413e2544f0c": "Another company runs it. It holds the sign-ins of the apps you connect through it.",
+  "b518ba7d2e786b3e": "You do not have to have it. The other apps connect without it.",
+  "bcb402102ef893b9": "What is it?",
+  "e5927c07a419c262": "What is Composio?",
+  "beed6c22990cf939": [
+    "A service that joins Lazurio with apps it cannot connect by itself. Apps of this list that go through it: ",
+    [
+      "count"
+    ],
+    "."
+  ],
+  "1219b3daad464ccf": "A service that joins Lazurio with apps it cannot connect by itself, such as Outlook, Slack or Trello.",
+  "1b6bcf7ef4d56e50": "It is off here. In an Organization its Admin allows it.",
+  "10da7d087cc8511f": "Close",
+  "0f44c2e0617bd9c2": "Account without a name",
+  "efe494823426a7f9": "Sign in again",
+  "4268aa944754417e": "You can close this tab and go back to Chat.",
+  "f7fb3d2fbe739eec": "Finish",
+  "c692c133fd042255": "Disconnect",
+  "86a99c2fdac34df7": "Manage",
+  "e0310e1e0fc2af87": "Let agents use Composio",
+  "d49482589fd0dee7": "+ Account",
+  "dd808fed82c5faca": "Ask an Admin",
+  "a6cf730b87c1e0ae": "Ask an Admin of the Organization",
+  "c1cf383676696800": [
+    "Prepare a request to the Admin of our Organization, and show it to me before you send it: I ask for ",
+    [
+      "name"
+    ],
+    " to be made available in Integrations of our Environments."
+  ],
+  "2a43844f00cc1895": [
+    "Only an Admin of the Organization makes ",
+    [
+      "name"
+    ],
+    " available, once for everybody. An agent prepares the request with you."
+  ],
+  "70a487ed4333624d": "What it needs",
+  "1da469c629fc3dbf": "Connect again",
+  "be53fcb88a74fd09": "Edit",
+  "7c16da895b8f6c2a": "Update",
+  "c0c720add533e30c": "Updating…",
+  "c67f4d709e4519f6": "The connections could not be read.",
+  "5430f6b2fdc30446": "Open Integrations",
+  "c5ffa9540cff7aa3": "This app is not among the integrations.",
+  "bb451a540ee6aba9": "Check the connections",
+  "d4fd34a7dc28ad2b": "Search apps",
+  "41e06925933efc89": "Checking the connections…",
+  "861ca0e8903bf8c9": "The connections could not be read again. You see how they stood before.",
+  "406334700447a3b2": "The tools of this Environment could not be read.",
+  "1a18538581271533": "Direct connections could not be read. New ones cannot be made now.",
+  "b413ea62842e2dfc": "Connections through Composio could not be read.",
+  "ef515d5620dec7df": "Which Applications of the Organization you may use could not be verified.",
+  "6ec964754de2f808": "Reading the connections…",
+  "2f7c4804f098217e": "The message could not be prepared. Try again.",
+  "a12e0af000b4eeeb": "Copy this message to a new conversation in Chat:",
+  "0e357c3559137e6f": "Preparing the message…",
+  "f3dd2ae10915e549": "Open in Chat",
+  "2615a62e04590e1e": [
+    "Updated: ",
+    [
+      "name"
+    ],
+    "."
+  ],
+  "6a5f4051cd87e220": [
+    "The update did not succeed: ",
+    [
+      "name"
+    ],
+    ". What worked before works on. Try again; if it fails again, tell an agent in Chat."
+  ],
+  "79723a1fc06c212f": [
+    "The setup did not finish: ",
+    [
+      "name"
+    ],
+    ". Try again; if it fails again, tell an agent in Chat."
+  ],
+  "7a8ec24a1807bcc8": "The change could not be saved. Somebody may have changed the settings meanwhile, or the Organization decides it. Try again.",
+  "4a5a5910df4b29f9": "The Organization allows the apps of ChatGPT here, for what is not among the integrations.",
+  "ad1d82206c7b8e7c": "The apps of ChatGPT are off here: the Organization does not allow them. Agents use only what is connected in Integrations.",
+  "d740165e0b19006b": "The apps of ChatGPT are on here, for what is not among the integrations.",
+  "b10949eea461e327": "The apps of ChatGPT are off here. Agents use only what is connected in Integrations.",
+  "ddd118a00572cca8": "Codex still offers them to the agents. Ask an agent in Chat to put it right.",
+  "5a61452973dcf9a8": "Some of them stay on in Codex, whose own settings turn them on by name.",
+  "a5cc7a128db0788a": "The apps of ChatGPT",
+  "688280f8a1e75025": "Turn off",
+  "e0ba31a8b02bd1a8": "Turn on",
+  "cb5e33098e07a648": [
+    "Apps found: ",
+    [
+      "count"
+    ]
+  ],
+  "189f0ba3e3edc4ca": "Search results",
+  "9a38adbf0fc9d21a": "Your connections",
+  "a6945342bd129f76": "Cannot be verified now",
+  "757120ac52be1d5f": "Whether these are connected could not be told now. What you connected stays connected.",
+  "5c6c9c1200507768": [
+    "Show all (",
+    [
+      "count"
+    ],
+    ")"
+  ],
+  "7349dd9d050abcc2": "What to connect?",
+  "83d3274ac358f073": "Add more",
+  "a2771901b7b37388": "Field of the apps",
+  "f4f035037ac532aa": "Did you not find an app?",
+  "43cdbce5d6c45699": "If it has an MCP server, you can add it.",
+  "789bb57bf5468137": "Composio may have it. If it has an MCP server, you can add it.",
+  "1e0b748d31293258": "An own MCP server cannot be added now: direct connections do not work in this Environment.",
+  "53fc9eb17731638e": "Search in Composio",
+  "d5018072aae29407": "Add an own MCP server",
+  "81ef0f1eb9788a66": "Tools of this Environment",
+  "bbbfc719d66be648": "Their sign-ins and updates, and which of them agents use.",
+  "a795f2583988270d": "Open Tools",
+  "6d094f19f872ffda": "Tools",
+  "56ffa429320ec3db": "What agents of this Environment work with. You decide which of them they use.",
+  "2df26b9f599e72fc": "Check the tools",
+  "7e82224cabaea612": "The tools could not be read again. You see how they stood before.",
+  "9fdb15c7913b0a7d": "An easy way to many apps. You connect them in Connections.",
+  "368c220bfc8071e7": [
+    "It is not where Lazurio installs it: ",
+    [
+      "path"
+    ]
+  ],
+  "bb13948928f4ce11": "Installing…",
+  "cea19a1a20b54e79": "Preparing…",
+  "4059c17d167ecc56": "Your Organization's Applications",
+  "a8a38d63c2ea61a0": "Mail and calendar",
+  "eabbcbffe1823d7f": "Communication",
+  "551e472731923f02": "Documents and files",
+  "70ec804689c986a6": "Projects and tasks",
+  "483ab8e35e5cf3a4": "Sales and CRM",
+  "9cf081dbd1cf227d": "Development",
+  "01dbb550592e3abf": "Marketing",
+  "c383bd973a731291": "Finance",
+  "1ba73c78066f8f9d": "Other",
+  "9b9d5d0fde9affc6": "Your own MCP servers",
+  "479399190a553894": "Organization",
+  "87b9a691320a0874": "Mail",
+  "2f0785ddbef95e07": "Documents",
+  "ecba5df38e97ffdd": "Projects",
+  "1753a59631047767": "Sales",
+  "522719c640c15e2e": "Your own",
+  "e8a0a5d48277d3d9": [
+    [
+      "name"
+    ],
+    " · sign-in expired"
+  ],
+  "ff3140ce52a19808": [
+    [
+      "name"
+    ],
+    " · sign-in not finished"
+  ],
+  "dd930d95f9993186": [
+    [
+      "name"
+    ],
+    " · does not work"
+  ],
+  "b18f0e7202215ea1": [
+    [
+      "name"
+    ],
+    " · cannot be verified now"
+  ],
+  "88cc9b4c88bd7f45": [
+    [
+      "name"
+    ],
+    " · extra, not used"
+  ],
+  "f3f59a25e91d8796": [
+    "Connected with the tool ",
+    [
+      "tool"
+    ]
+  ],
+  "923433741e1c10a2": "Connected",
+  "3b2bc8d43bde36b8": "Composio is connected, but agents do not use it: it is off in the tools.",
+  "649262eb5e1f6479": "An agent connects it in Claude Code or Codex.",
+  "bcfb6cbce840a317": "Google's company app is not set up yet.",
+  "224032065eddb3ea": "Microsoft's company app is not set up yet.",
+  "485282832937ffe2": "Its company app is not set up yet.",
+  "a0a6f10d28354f6c": "It connects through Composio, which is off here.",
+  "afaead660668424a": "It cannot be connected here.",
+  "9052ec822facbcc8": "Sign-in expired",
+  "8163329a8cb5c22b": "Sign-in not finished",
+  "6b99bc3635144af0": "Agents cannot be connected to it now.",
+  "c4bc1878f175a6a3": "Agents do not use it yet.",
+  "94530ab1f90b94fa": "Connected, but the sign-in will expire",
+  "5ada4dd68270c9ff": "Added",
+  "555a0a2d8f152b5f": [
+    "Connected · tools: ",
+    [
+      "count"
+    ]
+  ],
+  "3d7a303d3e2151e2": "Starting…",
+  "db330a304b3c7a17": "Not connected",
+  "f15e42c56390d9ad": "It could not be started",
+  "44e3b628023e51ae": "Connected. Update it, so that accounts can be disconnected here.",
+  "aba5d5634bdb82a5": "It does not work in the organization of this Environment.",
+  "28814cbc2ec70cd8": "Connected, but agents do not use it: it is off in the tools.",
+  "2dce20e35519f7ec": "A service through which you connect further apps, such as Outlook, Slack or Trello.",
+  "9aab4d009646cee6": "A service for further apps, such as Outlook, Slack or Trello. It is off here.",
+  "f43086c5880f5b5d": "Lazurio account",
+  "b333449442504dc9": "Open the account",
+  "c9fc001975c0a02d": "The account could not be read here",
+  "1a94dd3c29003a13": "Your name, sign-in and accesses are in the account itself.",
+  "341c6c48269c64ad": "Your name, photo and e-mail are changed in the account.",
+  "d0e591f300bfefff": "Sign-in",
+  "3bb18bfe8c40c689": "The account shows whether it is linked.",
+  "f5416717675d12c3": "Linked",
+  "11f333359996de23": "Personal Environment",
+  "f462a598b665a852": "You do not have one yet",
+  "8f538ac5079c5fff": "A place for your own tasks and conversations.",
+  "f9b3c308f423d2e1": "Open the Dashboard",
+  "08064000d813becc": "My accesses",
+  "ad40e03eec8ea826": "No other access",
+  "341665b590ed5d10": "An Admin of the Organization gives you one.",
+  "d33f651549e2ca41": "Application",
+  "07a1fca8e575d0dd": "Only the application",
+  "17d67bf0c2876965": "How agents work",
+  "9f343e33fb4b97ed": "Applies to new conversations. Permissions and open threads stay as they are.",
+  "038ddff53474d7d3": "Shared by the whole Team",
+  "5e1d676a13abf5b4": "Only in this Environment",
+  "4289aa2fe13992f5": "Language",
+  "d5746a9862c7b6a7": "The language of the agents and of Lazurio's pages. Each language has a tone of its own.",
+  "4e0f3ec42e504470": "Detail",
+  "fe4b26f73bce13c4": "How closely agents explain their work.",
+  "bcd7b741e4aa6eac": "Concise",
+  "3955054f7804352e": "Technical",
+  "8d6e4dcee41f3f65": "Write a tone, or restore the default one.",
+  "12baa11a26162e33": [
+    "The tone is longer than ",
+    [
+      "_gt_1"
+    ],
+    " bytes. Shorten it; a letter with a diacritic takes two bytes."
+  ],
+  "6fc2cb447f681a47": "The tone is plain text. Remove the control characters, for example those copied from a terminal.",
+  "bb21c9cb8531fb18": "Tone of communication",
+  "b45e7b22a1d66217": "How agents write",
+  "bece4622d740317e": "In chat, e-mails, messages, documents and instructions for other agents.",
+  "5bf2b419089ad4df": "Default tone",
+  "b1e4d0983c1478dc": "Custom tone",
+  "2d0cd5ffd9ed3087": "Restore the default tone",
+  "2cb6b728a79b1bb6": "On: before an agent sends someone a message for you, it shows you the wording and waits for your approval.",
+  "bdc591356f569c03": "Off, but not in effect yet: the whole instructions for agents are too long, so agents still wait for your approval. Shorten your own instructions, the tone or the notes on tools.",
+  "caa647cf309655db": "Off: agents may send messages to people without asking. This allows no merge, form, payment or access, and a stricter rule of the Organization comes first.",
+  "33eb4434a3fe2fdc": "Messages to people",
+  "74908b24399b3ed6": "Approve before sending",
+  "d253b9898166cedc": "Change",
+  "cdb116b848f63a2f": "How Buddy writes your name:",
+  "6b24a7fed87fd7d7": "The same holds for Buddy.",
+  "f80e67235e262e8c": "Your instructions for agents",
+  "527bc508761b0340": "Buddy only",
+  "4faa4b680cad2713": "Chats only",
+  "aef18e71831cb987": "Tell agents how to work with you: how to answer, what to ask about, what to do always. This grants nothing; where they conflict, the rules of Lazurio and of the Organization hold.",
+  "c541513ca57336b3": "No agent gets these instructions now, because Buddy has no folder of his own here. You can remove them.",
+  "e2e23b8f6b029e5f": "Only Buddy gets these, together with the shared ones above.",
+  "be69039a901baa73": "Only Chats get these, together with the shared ones above.",
+  "2f4c494ba304da9e": "There are only spaces. Write the instructions, or remove them.",
+  "0a88fc3ebd9da628": [
+    "The text is longer than ",
+    [
+      "_gt_1"
+    ],
+    " bytes. Shorten it; a letter with a diacritic takes two bytes."
+  ],
+  "22d436580dc811c4": [
+    "The shared instructions and those for one role may have ",
+    [
+      "_gt_1"
+    ],
+    " bytes together. Shorten one of the two texts; a letter with a diacritic takes two bytes."
+  ],
+  "20d8d65de350556f": "The instructions are plain text. Remove the control characters, for example those copied from a terminal.",
+  "a1434865a1988908": "Buddy and Chats",
+  "74a5a39ffea052d6": "For all agents",
+  "92c069061f0d8aeb": [
+    [
+      "_gt_1"
+    ],
+    " of ",
+    [
+      "_gt_2"
+    ],
+    " bytes, counted with the text beside it"
+  ],
+  "78bd3230f6f10666": [
+    [
+      "_gt_1"
+    ],
+    " of ",
+    [
+      "_gt_2"
+    ],
+    " bytes"
+  ],
+  "e402ea66f7305ea5": "Clear the instructions",
+  "ab72d114d0d156a9": "Save",
+  "a96c8598ac960564": "Discard changes",
+  "3d7f0127e2fee356": "Saving…",
+  "d00a0d56f1e6e8d8": [
+    "An agent connects ",
+    [
+      "name"
+    ]
+  ],
+  "6f026e663f58b93d": "An agent prepares what is needed, leads you through the sign-in and changes it later. You type no password or key into Chat.",
+  "b2b0196ed100a298": "Unsaved changes",
+  "0f9733283a440753": "The current state could not be read. Until it is, nothing can be saved here.",
+  "5153af87fcad3691": "The saved text changed elsewhere meanwhile, for example an agent added to it. Choose which one holds before you save.",
+  "5d774ed9009f2f29": "The saved text was removed.",
+  "87798ebc250dc067": "The saved text",
+  "4226890f4fbd3fe5": "Use the saved text",
+  "e2ef731014fdbff3": "Keep my text",
+  "7bf23d1beed0bbef": "Saved. New conversations will use it.",
+  "03eed78647e0e542": "Not saved: the settings changed elsewhere meanwhile. Check them and try again.",
+  "c372966660ddcf04": "Not saved: the whole instructions for agents would be too long. Shorten the tone, your instructions or the notes on tools and try again.",
+  "2f45a226b5264eb9": "Not saved: the shared instructions and those for one role are too long together. Shorten one of the two texts.",
+  "8553c39ec10d7c5f": "Not saved: this Environment does not have these instructions.",
+  "e9a973aa28f589bc": [
+    "Not saved: the custom tone and your instructions share one limit of ",
+    [
+      "_gt_1"
+    ],
+    " bytes. The tone takes ",
+    [
+      "_gt_2"
+    ],
+    " and the instructions ",
+    [
+      "_gt_3"
+    ],
+    ". Shorten one of them."
+  ],
+  "f221828542740edd": "It could not be verified whether the change was saved.",
+  "9f9e6002bd1a38ca": "The change could not be saved. Try again.",
+  "1fa64d362846e3fa": "The note you wrote comes back here once agents use this tool again.",
+  "fe4ac495e8697a23": "Your note is not saved yet. You find it in the details.",
+  "d7d6200d5783eb1a": "You control this Environment's chats from the ChatGPT app.",
+  "3cfee85e688a0cfd": "First sign in here with your ChatGPT account.",
+  "f9add88ad5adbbf3": "The phone is not ready yet for Environments with the Organization's AI.",
+  "5b9fe25418fab05e": "A Team Environment has no phone pairing.",
+  "5cf1bad9fb7c788b": "Codex in this Environment cannot pair a phone yet. An agent in Chat can update it.",
+  "74b6d2e78b8b662d": "Pairing is not available until Codex restarts.",
+  "fb5deeadd360d0e0": "Pairing is not available now.",
+  "7ba91ea251618dfa": "Pair a phone",
+  "d2c60c72dce56502": "Sign in",
+  "347e35f72a7a611f": "Restart Codex",
+  "48a3323cb06e57cf": "Control this Environment",
+  "37594e7aadec2c39": "Phone",
+  "8fee11058ae31ff1": "Codex in this Environment cannot pair my phone yet. Find out whether there is a newer version, tell me what it changes and update it once I agree.",
+  "c4b637ac4a08f777": "Ask an agent",
+  "35c604b125b7c371": "Paired phone",
+  "54afb92db717e8c4": [
+    "last seen ",
+    [
+      "_gt_1"
+    ]
+  ],
+  "795f6b613f378165": "Remove",
+  "bc6d7c6f8a892c2c": "Computer",
+  "2c319b26f2f3bef9": "You control this Environment from ChatGPT Desktop on your computer.",
+  "d90f7321ee3d5756": "Connect a computer",
+  "1f5855852fe11f0e": "~/.ssh in this Environment is not an ordinary folder, so Lazurio does not change it.",
+  "6ba54928970d7ea6": "~/.ssh/authorized_keys is a link, so Lazurio does not change it.",
+  "cc922d246f5351f9": "~/.ssh/authorized_keys is not an ordinary file, so Lazurio does not change it.",
+  "4aa370973873886a": "~/.ssh/authorized_keys belongs to another account, so Lazurio does not change it.",
+  "553027fb2007efe2": "~/.ssh/authorized_keys is larger than 1 MB, so Lazurio does not change it.",
+  "e58c7efe5130b433": "Your devices (SSH)",
+  "f2ab236313e90fb1": "Add a device",
+  "d4f69db1afc8f796": "Not available here",
+  "95ed9bdc83c03591": "SSH from your devices is available in Environments with Linux.",
+  "644cb3fde13676d0": "The devices could not be read",
+  "74cf94c675f9a821": "No device yet",
+  "a04947ea7e83e53c": "A device you add signs in to this Environment with its key.",
+  "d3b0ed0b98d11174": "A line Lazurio does not understand",
+  "cdcb978734449289": "A key without a name",
+  "b27ddec61110945d": "Added outside Lazurio",
+  "36297c285770c58c": [
+    "Added ",
+    [
+      "_gt_1"
+    ],
+    " without a Lazurio account"
+  ],
+  "a0582263fb27c9cf": [
+    "Added ",
+    [
+      "_gt_1"
+    ],
+    " by ",
+    [
+      "_gt_2"
+    ]
+  ],
+  "52cfc0044524daf4": "Computers for agents",
+  "3865f110e2d5f351": "Agents can work in the apps on your computer once you allow it in the Lazurio App on that computer.",
+  "27ae01270db80aba": "No computer is connected",
+  "a12f88cbdbb4b89e": "On an approved computer with macOS or Windows open Agent Desktop in the Lazurio App and turn on control for this Environment.",
+  "52a8b68a622d5f01": "Updating, back in about a minute",
+  "c4955b010c0c6a0a": "Disconnected",
+  "8185c9f442ef2d49": "no activity yet",
+  "efaaca9990dcf5c0": [
+    "last activity ",
+    [
+      "_gt_1"
+    ]
+  ],
+  "68a1e9ac6fbc0b95": "agents do not have it in Executor yet",
+  "47dd1cbe0daf011a": "Buddy is available.",
+  "de49932d99c089be": "Buddy is not running now.",
+  "5e9967567435cd40": "Whether Buddy is running could not be checked.",
+  "e3580e1978214ca5": "Buddy is not available here.",
+  "5289c9879270f96b": "Current Environment",
+  "3b4decb7e7dc62a8": "Buddy",
+  "b9cf2b43128d19d7": "Name and form of address",
+  "c6935c7d9eec856b": "Its Applications cannot run now: the Organization's documents disagree. An agent in Chat can fix it.",
+  "2de51be2fc1a2fd4": "Content of the Environment",
+  "3f31392dae9d3d59": "Personal space",
+  "2d77e1f3a165e728": "Whole Organization",
+  "d3e1fbebd3b5d916": [
+    "Prepare a new skill for my personal space. It belongs in its own repository: ",
+    [
+      "path"
+    ]
+  ],
+  "1b650d477f0dc636": [
+    "Prepare a new skill for the Organization ",
+    [
+      "name"
+    ],
+    ". It belongs in the Organization's root repository, not in a module: ",
+    [
+      "path"
+    ]
+  ],
+  "9756c1ba4f821048": "It goes through the ordinary review there as any other change. Before you send it for review, show me how it will proceed.",
+  "96c785f469b942fd": "What the agent should be able to do:",
+  "1c3502410de7989a": "New skill",
+  "d8fd37335469ef02": "Only yours",
+  "90158c8a1a849c20": "No skill matches the search.",
+  "9dff93fcf285c727": "There is no Organization here yet, so there are no skills.",
+  "cbbf98c0aa37d681": "There are no skills here yet.",
+  "e8f2c3987af653c5": "These skills could not be read.",
+  "3a8ceb8b09c436a9": "Ask an agent why.",
+  "de7f446026fe37da": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " skill"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " skills"
+        ]
+      }
+    ]
+  ],
+  "7a96310dee454901": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " more skill cannot be read here. Ask an agent why."
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " more skills cannot be read here. Ask an agent why."
+        ]
+      }
+    ]
+  ],
+  "89d4ec467b50e01a": [
+    "Its text: ",
+    [
+      "path"
+    ]
+  ],
+  "4d0271a9ea68d905": "This skill is not here any more, or it cannot be read.",
+  "a791a435bbdb4dc7": "The skill could not be read.",
+  "1b54185267b9c37d": "It should do this differently:",
+  "7ab1731fbed74453": [
+    "Change the skill “",
+    [
+      "name"
+    ],
+    "” (",
+    [
+      "whose"
+    ],
+    "). ",
+    [
+      "text"
+    ]
+  ],
+  "4780e3c0541e38c0": "The change goes through the ordinary review. Before you send it for review, show me what will be different.",
+  "4ad577bff3169b8f": [
+    "Suggest a change of the skill “",
+    [
+      "name"
+    ],
+    "” (",
+    [
+      "whose"
+    ],
+    "). ",
+    [
+      "text"
+    ]
+  ],
+  "7dbb0cca21834cb7": "Do not change it yourself. Prepare the suggestion as an issue in the Organization's root repository, for those who may change the skill, and show it to me first.",
+  "c7587385438bfead": "Use in Chat",
+  "9429c387b440034f": "Change with an agent",
+  "3240b08250cc6614": "Suggest a change",
+  "b2404a54f6ee58be": [
+    "Use the skill “",
+    [
+      "name"
+    ],
+    "” (",
+    [
+      "whose"
+    ],
+    "). ",
+    [
+      "text"
+    ]
+  ],
+  "cde4298edfcd907f": "The skill has only its description.",
+  "b973ca2e400e7097": "Only your agents have it.",
+  "534be8fa41c5ac5f": "Everybody who reads the Organization's root repository has it.",
+  "fe9858bd774d0121": [
+    "Organization ",
+    [
+      "name"
+    ]
+  ],
+  "57dffa0baaf75188": "Agents in colleagues' applications",
+  "b447d6cc43e835b5": "On",
+  "30744965b7824336": "Off",
+  "4ebfcf22cb9a8fdc": "The state is not known now",
+  "9106652accb5247a": "Agents of this Environment may work for you in applications colleagues share with you, with your role there. Sending, approving and every other Publication still wait for your word.",
+  "17baebdaf2715681": "Agents of this Environment do not enter colleagues' applications. You can turn it on in Lazurio, on the page of your Environment.",
+  "826587a2e7b0c796": "Lazurio did not answer now. The page of your Environment always says the state.",
+  "e238617f23a78e81": "Change in Lazurio",
+  "cda68901a82f457c": "Support and recovery",
+  "28003bcf5e5c52b1": "Environment's designation",
+  "ef09c70b2665a6ae": [
+    [
+      "name"
+    ],
+    " · name it when you report a problem"
+  ],
+  "9f7e8b89b25a0a24": "Details for support",
+  "4388902a8ba62a8c": "Recovery",
+  "5f93fec94d3fb435": "Lazurio's emergency page for when Chat does not run. It stays in Lazurio.",
+  "c2b87a18cae44237": "Open Recovery",
+  "42574baf6a074dc4": "Memory map",
+  "777196f627814dc3": "On a page of its own",
+  "7e2fde4e94dbefcd": "What the agents of this Environment remember, as a map.",
+  "77eed42f82f03137": "This could not be read.",
+  "0b8fbd55e2a811ef": "The current state could not be read. This is what was read last.",
+  "480478b091527c44": "Settings do not have this section.",
+  "6f35ce6463235127": "Try it",
+  "d4ac272658444cca": "Public demonstration",
+  "c7f83085d6c2f630": "There is nothing to set up here. Open the apps in Apps and work with agents in Chat.",
+  "0a85b907cb9dc873": "Done",
+  "6476f5de3b9ae3e1": "Not done",
+  "4c02f16b971a3b86": "Binding procedures. Agents follow them for everybody alike, and every change goes through a review.",
+  "f3fcf2e5290cabc3": "Search for a skill",
+  "baae238d32303934": "Not set",
+  "76f8d13d24b45532": "Not finished",
+  "e0a12e16ac750c91": "It stopped",
+  "27de7637587ef899": "Could not be checked",
+  "98221e86b713e652": "Checking…",
+  "4e2bd2f117e20bf0": "Meet Buddy",
+  "b9f4e44052040ffa": "Buddy does not answer now, so his name cannot be set.",
+  "ab4ea40b656ec2eb": "His name and how he addresses you",
+  "e1a9aced12e88551": "AI",
+  "a918ca4ef7a68a9e": "The account agents work with",
+  "0438e13b334d9ae7": "GitHub",
+  "10af89af8aed7674": "Access to your modules",
+  "0f557b216d8cf141": "It comes once AI is connected.",
+  "532e7fdbaa98ed9b": "Content",
+  "78dec1c561c93746": "The Organization or your personal space here",
+  "21147c74c3e8a8ea": "Required steps",
+  "db0b82ece1ae3444": "First steps",
+  "b8d0646e34c62065": "Nothing to set up",
+  "700d9d0c9a0acbf3": "This Environment has no first steps.",
+  "dfeb2ffa3bae5ff4": "This Environment has no first steps. Its Organization prepares it.",
+  "7b0aa21dde485b57": "Open",
+  "c79b324462c88787": "Lazurio of this Environment is not updated from here.",
+  "3a2753e0df695f48": "It is the newest version.",
+  "f19b3ec52ee5797a": "Looking for a newer version…",
+  "78e4277f23150130": "It has not been checked yet whether there is a newer version.",
+  "6906222db4dac2ad": [
+    "Last checked ",
+    [
+      "time"
+    ]
+  ],
+  "4a35e2e8f3cc4aa0": [
+    "Lazurio ",
+    [
+      "version"
+    ]
+  ],
+  "7c610a8b38673cd4": "Passwords and keys for agents",
+  "e2308f51e089a1a7": "Optional",
+  "9d9ab06c01495d8a": "Phone and computer",
+  "5fecde8bac022977": "Control this Environment from ChatGPT on your phone or computer.",
+  "c3d8d2c3bec5635f": "Set up",
+  "18d83bdda8dbe5e8": "First run",
+  "90e828c0b730d072": "From the sign-in to the first task, through the eyes of a new colleague",
+  "d254089d69d15d1d": "Theme of the Environment",
+  "9bd836962df8fce4": "Saved.",
+  "4fdf9c4ffe6e3243": "Not saved: the theme changed elsewhere meanwhile.",
+  "85178b3c3e34a8c8": "Not saved: the theme changed elsewhere meanwhile. The one chosen now is the current one.",
+  "59c3dcd094abd5b4": "Not saved: a public Environment keeps its theme.",
+  "9ed1ffa9a1465a02": "The theme could not be changed. Try again.",
+  "958b3266afb45674": "Complete",
+  "f55575b069d7aeb8": "This Environment",
+  "d366b67ce1eecc28": "Sign in again and the step starts from the beginning.",
+  "9886fa6481ba3509": "This Team Environment has one theme for everybody.",
+  "8333a2ce446bbca1": "The colours of Chat, Apps and Automation in this Environment.",
+  "60b78e4e5c7124be": "In your browser and ChatGPT Desktop",
+  "7a7ffe6411073b34": "Bitwarden extension",
+  "e99140bfe6dfb009": "It fills in the passwords of the vault where you sign in yourself.",
+  "b32e530b6a0e7a7c": "Hide the steps",
+  "82ee4e6622123e43": "Show the steps",
+  "6e098f61a6c55f96": "Connect your Bitwarden",
+  "15129ddb97e2b040": "Agents use the network's old vault for now. Once you connect your Bitwarden they use the new one; what stays in the old one is yours to move.",
+  "d9e806a3d0a2cef0": "Agents then use the passwords you make available to them. They get an account of their own and do not see into yours.",
+  "81c49e66cbd806ed": "Do you want to see the agents' passwords in your Bitwarden too?",
+  "ec8430692b38cb9e": "Bitwarden sends you an invitation.",
+  "06f4909e05e5f484": "Invite me",
+  "238fa53d0da2413a": "Disconnect Bitwarden",
+  "aa115990b384952f": "The vault and the passwords in Bitwarden stay.",
+  "64fbe3ce9c5230d6": "Requests of agents",
+  "128bd0c1d295c8a0": "What you fill in is saved straight to the vault. The conversation does not see it.",
+  "c04c5d5f7847bdd6": "Fill in",
+  "78105766af798525": [
+    [
+      "items",
+      "plural",
+      {
+        "one": [
+          [
+            "items"
+          ],
+          " item"
+        ],
+        "other": [
+          [
+            "items"
+          ],
+          " items"
+        ]
+      }
+    ]
+  ],
+  "2d2dce55b40f1484": "There is no vault on this computer.",
+  "b341bc3fa8136d65": "This Environment has no vault yet. An Admin of the Organization sets it up and you will then find it here.",
+  "3173fd3aa50a3bea": "This Organization is a public demonstration and real passwords do not belong in it, so it has no vault on purpose.",
+  "993aa84fb334f5ca": "Your Bitwarden is connected.",
+  "bc890f1e8c43ea3a": "Accept the invitation Bitwarden sent you by e-mail.",
+  "cee798de82b6c575": "The invitation is accepted. It is completed on your next visit.",
+  "8bf62055d0a632e8": "Your access to the vault was removed in Bitwarden.",
+  "70b1a37ff1317dfb": "Bitwarden no longer accepts the vault. Disconnect it and connect it again.",
+  "ea3d48edaf27baf3": "The account for agents is already used elsewhere. Disconnect it and connect a new one.",
+  "da064e2d6dd280f4": "The account for agents is missing here. Disconnect Bitwarden and connect it again.",
+  "8252c9962b427231": "The connection of Bitwarden cannot be read. Disconnect it and connect it again.",
+  "1f1feeaa4e850f20": "Only the agents of this Environment use this vault.",
+  "a30761262962bcae": "The vault is being created.",
+  "3f555ece6b84ccff": "The vault does not answer now.",
+  "02e7f41392ef0035": "Add an item",
+  "e3f7f5dcd2a4c5fe": "Complete the sign-in",
+  "676731f49095b052": "Your sign-in does not carry your Lazurio username yet, so this Environment cannot add you to its vault. Sign in again, please.",
+  "f30b8d13ddecf2c9": "The vault is connected.",
+  "637eb8b10c1fbe73": "The vault is not set up yet.",
+  "fd2507fc367e84c6": "The network has not allowed the vault's account yet.",
+  "2efcb964b3034af6": "The vault was removed.",
+  "17683ab865ee0ae3": "Access was removed in the vault.",
+  "0b93c73aac251111": "Setting up the vault did not finish.",
+  "4c3c01c9145d0852": "It waits for your Bitwarden.",
+  "1333ba792440870c": "The vault is not available in this Environment.",
+  "2a45f24a0f28cab7": "Open the Bitwarden extension in the Chrome Web Store and click “Add to Chrome”. In ChatGPT Desktop, do this in its browser; the extension then appears in Settings → Browser → Extensions.",
+  "db9947f599d70318": "Bitwarden in the Chrome Web Store",
+  "c42736a5040a3be6": [
+    "At the bottom, next to “Accessing”, choose “",
+    [
+      "service"
+    ],
+    "” and log in with your own Bitwarden account."
+  ],
+  "3b9420226a9c6aaa": "Your address is being read.",
+  "758b762e06658e13": "You will see your address here once you sign in again.",
+  "a621994a4f8655d2": "Your address could not be read. Open this page again in a moment.",
+  "cefd4ed39997db7a": "You have no account in the vault yet. First create it above with “Complete the sign-in”.",
+  "8f251fb4b807bd1a": "At the bottom, next to “Accessing”, choose “self-hosted”. Paste this address into the “Server URL” field and click “Save”:",
+  "57a908ea710ba2a1": "Bitwarden: “Accessing” with “self-hosted” chosen, and the “Server URL” field",
+  "f57c665e29899418": "Paste your address into the “Email address” field and click “Use single sign-on”:",
+  "574195097311be96": "Bitwarden: the “Email address” field and “Use single sign-on”",
+  "8c75d461e34a82b4": "Sign in with Lazurio and unlock the vault with your master password.",
+  "74f08ba9184e9b06": "The computer must be connected to the Organization's network.",
+  "419b83e306013aec": "Checking Composio…",
+  "a4dd7b07b8d1c817": "Preparing Composio in this Environment. It may take a few minutes.",
+  "a0d51db595c3f9d5": "Checking your organization in Composio…",
+  "db48b08898560576": "Composio is connected, but agents do not use it: it is off in the tools of this Environment.",
+  "3797f8c7199281ae": "Composio is a service of another company that joins Lazurio with further apps. Sign in to it in a new tab; this page then goes on by itself.",
+  "756a54a138510cd1": [
+    [
+      "name"
+    ],
+    " connects through Composio, a service of another company. First sign in to it in a new tab, then allow ",
+    [
+      "name"
+    ],
+    "; this page leads you there by itself."
+  ],
+  "7833f102bb4c19be": "Use the Team's Composio account, not your own: all agents of this Environment will work with it.",
+  "623ecaf81467b114": "Preparing the sign-in…",
+  "eae19d2a052c342c": "Sign in to Composio",
+  "52752dcbae0f95cd": "Waiting for your sign-in in Composio…",
+  "2419267fdda30b02": "Whether Composio is signed in could not be told now. Try again in a moment.",
+  "c39e35e88fe4e252": "Composio connects here in the organization that belongs to your Organization, and that one is not in this Environment yet. Download it first in Settings, or ask an Admin of the Organization to add you to its Team on GitHub.",
+  "2d9a287f77d308f6": "The name of the Organization of this Environment cannot be read, so nothing connects through Composio now. Ask an agent in Chat to check it.",
+  "f0b6280c20a80586": "Composio is off here. In an Organization its Admin allows it.",
+  "5795812bf3b06d2e": "Composio could not be prepared in this Environment. Nothing that worked before has changed. Try again; if it fails again, tell an agent in Chat.",
+  "e8604d61b7557410": "Composio is being prepared in this Environment already. Try again in a moment.",
+  "1b204c878ba80f2e": "The sign-in to Composio expired before it was finished.",
+  "45b037e013dd8125": "This sign-in to Composio no longer runs. A newer one may have replaced it.",
+  "ad2ce42b0f1c372d": "The sign-in to Composio was not finished. Try again; if it fails again, tell an agent in Chat.",
+  "f9f0d40e887803c2": "You are signed in. One more step in Composio: create an organization with the name below, so that the connections of this Environment stay together.",
+  "0f5b4dc261836517": "You are signed in, but Composio has more organizations with the name below. Rename the ones that are extra.",
+  "70f56c1c8c31d3e8": "Open Composio",
+  "fe7f38803554e276": "Continue without it",
+  "c73245bc05b27ef8": "Once it exists, this page goes on by itself.",
+  "dbd0d29e42a0c7e0": "Once only one is left, this page goes on by itself.",
+  "9c95c066b27c76d0": [
+    "Composio could not be switched to your organization ",
+    [
+      "name"
+    ],
+    ", so nothing connects through it now."
+  ],
+  "a8688eb189f68bc8": "Your organizations in Composio could not be read now.",
+  "7ad2504c745dd897": "In which organization of Composio should the apps connect?",
+  "cb72e5ff42d5eb32": "Working on it…",
+  "1ee7bca374f54012": "Lazurio did not answer, so what came of it is not known. Check the connections in Chat before you try again.",
+  "9c5ff1e704c3031d": "To leave it as it is, close this tab.",
+  "9ba8690931694898": "There is nothing to do here",
+  "94de35f78f494c9c": "This address leads to no step. Go back to Chat and start from Integrations.",
+  "f0a12af61e1eec61": "Composio is connected",
+  "0bef5cc13b500084": "Connect Composio",
+  "958b8069a5c9f5ee": "Now you can connect apps through it.",
+  "1488b9e5850c3c36": "The account is disconnected",
+  "fb84b8968446976a": [
+    "Disconnect ",
+    [
+      "name"
+    ],
+    "?"
+  ],
+  "72dbf700985dc868": [
+    "Agents no longer work with this account of ",
+    [
+      "name"
+    ],
+    "."
+  ],
+  "b7f3c003eea8fe03": [
+    "Account: ",
+    [
+      "account"
+    ]
+  ],
+  "a62b41a27d7d916f": "without a name",
+  "a1007ed057af41b6": "Nothing else changed. You can also close this tab and go back to Chat.",
+  "547bc46f82a2583e": [
+    [
+      "name"
+    ],
+    " is connected"
+  ],
+  "91aadf4c2140f0ff": [
+    [
+      "name"
+    ],
+    " did not connect"
+  ],
+  "05f54a2081ace28e": [
+    "Sign-in to ",
+    [
+      "name"
+    ]
+  ],
+  "a75c2bf88271afe0": "The sign-in did not open",
+  "5e73775469fc7ac0": [
+    "Sign in again to ",
+    [
+      "name"
+    ]
+  ],
+  "4f99b69e683110a3": [
+    "Add an account of ",
+    [
+      "name"
+    ]
+  ],
+  "49bb58233e438d56": [
+    "Connect ",
+    [
+      "name"
+    ]
+  ],
+  "f7a114ee27c1d80c": [
+    "Checking ",
+    [
+      "name"
+    ],
+    "…"
+  ],
+  "4f4076c1d8d3ba86": "This Application is not among those you may use here.",
+  "68912f28bb36492d": [
+    "A sign-in to ",
+    [
+      "name"
+    ],
+    " waits to be finished, here or with somebody else in this Environment."
+  ],
+  "afe6c812b948dd03": "Cancel it and start again",
+  "84c7047b4fe5f12e": [
+    "Opening the sign-in of ",
+    [
+      "name"
+    ],
+    "…"
+  ],
+  "2f69907af37ad989": "Continue to the sign-in",
+  "56ad989160df3ac0": "Sign in here, in the Environment browser. This page then says how it went.",
+  "e4c02a88bef8c6bc": "Sign-in in the Environment browser",
+  "6760dd78f934ff14": [
+    "Finishing the sign-in to ",
+    [
+      "name"
+    ],
+    "…"
+  ],
+  "ad3446ef8597de96": "All agents of this Environment can use it now.",
+  "aa5ef2118b01b3f9": "This sign-in no longer waits here. How it went is shown in Chat, in Integrations.",
+  "7dfed0960b46468b": "Lazurio did not answer, so the sign-in did not open. Check your connection and try again.",
+  "07eff1578ef15763": "Sign in in the Environment browser",
+  "4ad304a9e74d20cc": "Name the account so that you can tell it from the others, by its e-mail for example. The name cannot be changed later.",
+  "534037259d248f60": "Name of the account",
+  "0cc697d804f2cf0b": "Another account of the app has this name.",
+  "68f72818a6a51917": "Lazurio did not answer. Check your connection and try again.",
+  "e7b3319c204efe6c": [
+    [
+      "name"
+    ],
+    " is disconnected"
+  ],
+  "903ec166e903e58c": [
+    "Preparing what ",
+    [
+      "name"
+    ],
+    " connects with. It may take a few minutes."
+  ],
+  "528c2757d185e3c5": [
+    "Whether ",
+    [
+      "name"
+    ],
+    " is connected could not be told now. Try again in a moment."
+  ],
+  "03667552c98bb46a": [
+    "Agents of this Environment stop working with ",
+    [
+      "name"
+    ],
+    " until you connect it again."
+  ],
+  "6101e905875ce28b": "An agent sets up and changes this sign-in with you. Copy this message to Chat:",
+  "4a0a613b7fff22e7": [
+    "Pairing code for ",
+    [
+      "phone"
+    ]
+  ],
+  "3cdc82d6554f7846": "Continue",
+  "67690972acca3dc3": [
+    [
+      "name"
+    ],
+    " is not connected: you did not allow the access."
+  ],
+  "cc22fc94de4bf753": [
+    [
+      "name"
+    ],
+    " is not connected: the sign-in was not finished."
+  ],
+  "9dcaee2a6600c9c1": [
+    [
+      "name"
+    ],
+    " is not connected: the sign-in expired before it was finished."
+  ],
+  "cc98b242ddf4d8a3": [
+    "This sign-in no longer runs. It was cancelled, or a newer one of ",
+    [
+      "name"
+    ],
+    " replaced it."
+  ],
+  "6e1422bed99c6562": [
+    "Microsoft wants a further verification for ",
+    [
+      "name"
+    ],
+    ". Sign in again in the Environment browser: Microsoft leads you through it there, or through setting it up first."
+  ],
+  "920daa164ffb505b": [
+    "Microsoft wants a further verification for ",
+    [
+      "name"
+    ],
+    ", which the sign-in did not finish. Sign in again."
+  ],
+  "6f8797e8d251d415": [
+    [
+      "name"
+    ],
+    " cannot be connected now: Executor, which makes direct connections in this Environment, does not run. Try again in a moment."
+  ],
+  "646436354806c9bb": [
+    "The sign-in service of ",
+    [
+      "name"
+    ],
+    " refused Lazurio, so it cannot be connected directly and trying again will not help. Ask an agent in Chat to find another way."
+  ],
+  "9fdcd715f41e35d7": [
+    "The sign-in service of ",
+    [
+      "name"
+    ],
+    " did not accept Lazurio this time. Try again in a moment; if it fails again, tell an agent in Chat."
+  ],
+  "fb4162098d10b283": [
+    "The service answered: ",
+    [
+      "answer"
+    ],
+    "."
+  ],
+  "44476670ed34d0dc": "Composio does not work in the organization of this Environment now, so nothing connects through it.",
+  "7ea6353f74a667b0": "Composio is not signed in in this Environment.",
+  "a31975d688ec7221": "This sign-in needs the Environment browser, which does not answer now. Try again in a moment.",
+  "111ba98ea355cece": [
+    "Executor has another server under the name of ",
+    [
+      "name"
+    ],
+    ". Remove it from your own MCP servers in Chat and connect the app again."
+  ],
+  "196090a066d8238d": [
+    "It still does not work: ",
+    [
+      "name"
+    ],
+    " does not accept this account. Try again later, or disconnect the account in Chat."
+  ],
+  "09f0554028c3114b": "This account is no longer among the connections of this Environment.",
+  "ef58e7483bec7d6d": "The server is saved",
+  "aef72319487b289d": "Remove the server…",
+  "70264060adb6a592": "The server could not be removed. Try again.",
+  "f4b25dbdadbebde7": "The server is removed",
+  "c6cbc7f2fcd2aa33": "Agents no longer use its tools.",
+  "dce3df6d36a740f6": "Remove the server?",
+  "7e8c46218606260e": [
+    [
+      "name"
+    ],
+    " cannot be connected here now."
+  ],
+  "1bcb2e50258cc136": "The connection could not be started.",
+  "82bae19370780d87": "Check again",
+  "9412c36288cfad24": [
+    "You are signed in to ",
+    [
+      "name"
+    ]
+  ],
+  "e92ce7bc40b7eb89": "Checking that agents can work with it…",
+  "dc73f2aaa89018d3": "Whether agents can already work with it could not be checked now.",
+  "57ee8b7bbc151f1d": "Agents of this Environment can work with it now.",
+  "3a6a66668fd25e0a": [
+    "Sign in to ",
+    [
+      "name"
+    ]
+  ],
+  "fbaac1b8e666a1a7": "If the page stops responding, cancel and choose “Sign in with a code”.",
+  "17b7adccc0ef68f7": "AI for agents",
+  "7552cfe6835d2c39": "Checking which AI works here…",
+  "a31138c10fdde640": "AI is connected",
+  "0bd62d7e69660054": "Connect AI",
+  "b8c56ce79b5df2ac": "Agents of this Environment work with it. Signing in another account replaces the one here.",
+  "1f5ebd71310b3242": "Agents work with the account you sign in with. One is enough.",
+  "a3487fc8260e1901": "Copy the prompt and give it to the agent in ChatGPT Desktop on your computer. It does the rest and tells you how it went.",
+  "ad149099c7e411ba": "Settings → Phone and computer → Connect a computer",
+  "1a46dbd62f27fca3": "Once the computer has them, you can close this tab and go back to Chat.",
+  "df412c7f54daf1b4": "Agents wait for your approval",
+  "ae31b48fcb27df10": "Approval is turned off",
+  "12d748efcd1e44a3": "Reading what is set…",
+  "f64655f4724bf4e2": "What is set could not be read, so nothing can be changed here now.",
+  "ba3a9f8062f384f7": "Agents of this Environment have no such setting.",
+  "47b5fd35b596c94f": "Let agents send messages without your approval?",
+  "538f7deb1b559eb2": "Approve messages before they are sent?",
+  "3aab0f1b4816da73": "Turn approval off",
+  "76a75be74e04b7c6": "Agents of this Environment will send e-mails and messages to people for you without showing you the wording first. What is sent cannot be taken back.",
+  "b650a731b260f3ee": "It holds for every agent here until you turn approval on again. It allows no merge, form, payment or access, and a stricter rule of the Organization comes first.",
+  "0bd0ba07acb50915": "Turn approval on",
+  "c0bde26ca87a5dba": "With approval on, an agent shows you the exact wording and waits for your answer.",
+  "9ccfb801211ec341": "This address leads to no step. Go back to Chat and start from Settings.",
+  "748c67a9bde9fdbb": "Lazurio did not answer, so it is not known whether it connected. Try again.",
+  "5fc23e220e81e46a": "Reading the vault…",
+  "66a86e1c9d46d672": "The vault could not be read.",
+  "57df7b4e0e6fc54f": "The vault is being created in your Bitwarden…",
+  "a56bfe6a8abb152b": "It takes about a minute and goes on also when you close this tab.",
+  "4c2efde14a48e3a3": "Agents of this Environment use the passwords in its vault now.",
+  "9472a047c650cb24": "Your Bitwarden is connected",
+  "6aa7619f6f73480d": "The vault does not work yet",
+  "0f0b679617ce1768": [
+    "The vault ",
+    [
+      "vault"
+    ],
+    " is created in your Bitwarden and the agents of this Environment use it. They get an account of their own and do not see into yours."
+  ],
+  "3057cfdfed896d60": "Agents of this Environment still use the network's old vault. Once you connect your Bitwarden, they use only the new one. The items stay in the old vault and the agents do not move them: copy what they should keep using into the new vault yourself.",
+  "1775f633a0e05a1b": "1. Account for the agents",
+  "84356f5ec994f811": "Create an account in Bitwarden for your agents. For its e-mail, you can use your own with +agents: jana+agents@gmail.com",
+  "1d4e7ae6b22b925d": "2. Its API key",
+  "f97e3362fca0f631": "In the new account, open Settings → Security → Keys → View API key and copy both values here.",
+  "c72aa9cb019ddb25": "Master password of the agents' account",
+  "34662ea36d22c49a": "I confirm the switch: the agents will use my Bitwarden, and I'll copy what I need from the old vault myself.",
+  "2972f2817ea47c52": "Connecting…",
+  "bb073abc6b938ab3": "These details stay only in this Environment.",
+  "ba3c8d5edb684823": "Lazurio did not answer, so what came of it is not known. Try again.",
+  "3de34692ef26caac": "Disconnecting did not work. Try again.",
+  "fddb9f703a5c33eb": "The vault is just being created. It can be disconnected once that ends.",
+  "d5d2ed6512a5cd30": "No Bitwarden is connected to this Environment.",
+  "5e067f387cb47a21": "The vault and the passwords stay in your Bitwarden.",
+  "57e8632fe8462400": "Agents of this Environment lose access to the passwords in the vault.",
+  "f13ac752c6e30577": "The vault and the passwords in Bitwarden stay. Connect the same account again and the agents find them.",
+  "f24799f792c3f16c": "Bitwarden is disconnected",
+  "541e93dc61f45c32": "You see the agents' passwords in your Bitwarden already.",
+  "9fd99a4418637df8": "Lazurio did not answer, so it is not known whether the invitation went out. Try again.",
+  "0cd3184be617a3a8": "Bitwarden does not answer now, so it is not known whether you are invited.",
+  "ca0ca36f0c57ee19": "Your e-mail is saved, but Bitwarden does not answer now. The invitation goes out once you open Vault in Chat again.",
+  "1a8affcefd0a160c": "Bitwarden sends you an invitation. Once you accept it, the agents' vault is in your own Bitwarden too.",
+  "a5641a94ef474d43": "Your Bitwarden e-mail",
+  "d709f5b9ca38b7d9": "Sending…",
+  "6f8286b2fb9b38e8": "Agents' passwords in your Bitwarden",
+  "1e88a80feb29de04": "The request could not be read.",
+  "3aa0805b16d81e4d": "Reading the request…",
+  "8be04c5358cd37e9": "It is saved in the vault. The agent knows only the name of the item.",
+  "2b04719739d90723": "The request is declined and nothing was saved.",
+  "14560b1cb4ba98a2": "Save to the vault",
+  "b3b64259d6648e1d": "Decline",
+  "6efc57fb9999f66e": "Request of an agent",
+  "dbaca210df9cb8e2": "Saved to the vault",
+  "9438f05ee269d191": "Declined",
+  "acb2dde56f6e0bf1": "Hide",
+  "ed0e83be5c4c238b": "Show",
+  "67d2b2c78b00b809": "Bitwarden: the “Email address” field of a new account",
+  "a9d4b63b56881cef": "Bitwarden: the “API Key” window with client_id and client_secret",
+  "36cf03c75237e64c": [
+    "Open ",
+    [
+      "service"
+    ]
+  ],
+  "12f91b9d85feeccd": [
+    "Using ",
+    [
+      "service"
+    ],
+    "?"
+  ],
+  "05b8fa576eab3e58": "Copy the whole client_id.",
+  "3a972ef1090bd428": "This is an organization's API key. Copy the personal API key of the agents' account from Settings → Security → Keys → View API key.",
+  "cfa5206b19ec375f": "Copy the whole client_secret.",
+  "437a3f7fe4a20445": "Enter the master password of the agents' account.",
+  "492459668069cc6e": "Bitwarden did not accept this API key. Copy it again.",
+  "0e4e23182ff33308": "Bitwarden did not accept this account. Check it in Bitwarden.",
+  "0a7c0ff75094b29d": [
+    "Bitwarden refused to sign this account in (",
+    [
+      "answer"
+    ],
+    "). Sign in to Bitwarden's web vault with the agents' account, check that it opens without asking for anything more, and connect again."
+  ],
+  "aaff1f6218141030": "Bitwarden accepted the API key but not the version Lazurio connects with. Your account is not the problem. Please report it as a Lazurio bug.",
+  "a6229480c1acbf47": "That is not the master password of the agents' account. Paste the client_secret and the password again.",
+  "458a066122b28a58": "This account is used elsewhere already. Create a new one for your agents.",
+  "24db4c18553ee94e": "This account cannot be connected. Create a new one for your agents.",
+  "ac6fa7280f379608": "Bitwarden does not answer now. Try again in a moment.",
+  "5021fa47ff8941c1": "Your Bitwarden is connected already.",
+  "0e41961929669ad0": "First confirm the switch to your Bitwarden.",
+  "24c78c36b990a84c": "This Environment does not connect a Bitwarden of its own.",
+  "1711036f0e5af4dc": "Connecting did not work. Try again.",
+  "266a3799d92f330b": "Enter the e-mail of your Bitwarden account.",
+  "d0f5bd379234f395": "That is the agents' account. Enter the e-mail of your own.",
+  "4a42cf97c559a09a": "An invitation went to another e-mail already.",
+  "951fc7f2a8c7a6b5": "The vault is not ready yet. Try again in a moment.",
+  "4ea5b2c29bbbf575": "The invitation did not go out. Try again.",
+  "3e3e1c0266511000": [
+    "It goes into the vault of this Environment as the item ",
+    [
+      "item"
+    ],
+    "."
+  ],
+  "67bf58da90efbbb6": "This request does not exist.",
+  "ff35bec7e83fe39f": "Fill in every field.",
+  "99681f47a9d0c754": "The vault does not answer now. Try again in a moment.",
+  "1880cc9bd4c1426d": "The vault of this Environment is not ready yet.",
+  "cf3dae69e787b8f8": "This Environment has no vault.",
+  "cc92bcf4e463de05": "This Environment has no vault yet.",
+  "6af1e2cec141e5a1": "Saving did not work. Try again.",
+  "4bb1b6f01f3cc748": "Restart Codex?",
+  "cf35240df6ddbda6": "Lazurio did not answer, so what came of it is not known. Check Settings in Chat before you try again.",
+  "0d67ab41b82723a9": "Codex has to restart before a phone can be paired. That ends the chats running in Codex now.",
+  "8e8441e3e3da5fe0": "Making a code…",
+  "f2c751af35c5bd06": "The code expired",
+  "3eee98e466495b04": "No phone was paired. Make a new code and scan it.",
+  "956adcc722552806": "Removed",
+  "3f0d5accc4220d41": "Remove a device",
+  "4651f7780393294e": "There is nothing to remove",
+  "361ec7e765b7c24c": "This device is not here any more. You can close this tab and go back to Chat.",
+  "3d82e47755a19e14": [
+    "Remove ",
+    [
+      "name"
+    ],
+    "?"
+  ],
+  "a8b2c58c3a43cbfb": "This phone will no longer control the chats of this Environment. To control them again, it has to be paired again.",
+  "f74ee9ca8df8b350": "Remove the device",
+  "06a68ddfab353507": "Its key will no longer sign in to this Environment over SSH.",
+  "f94e1264eb9a295d": "Agents of this Environment do not have the computer any more.",
+  "ba0bdcea7af477b4": "Agents of this Environment will not be able to work in its apps. An open connection ends within about 15 seconds.",
+  "897940b8cadceffa": "The computer can connect again as long as it is an approved device in the network of your Organization and control is turned on in its Lazurio App. Only removing the device from that network stops it for good."
+}

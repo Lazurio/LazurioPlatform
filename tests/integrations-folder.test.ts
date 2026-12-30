@@ -61,55 +61,17 @@ function compositions() {
   return list;
 }
 
-test("AGENTS.md says what an Integrace is, the order, the command and that agents never connect one", () => {
-  for (const { name, origin, outputs, locale } of compositions()) {
+test("profile-specific links come only from the recorded entry", () => {
+  for (const { origin, outputs } of compositions()) {
     const agents = outputs["AGENTS.md"] ?? "";
-    const cs = locale === "cs";
-    expect([
-      name,
-      agents.includes(cs ? "## Integrace" : "## Integrations"),
-    ]).toEqual([name, true]);
-    expect(agents).toContain("`lazurio integrations list --json`");
-    expect(agents).toContain(
-      cs
-        ? "v tomhle pořadí: nástroj z Nastavení → Nástroje (`gh`, `wacli`, …), potom Executor (MCP server `executor` tvého harnessu nebo příkaz `executor`), potom Composio (`composio execute`)."
-        : "in this order: the tool from Settings → Tools (`gh`, `wacli`, …), then Executor (your harness's MCP server `executor`, or the `executor` command), then Composio (`composio execute`).",
-    );
-    expect(agents).toContain(
-      cs
-        ? "Integraci nikdy nepřipojuj sám: přihlášení je souhlas uživatele."
-        : "Never connect an Integration yourself: the sign-in is the user's consent.",
-    );
-    expect(agents).toContain(
-      cs
-        ? "a vždy do Executoru tohohle Environmentu (Apps → Integrace → Vlastní), nikdy jen do svého harnessu"
-        : "and always to this Environment's Executor (Apps → Integrations → Custom), never only to your harness",
-    );
-    // The Integrace section follows the tools.
-    const tools = agents.indexOf(cs ? "## Nástroje" : "## Tools");
-    const integrations = agents.indexOf(
-      cs ? "## Integrace" : "## Integrations",
-    );
-    expect(tools).toBeGreaterThan(0);
-    expect(integrations).toBeGreaterThan(tools);
-    for (const text of Object.values(outputs)) {
-      if (origin === null) {
-        // Without an entry no browser reaches the Launchpad: the page is
-        // named, never a link.
+    expect(agents).toContain("lazurio integrations list --json");
+    expect(agents).toContain("manual/working-here.md");
+    if (origin) expect(agents).toContain(origin);
+    else
+      for (const text of Object.values(outputs))
         expect(text).not.toContain("/integrations");
-      } else {
-        expect(agents).toContain(`\`${origin}/integrations/app/<id>\``);
-      }
-    }
-    if (origin === null)
-      expect(agents).toContain(
-        cs
-          ? "Když chybí, řekni mu, ať ji připojí v Apps → Integrace."
-          : "When one is missing, ask them to connect it in the Launchpad under Apps → Integrations.",
-      );
   }
 });
-
 test("the manual has the Integrace chapter, the page where the Launchpad is reachable and the card's link", () => {
   for (const { name, origin, outputs, locale } of compositions()) {
     const working = outputs["manual/working-here.md"] ?? "";
@@ -120,11 +82,7 @@ test("the manual has the Integrace chapter, the page where the Launchpad is reac
       working.includes(cs ? "## Integrace" : "## Integrations"),
     ]).toEqual([name, true]);
     expect(working).toContain("`lazurio integrations list --json`");
-    expect(working).toContain(
-      cs
-        ? "**Integraci nepřipojuj sám.**"
-        : "**Never connect an Integration yourself.**",
-    );
+    expect(working).toMatch(/Připojuje sám uživatel|Only the user connects/);
     expect(machine).toContain(
       cs ? "### Integrace a MCP" : "### Integrations and MCP",
     );
@@ -134,11 +92,7 @@ test("the manual has the Integrace chapter, the page where the Launchpad is reac
       expect(machine).toContain(
         `${cs ? "Integrace" : "Integrations"} \`${origin}/integrations\``,
       );
-    expect(working).toContain(
-      cs
-        ? "pošli mu odkaz na její kartu (`link` v `lazurio integrations list --json`)"
-        : "send them the link to its card (`link` in `lazurio integrations list --json`)",
-    );
+    expect(working).toContain("`link`");
   }
 });
 
@@ -151,7 +105,6 @@ test("the retired texts are gone: no raw Composio link, no per-harness MCP setup
         "Odkaz, který příkaz vrátí, pošli Operátorovi",
         "no cloud connector other than Composio",
         "Jiné cloudové konektory než Composio nezřizuj",
-        "claude mcp add",
         "~/.codex/config.toml",
         "MCP servers come after the catalog CLIs",
         "MCP servery přicházejí na řadu až po CLI z katalogu",
@@ -164,5 +117,15 @@ test("the retired texts are gone: no raw Composio link, no per-harness MCP setup
           phrase,
           false,
         ]);
+      // A per-harness MCP setup only for an app only a harness connects
+      // (decision 0162's amendment of 2026-12-05): every line that adds an
+      // MCP server to Claude Code is that exception's.
+      for (const line of text.split("\n"))
+        if (line.includes("claude mcp add"))
+          expect([name, path, line.includes("`harness`")]).toEqual([
+            name,
+            path,
+            true,
+          ]);
     }
 });

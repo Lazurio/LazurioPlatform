@@ -7,12 +7,7 @@ import {
   moduleProcessEnvironment,
 } from "./application-environment";
 import type { ApplicationRunner } from "./application-runner";
-import {
-  createModuleBunResolver,
-  type ModuleBunResolver,
-  withModuleBun,
-} from "./bun-runtime";
-import { inspectBunToolchain, requireBunToolchain } from "./bun-toolchain";
+import { observeBunVersion } from "./bun-toolchain";
 import {
   preflightDeclaredBunPreparation,
   preflightDeclaredBunStart,
@@ -40,15 +35,18 @@ type Adapters = Parameters<typeof createApplicationLifecycle>[0];
 // Module scripts are trusted code under the selected local account, not sandboxed.
 export function localApplicationAdapters(input: {
   organizationDirectory: string;
-  /** The user's Bun (B2): what runs an App that pins none or pins it, and
-   * the Platform's static server. */
+  /** The Environment's one Bun (B2, root decision 0267): what prepares and
+   * runs every App, and the Platform's static server. */
   bunExecutable: string;
-  /** The Bun an App pins, as its runtime (decision F62); by default the
-   * resolver of the account `environment.HOME` names, with `bunExecutable`
-   * as the user's Bun. */
-  resolveBun?: ModuleBunResolver;
   platformExecutable: string;
   environment: Record<string, string>;
+  // The proxy and certificate variables of the owner's process (#479): the
+  // preparation (install, prepare and check scripts) reaches the network
+  // with them. Never the started application:
+  // Bun's fetch would send its loopback calls to a sibling through the
+  // proxy too, unless `no_proxy` names loopback (F26 addendum of
+  // 2026-12-06).
+  network?: Readonly<Record<string, string>> | undefined;
   // The explicitly selected owner of running applications. Bounded preparation
   // subprocesses below always keep the guarded-process ownership instead.
   runner: ApplicationRunner;
@@ -77,10 +75,11 @@ export function localApplicationAdapters(input: {
   secretSource?: RuntimeSecretSource | undefined;
   personalspace?: boolean;
   // The module's own data mounts (launchpad-parity B7), provided before its
-  // preparation and start: given the module's directory, it clones an absent
-  // declared data repository, verifies a present one, and throws
-  // `RequiredSlotRefused` otherwise. None: nothing is provided (a
-  // Personalspace module, a composition without GitHub).
+  // preparation and start, for an Organization's module and a Personalspace
+  // module alike (root decision 0261): given the module's directory, it
+  // clones an absent declared data repository, verifies a present one, and
+  // throws `RequiredSlotRefused` otherwise. None: nothing is provided (a
+  // composition without GitHub).
   provideData?: (moduleDirectory: string) => Promise<void>;
   // The Platform's static server of built apps (decision F58): its script
   // and an empty Bun configuration, written beside the build cache. None:
@@ -97,25 +96,6 @@ export function localApplicationAdapters(input: {
     env: moduleProcessEnvironment(input.environment),
   });
   const platformExecutable = input.platformExecutable;
-  // Every path that runs an App's code (its start-time step, its
-  // preparation, its development script, its own server) resolves the Bun
-  // the App pins (decision F62); the static server below is the Platform's
-  // own process and stays on the user's Bun.
-  let resolver = input.resolveBun;
-  const resolveBun: ModuleBunResolver = (pinned) => {
-    if (resolver === undefined) {
-      const home = selected.env.HOME;
-      if (home === undefined || !home.startsWith("/"))
-        throw new Error("Explicit account home required");
-      resolver = createModuleBunResolver({
-        home,
-        userBun: selected.executable,
-        path: selected.env.PATH,
-        tmpdir: selected.env.TMPDIR,
-      });
-    }
-    return resolver(pinned);
-  };
   const owners = createOwnerOperations();
   const coordination = input.coordination;
   if (input.runner.survivesOwnerExit !== (coordination !== undefined))
@@ -169,8 +149,7 @@ export function localApplicationAdapters(input: {
         throw new Error("Application scope changed");
       // The module's data before anything else of its preparation: a start
       // or a preparation without it installs nothing.
-      if (input.organizationRoot !== undefined)
-        await input.provideData?.(module.moduleDirectory);
+      await input.provideData?.(module.moduleDirectory);
       // A start whose required slot is not there installs nothing, nor one
       // whose required secret the vault cannot give it, as far as is known
       // without reading it (decision F46).
@@ -183,9 +162,8 @@ export function localApplicationAdapters(input: {
         applicationPackage: plan.package,
         organizationDirectory: selected.cwd,
         executable: selected.executable,
-        resolveBun,
         platformExecutable,
-        env: selected.env,
+        env: { ...input.network, ...selected.env },
         timeoutMs: 600_000,
         // The declared check supplies the module-owned postcondition (the
         // default preparation has none, decision F25). This additional check
@@ -232,22 +210,9 @@ export function localApplicationAdapters(input: {
         binding.authority.owner !== cwd
       )
         throw new Error("Application preparation changed");
-      // The App's own Bun (decision F62), checked once more as F25 checks
-      // the selected one, with its directory first on the App's PATH.
-      const bun = await resolveBun({
-        packageManager: binding.authority.packageManager,
-        owner: binding.authority.owner,
-      });
-      const base = withModuleBun(selected.env, bun);
-      requireBunToolchain(
-        await inspectBunToolchain({
-          executable: bun.executable,
-          cwd,
-          env: base,
-          packageManager: binding.authority.packageManager,
-        }),
-        cwd,
-      );
+      const { executable, env: base } = selected;
+      if ((await observeBunVersion({ executable, cwd, env: base })) === null)
+        throw new Error("Required Bun toolchain unavailable");
       // Checked again at the launch itself, with the sibling origins.
       const siblings = await requiredSlots(plan);
       const externalOrigin =
@@ -275,7 +240,7 @@ export function localApplicationAdapters(input: {
             })
           : undefined;
       return {
-        executable: bun.executable,
+        executable,
         cwd,
         args: [
           "--no-env-file",

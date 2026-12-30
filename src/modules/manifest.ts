@@ -125,11 +125,15 @@ export function parseModuleManifest(input: unknown) {
     throw new Error("No-app and no-port policy mismatch");
   // `application: false`: the Module's app is a tool of the Environment and
   // never becomes an Application of the Organization (decision 0249, addendum
-  // of 2026-11-22). Only `false` is meaningful, and only for a Module with an
-  // app; without the field a Module with an app may become an Application.
+  // of 2026-11-22). `application: "trial"`: the Application runs on the
+  // application host only as a read-only trial while people still write in
+  // their Environments, and the tiles open the Environment's version until the
+  // hand-over of the writing removes the field (0249, addendum of 2026-12-09,
+  // which version a tile opens). Only for a Module with an app; without the
+  // field a Module with an app may become an Application.
   if (Object.hasOwn(value, "application")) {
-    if (value.application !== false)
-      throw new Error("application may only be false");
+    if (value.application !== false && value.application !== "trial")
+      throw new Error('application may only be false or "trial"');
     if (apps === null || apps.length === 0)
       throw new Error("application requires a declared app");
   }
@@ -147,6 +151,7 @@ export function parseModuleManifest(input: unknown) {
     apps,
     default_app: defaultApp,
     application: value.application !== false,
+    trial: value.application === "trial",
     app_declaration_state:
       apps === null ? ("legacy-missing" as const) : ("explicit" as const),
   });

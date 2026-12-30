@@ -1,5 +1,12 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initializeFolder } from "../src/folder/initialize-folder";
@@ -9,6 +16,7 @@ import { presetProfile } from "../src/folder/presets";
 import { launchpadSignInPage, startLaunchpad } from "../src/launchpad/server";
 import type { AiReading } from "../src/tools/ai";
 import type { AiProbe } from "../src/tools/ai-probe";
+import { reloadAiServices } from "../src/tools/ai-services";
 import type { SignInPage } from "../src/tools/login";
 import { runTool } from "../src/tools/status";
 import {
@@ -24,7 +32,6 @@ import {
 // behind the page's admission; the page shows the Environment browser's view
 // in its right panel; a code of Claude's code page goes to the waiting CLI.
 
-const posixTest = test.skipIf(process.platform === "win32");
 const view =
   "https://browser.workspace.example.lazurio.io/t/0123456789ABCDEF0123456789ABCDEF";
 type Json = Record<string, unknown>;
@@ -71,6 +78,7 @@ async function launchpad(
     path: `${bin}:/usr/bin:/bin`,
     home,
     xdg: {},
+    systemConfigDir: home,
     platform: process.platform,
     run: runTool,
   };
@@ -83,6 +91,10 @@ async function launchpad(
     tools,
     {
       login: {
+        // Keep the real refresh logic inside the fixture. The default uses
+        // process.env and could restart the host's managed Codex service.
+        reload: (tool, signedIn) =>
+          reloadAiServices({ ...tools, tool, signedIn, env: { HOME: home } }),
         firstChallengeMs: 5_000,
         pageGraceMs: 200,
         ...(options.signInPage === undefined
@@ -191,328 +203,357 @@ test("the Launchpad's sign-in page: its own browser on a workstation, the Enviro
   );
 });
 
-posixTest(
-  "codex and claude only sign in through these routes; they are no catalog tools here",
-  async () => {
-    const opened = await launchpad();
-    try {
-      for (const route of [
-        "/api/tools/install",
-        "/api/tools/upgrade",
-        "/api/tools/logout",
-      ])
-        for (const tool of ["codex", "claude"])
-          expect(await opened.post(route, { tool })).toEqual({
-            status: 409,
-            body: { kind: "blocked", reason: "tool-unknown", tool },
-          });
-      expect(
-        (
-          await opened.post("/api/tools/login/start", {
-            tool: "codex",
-            phone: "+420123456789",
-          })
-        ).status,
-      ).toBe(400);
-      expect(
-        (
-          await opened.post("/api/tools/login/start", {
-            tool: "claude",
-            sshKey: true,
-          })
-        ).status,
-      ).toBe(400);
-      expect(
-        (
-          await opened.post("/api/tools/login/code", {
-            tool: "claude",
-            session: "nope",
-            code: "a#b",
-          })
-        ).status,
-      ).toBe(400);
-      expect(
-        await opened.post("/api/tools/login/code", {
-          tool: "claude",
-          session: "0".repeat(32),
-          code: "a#b",
-        }),
-      ).toEqual({ status: 409, body: { error: "not-waiting" } });
-    } finally {
-      await opened.close();
-    }
-  },
-  30_000,
-);
-
-posixTest(
-  "on a Remote Environment the page opens in the Environment browser, the poll follows it to signed in, and the AI is read again",
-  async () => {
-    const browser = environmentBrowser();
-    const opened = await launchpad({ signInPage: browser.page });
-    try {
-      const started = await opened.post("/api/tools/login/start", {
-        tool: "codex",
-      });
-      expect(started.status).toBe(200);
-      expect(started.body).toMatchObject({
-        kind: "pending",
-        tool: "codex",
-        challenge: { kind: "page", view, code: false },
-      });
-      expect(started.body.challenge).not.toHaveProperty("url");
-      const session = started.body.session as string;
-      const before = opened.forgotten();
-      expect(await returnFromPage(browser.opened[0] as string)).toBe(200);
-      const done = await until(
-        async () =>
-          (
-            await opened.post("/api/tools/login/poll", {
-              tool: "codex",
-              session,
-            })
-          ).body,
-        (value) => value.kind !== "pending",
-      );
-      // No Codex app-server unit and no T3 Code in this test's world.
-      expect(done).toEqual({
-        kind: "signed-in",
-        tool: "codex",
-        services: {
-          appServer: { state: "not-managed" },
-          t3: { state: "not-installed" },
-        },
-      });
-      expect(opened.forgotten()).toBeGreaterThan(before);
-    } finally {
-      await opened.close();
-    }
-  },
-  30_000,
-);
-
-posixTest(
-  "Claude's code page: only a whole code, only while the sign-in waits for one, goes to the CLI",
-  async () => {
-    const browser = environmentBrowser();
-    const opened = await launchpad({ signInPage: browser.page });
-    await writeFile(join(opened.home, "claude.no-browser"), "");
-    try {
-      const started = await opened.post("/api/tools/login/start", {
-        tool: "claude",
-      });
-      expect(started.body).toMatchObject({
-        kind: "pending",
-        challenge: { kind: "page", view, code: true },
-      });
-      const session = started.body.session as string;
-      expect(
-        await opened.post("/api/tools/login/code", {
-          tool: "claude",
-          session,
-          code: "only-half",
-        }),
-      ).toEqual({ status: 400, body: { error: "invalid-code" } });
-      expect(
-        await opened.post("/api/tools/login/code", {
-          tool: "codex",
-          session,
-          code: codeOfPage(browser.opened[0] as string),
-        }),
-      ).toEqual({ status: 409, body: { error: "not-waiting" } });
-      expect(
-        await opened.post("/api/tools/login/code", {
-          tool: "claude",
-          session,
-          code: codeOfPage(browser.opened[0] as string),
-        }),
-      ).toEqual({
-        status: 200,
-        body: { kind: "code-accepted", tool: "claude" },
-      });
-      const done = await until(
-        async () =>
-          (
-            await opened.post("/api/tools/login/poll", {
-              tool: "claude",
-              session,
-            })
-          ).body,
-        (value) => value.kind !== "pending",
-      );
-      expect(done).toMatchObject({
-        kind: "signed-in",
-        tool: "claude",
-        account: "person@example.com",
-      });
-    } finally {
-      await opened.close();
-    }
-  },
-  30_000,
-);
-
-posixTest(
-  "nothing starts without the Environment browser, or where the Organization provides the AI",
-  async () => {
-    const none = await launchpad({ signInPage: { kind: "none" } });
-    try {
-      expect(
-        await none.post("/api/tools/login/start", { tool: "claude" }),
-      ).toEqual({
-        status: 409,
-        body: {
-          kind: "blocked",
-          tool: "claude",
-          reason: "no-environment-browser",
-        },
-      });
-    } finally {
-      await none.close();
-    }
-    // Codex itself says its provider needs no OpenAI sign-in.
-    const provided = await launchpad({ signInPage: environmentBrowser().page });
-    await writeFile(join(provided.home, "codex.provided"), "");
-    try {
-      expect(
-        await provided.post("/api/tools/login/start", { tool: "codex" }),
-      ).toEqual({
-        status: 409,
-        body: {
-          kind: "blocked",
-          tool: "codex",
-          reason: "organization-provided",
-        },
-      });
-    } finally {
-      await provided.close();
-    }
-  },
-  30_000,
-);
-
-posixTest(
-  "the AI reading kept for the page never decides: the start asks Codex afresh, after the Organization switched to its provider (Pablo's review of #441)",
-  async () => {
-    const browser = environmentBrowser();
-    const opened = await launchpad({
-      signInPage: browser.page,
-      keptAi: true,
-    });
-    try {
-      // The page read the AI: signed out, kept for a minute.
-      expect((await opened.get("/api/ai")).body).toMatchObject({
-        kind: "ai",
-        state: "missing",
-      });
-      // Within that minute the Organization switches Codex to its provider;
-      // the kept answer still says missing.
-      await writeFile(join(opened.home, "codex.provided"), "");
-      expect((await opened.get("/api/ai")).body).toMatchObject({
-        state: "missing",
-      });
-      // The start asks Codex itself and refuses; `codex login` never runs.
-      expect(
-        await opened.post("/api/tools/login/start", { tool: "codex" }),
-      ).toEqual({
-        status: 409,
-        body: {
-          kind: "blocked",
-          tool: "codex",
-          reason: "organization-provided",
-        },
-      });
-      expect(browser.opened).toEqual([]);
-      const calls = (await readFile(join(opened.home, "codex.calls"), "utf8"))
-        .trim()
-        .split("\n")
-        .map((line) => (JSON.parse(line) as { args: string[] }).args[0]);
-      expect(calls.length).toBeGreaterThan(1);
-      expect(calls).not.toContain("login");
-    } finally {
-      await opened.close();
-    }
-  },
-  30_000,
-);
-
-posixTest(
-  "ChatGPT by code through the Launchpad (root decision 0201 point 10): `deviceCode` for codex only, without the Environment browser too; the page and the code go to the page that started it, never to the journal",
-  async () => {
-    const lines: string[] = [];
-    const log = spyOn(console, "log").mockImplementation(
-      (...values: unknown[]) => {
-        lines.push(values.map(String).join(" "));
-      },
-    );
-    const opened = await launchpad({ signInPage: { kind: "none" } });
-    try {
-      // Any other tool, any other value, or beside a phone or a key: refused.
-      for (const body of [
-        { tool: "claude", deviceCode: true },
-        { tool: "gh", deviceCode: true },
-        { tool: "codex", deviceCode: "yes" },
-        { tool: "codex", deviceCode: false },
-        { tool: "codex", deviceCode: true, sshKey: true },
-      ])
-        expect(await opened.post("/api/tools/login/start", body)).toEqual({
-          status: 400,
-          body: { error: "invalid-device-code" },
+test("codex and claude only sign in through these routes; they are no catalog tools here", async () => {
+  const opened = await launchpad();
+  try {
+    for (const route of [
+      "/api/tools/install",
+      "/api/tools/upgrade",
+      "/api/tools/logout",
+    ])
+      for (const tool of ["codex", "claude"])
+        expect(await opened.post(route, { tool })).toEqual({
+          status: 409,
+          body: { kind: "blocked", reason: "tool-unknown", tool },
         });
-      const started = await opened.post("/api/tools/login/start", {
-        tool: "codex",
-        deviceCode: true,
-      });
-      expect(started.status).toBe(200);
-      expect(started.body).toMatchObject({
-        kind: "pending",
-        tool: "codex",
-        challenge: {
-          kind: "device-code",
-          url: "https://auth.openai.com/codex/device",
-          code: fakeAi.deviceCode,
-        },
-      });
-      const session = started.body.session as string;
-      // The person enters the code on OpenAI's page.
-      await writeFile(join(opened.home, "codex.approve"), "");
-      const done = await until(
-        async () =>
-          (
-            await opened.post("/api/tools/login/poll", {
-              tool: "codex",
-              session,
-            })
-          ).body,
-        (value) => value.kind !== "pending",
-      );
-      expect(done).toEqual({
-        kind: "signed-in",
-        tool: "codex",
-        services: {
-          appServer: { state: "not-managed" },
-          t3: { state: "not-installed" },
-        },
-      });
-      const journal = lines
-        .filter((line) => line.includes('"scope":"tools-login"'))
-        .map((line) => JSON.parse(line));
-      expect(journal).toEqual([
-        { scope: "tools-login", tool: "codex", event: "start" },
-        {
-          scope: "tools-login",
+    expect(
+      (
+        await opened.post("/api/tools/login/start", {
           tool: "codex",
-          event: "end",
-          outcome: "signed-in",
-        },
-      ]);
-      expect(lines.some((line) => line.includes(fakeAi.deviceCode))).toBe(
-        false,
-      );
-    } finally {
-      log.mockRestore();
-      await opened.close();
-    }
-  },
-  30_000,
-);
+          phone: "+420123456789",
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await opened.post("/api/tools/login/start", {
+          tool: "claude",
+          sshKey: true,
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await opened.post("/api/tools/login/code", {
+          tool: "claude",
+          session: "nope",
+          code: "a#b",
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      await opened.post("/api/tools/login/code", {
+        tool: "claude",
+        session: "0".repeat(32),
+        code: "a#b",
+      }),
+    ).toEqual({ status: 409, body: { error: "not-waiting" } });
+  } finally {
+    await opened.close();
+  }
+}, 30_000);
+
+test("on a Remote Environment the page opens in the Environment browser, the poll follows it to signed in, and the AI is read again", async () => {
+  const browser = environmentBrowser();
+  const opened = await launchpad({ signInPage: browser.page });
+  try {
+    const started = await opened.post("/api/tools/login/start", {
+      tool: "codex",
+    });
+    expect(started.status).toBe(200);
+    expect(started.body).toMatchObject({
+      kind: "pending",
+      tool: "codex",
+      challenge: { kind: "page", view, code: false },
+    });
+    expect(started.body.challenge).not.toHaveProperty("url");
+    const session = started.body.session as string;
+    const before = opened.forgotten();
+    expect(await returnFromPage(browser.opened[0] as string)).toBe(200);
+    const done = await until(
+      async () =>
+        (
+          await opened.post("/api/tools/login/poll", {
+            tool: "codex",
+            session,
+          })
+        ).body,
+      (value) => value.kind !== "pending",
+    );
+    // No Codex app-server unit and no T3 Code in this test's world.
+    expect(done).toEqual({
+      kind: "signed-in",
+      tool: "codex",
+      services: {
+        appServer: { state: "not-managed" },
+        t3: { state: "not-installed" },
+      },
+    });
+    expect(opened.forgotten()).toBeGreaterThan(before);
+  } finally {
+    await opened.close();
+  }
+}, 30_000);
+
+test("Claude's code page: only a whole code, only while the sign-in waits for one, goes to the CLI", async () => {
+  const browser = environmentBrowser();
+  const opened = await launchpad({ signInPage: browser.page });
+  await writeFile(join(opened.home, "claude.no-browser"), "");
+  try {
+    const started = await opened.post("/api/tools/login/start", {
+      tool: "claude",
+    });
+    expect(started.body).toMatchObject({
+      kind: "pending",
+      challenge: { kind: "page", view, code: true },
+    });
+    const session = started.body.session as string;
+    expect(
+      await opened.post("/api/tools/login/code", {
+        tool: "claude",
+        session,
+        code: "only-half",
+      }),
+    ).toEqual({ status: 400, body: { error: "invalid-code" } });
+    expect(
+      await opened.post("/api/tools/login/code", {
+        tool: "codex",
+        session,
+        code: codeOfPage(browser.opened[0] as string),
+      }),
+    ).toEqual({ status: 409, body: { error: "not-waiting" } });
+    expect(
+      await opened.post("/api/tools/login/code", {
+        tool: "claude",
+        session,
+        code: codeOfPage(browser.opened[0] as string),
+      }),
+    ).toEqual({
+      status: 200,
+      body: { kind: "code-accepted", tool: "claude" },
+    });
+    const done = await until(
+      async () =>
+        (
+          await opened.post("/api/tools/login/poll", {
+            tool: "claude",
+            session,
+          })
+        ).body,
+      (value) => value.kind !== "pending",
+    );
+    expect(done).toMatchObject({
+      kind: "signed-in",
+      tool: "claude",
+      account: "person@example.com",
+    });
+  } finally {
+    await opened.close();
+  }
+}, 30_000);
+
+test("nothing starts without the Environment browser, or where the Organization provides the AI", async () => {
+  const none = await launchpad({ signInPage: { kind: "none" } });
+  try {
+    expect(
+      await none.post("/api/tools/login/start", { tool: "claude" }),
+    ).toEqual({
+      status: 409,
+      body: {
+        kind: "blocked",
+        tool: "claude",
+        reason: "no-environment-browser",
+      },
+    });
+  } finally {
+    await none.close();
+  }
+  // Codex itself says its provider needs no OpenAI sign-in.
+  const provided = await launchpad({ signInPage: environmentBrowser().page });
+  await writeFile(join(provided.home, "codex.provided"), "");
+  try {
+    expect(
+      await provided.post("/api/tools/login/start", { tool: "codex" }),
+    ).toEqual({
+      status: 409,
+      body: {
+        kind: "blocked",
+        tool: "codex",
+        reason: "organization-provided",
+      },
+    });
+  } finally {
+    await provided.close();
+  }
+}, 30_000);
+
+test("the AI reading kept for the page never decides: the start asks Codex afresh, after the Organization switched to its provider (Pablo's review of #441)", async () => {
+  const browser = environmentBrowser();
+  const opened = await launchpad({
+    signInPage: browser.page,
+    keptAi: true,
+  });
+  try {
+    // The page read the AI: signed out, kept for a minute.
+    expect((await opened.get("/api/ai")).body).toMatchObject({
+      kind: "ai",
+      state: "missing",
+    });
+    // Within that minute the Organization switches Codex to its provider;
+    // the kept answer still says missing.
+    await writeFile(join(opened.home, "codex.provided"), "");
+    expect((await opened.get("/api/ai")).body).toMatchObject({
+      state: "missing",
+    });
+    // The start asks Codex itself and refuses; `codex login` never runs.
+    expect(
+      await opened.post("/api/tools/login/start", { tool: "codex" }),
+    ).toEqual({
+      status: 409,
+      body: {
+        kind: "blocked",
+        tool: "codex",
+        reason: "organization-provided",
+      },
+    });
+    expect(browser.opened).toEqual([]);
+    const calls = (await readFile(join(opened.home, "codex.calls"), "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => (JSON.parse(line) as { args: string[] }).args[0]);
+    expect(calls.length).toBeGreaterThan(1);
+    expect(calls).not.toContain("login");
+  } finally {
+    await opened.close();
+  }
+}, 30_000);
+
+test("ChatGPT by code through the Launchpad (root decision 0201 point 10): `deviceCode` for codex only, without the Environment browser too; the page and the code go to the page that started it, never to the journal", async () => {
+  const lines: string[] = [];
+  const log = spyOn(console, "log").mockImplementation(
+    (...values: unknown[]) => {
+      lines.push(values.map(String).join(" "));
+    },
+  );
+  const opened = await launchpad({ signInPage: { kind: "none" } });
+  try {
+    // Any other tool, any other value, or beside a phone or a key: refused.
+    for (const body of [
+      { tool: "claude", deviceCode: true },
+      { tool: "gh", deviceCode: true },
+      { tool: "codex", deviceCode: "yes" },
+      { tool: "codex", deviceCode: false },
+      { tool: "codex", deviceCode: true, sshKey: true },
+    ])
+      expect(await opened.post("/api/tools/login/start", body)).toEqual({
+        status: 400,
+        body: { error: "invalid-device-code" },
+      });
+    const started = await opened.post("/api/tools/login/start", {
+      tool: "codex",
+      deviceCode: true,
+    });
+    expect(started.status).toBe(200);
+    expect(started.body).toMatchObject({
+      kind: "pending",
+      tool: "codex",
+      challenge: {
+        kind: "device-code",
+        url: "https://auth.openai.com/codex/device",
+        code: fakeAi.deviceCode,
+      },
+    });
+    const session = started.body.session as string;
+    // The person enters the code on OpenAI's page.
+    await writeFile(join(opened.home, "codex.approve"), "");
+    const done = await until(
+      async () =>
+        (
+          await opened.post("/api/tools/login/poll", {
+            tool: "codex",
+            session,
+          })
+        ).body,
+      (value) => value.kind !== "pending",
+    );
+    expect(done).toEqual({
+      kind: "signed-in",
+      tool: "codex",
+      services: {
+        appServer: { state: "not-managed" },
+        t3: { state: "not-installed" },
+      },
+    });
+    const journal = lines
+      .filter((line) => line.includes('"scope":"tools-login"'))
+      .map((line) => JSON.parse(line));
+    expect(journal).toEqual([
+      { scope: "tools-login", tool: "codex", event: "start" },
+      {
+        scope: "tools-login",
+        tool: "codex",
+        event: "end",
+        outcome: "signed-in",
+      },
+    ]);
+    expect(lines.some((line) => line.includes(fakeAi.deviceCode))).toBe(false);
+  } finally {
+    log.mockRestore();
+    await opened.close();
+  }
+}, 30_000);
+
+test("GET /api/ai reflects managed layers and policy, and a cached reading cannot allow a managed Claude login", async () => {
+  const browser = environmentBrowser();
+  const opened = await launchpad({ signInPage: browser.page, keptAi: true });
+  try {
+    await writeFile(join(opened.home, "codex.provided"), "");
+    expect((await opened.get("/api/ai")).body).toEqual({
+      kind: "ai",
+      state: "organization",
+      providers: [
+        { provider: "codex", state: "provided" },
+        { provider: "claude", state: "signed-out" },
+        { provider: "antigravity", state: "signed-out" },
+      ],
+    });
+    await mkdir(join(opened.home, "claude-code"));
+    await writeFile(
+      join(opened.home, "claude-code/managed-settings.json"),
+      JSON.stringify({
+        $comment: "Managed by Lazurio Machines: server AI pool example.",
+        apiKeyHelper: "/usr/local/lib/lazurio/ai-pool-token",
+      }),
+    );
+    await writeFile(join(opened.home, "claude.provided"), "");
+    expect(
+      await opened.post("/api/tools/login/start", { tool: "claude" }),
+    ).toEqual({
+      status: 409,
+      body: {
+        kind: "blocked",
+        tool: "claude",
+        reason: "organization-provided",
+      },
+    });
+    expect(browser.opened).toEqual([]);
+    await mkdir(join(opened.home, "t3code"));
+    await writeFile(
+      join(opened.home, "t3code/policy.json"),
+      JSON.stringify({
+        limits: { providers: { allowedDrivers: ["claudeAgent"] } },
+      }),
+    );
+    expect((await opened.get("/api/ai?fresh=1")).body).toEqual({
+      kind: "ai",
+      state: "organization",
+      providers: [
+        { provider: "codex", state: "restricted" },
+        { provider: "claude", state: "provided" },
+        { provider: "antigravity", state: "restricted" },
+      ],
+    });
+  } finally {
+    await opened.close();
+  }
+}, 30_000);

@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { access, open } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import type { MachineBinding } from "../folder/machine-binding";
 import type { ToolsEnvironment } from "../tools/overview";
@@ -37,7 +37,7 @@ export type HostKey = Readonly<{ type: "ssh-ed25519"; key: string }>;
  * a host key file of their own and a tailnet answer. */
 export type SshAccessHost = KeysLocation &
   Readonly<{
-    /** The platform: Windows has no `authorized_keys` handled here. */
+    /** The platform: `authorized_keys` is handled only on Linux. */
     platform: string;
     /** The OS account a device signs in as. */
     user: string;
@@ -48,6 +48,8 @@ export type SshAccessHost = KeysLocation &
     tailnet: () => Promise<TailnetName>;
     machine?: MachineBinding | null;
     folder?: string;
+    /** This Environment serves a local project on the computer (LZD-0067). */
+    localProject?: boolean;
   }>;
 
 const dnsName =
@@ -78,19 +80,12 @@ export function tailnetOfStatus(stdout: string): TailnetName {
   return { state: "known", dnsName: name };
 }
 
-const tailscaleApp = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
-
 /** Asks this account's Tailscale for the node's name: the `tailscale` on
- * the PATH, on macOS also the app's own command. */
+ * the PATH. */
 export async function readTailnet(
   tools: ToolsEnvironment,
 ): Promise<TailnetName> {
-  let command = await resolveOnPath("tailscale", tools.path, tools.platform);
-  if (command === undefined && tools.platform === "darwin")
-    command = await access(tailscaleApp, constants.X_OK).then(
-      () => tailscaleApp,
-      () => undefined,
-    );
+  const command = await resolveOnPath("tailscale", tools.path);
   if (command === undefined)
     return { state: "unavailable", reason: "tailscale-missing" };
   const env: Record<string, string> = {};
@@ -182,6 +177,9 @@ export type ComputerSettings = Readonly<{
   knownHosts: string;
   /** An optional desktop handoff, absent for callers without a Folder. */
   codex?: Readonly<{ projectPath: string; url: string }>;
+  /** The prompt sets up a local project by default; the remote one only on
+   * request (Control Plane r122, 9 December 2026). Absent: remote. */
+  localProject?: true;
 }>;
 
 /** Why there are no settings for a computer yet. */
@@ -202,6 +200,7 @@ export function computerSettings(
     hostKey: HostKey | null;
     machine?: MachineBinding | null;
     folder?: string;
+    localProject?: boolean;
   }>,
 ): ComputerAnswer {
   const missing: ComputerMissing[] = [];
@@ -248,6 +247,7 @@ export function computerSettings(
             url: `codex://settings/connections/ssh/add?${new URLSearchParams({ name: alias, projectPath: input.folder, enabled: "true" })}`,
           },
         }),
+    ...(input.localProject === true ? { localProject: true as const } : {}),
   };
 }
 

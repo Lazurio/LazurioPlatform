@@ -5,12 +5,18 @@ import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { expectedLegacyProjection } from "./legacy-projection";
 import { organizationDocumentFiles } from "./read-documents";
+import { observedRootGeneration, type RootGeneration } from "./root-generation";
 import {
   executionAdmission,
   executionAdmissionVariants,
   organizationRootStates,
   resolveOrganizationRoot,
 } from "./root-resolution";
+import {
+  type RootFinding,
+  rootFindings,
+  unreadableRoot,
+} from "./root-standard";
 
 const running: readonly string[] =
   executionAdmissionVariants[executionAdmission];
@@ -39,7 +45,12 @@ const notRunning = organizationRootStates.filter(
  * place, and only where the canonical manifest is otherwise valid and the
  * digest is the one thing wrong. A projection that still does not match
  * (`normalized_semantics_conflict`) stays a conflict for a person to resolve:
- * the digest never papers over diverging documents. */
+ * the digest never papers over diverging documents.
+ *
+ * A GEN4 root and the template (`rootGeneration`) have no projection, so
+ * nothing is written there: they are checked against
+ * docs/organization-root-standard.md (`rootFindings`), read-only, and the
+ * exit code follows the findings. A GEN3 root gets the answer it always had. */
 export const checkHelp = `organization check [<Organization directory>] [--write] [--json]
   The state of an Organization root as Lazurio resolves it for every reader
   (catalog, Launchpad, content install, Composio): ${running.join(", ")}
@@ -53,7 +64,14 @@ export const checkHelp = `organization check [<Organization directory>] [--write
   computes, nothing else, keeping the file's permissions, and checks again;
   it writes nothing where the digest cannot be computed, where it is right
   or where it is not the only problem. The directory defaults to the
-  current one. Exit status: 0 runs, 1 does not run, 2 usage.`;
+  current one. Exit status: 0 runs, 1 does not run, 2 usage.
+  A GEN4 root (its root_repository.locator ends in _GEN4) and a template are
+  checked against the Organization Root Standard instead, read-only and
+  without --write: both manifests, GEN3 residue, CLAUDE.md, the skills and
+  the size of AGENTS.md, and in GitHub Actions the repository's identity.
+  Each finding has a severity, code, path, JSON Pointer where it has one and
+  a reason (findings in --json). A valid template passes and never runs. Exit
+  status there: 0 no error (warnings alone pass), 1 an error, 2 usage.`;
 
 export class CheckUsageError extends Error {}
 
@@ -64,6 +82,10 @@ export type OrganizationCheckAnswer = Readonly<{
   state: string | null;
   executable: boolean;
   issues: readonly string[];
+  /** What the Organization Root Standard finds in a GEN4 root or a template,
+   * and in a directory whose generation cannot be told; absent for a GEN3
+   * root, which the standard's checks do not judge. */
+  findings?: readonly RootFinding[];
   /** The digest Lazurio computes from the canonical manifest, when it could. */
   expectedDigest?: string;
   /** The digest the canonical manifest declares, when it declares one. */
@@ -96,7 +118,12 @@ function digests(
   }
 }
 
+type Env = Readonly<Record<string, string | undefined>>;
+
 type Inspection = {
+  /** Null where no manifest says it. */
+  generation: RootGeneration | null;
+  findings?: readonly RootFinding[];
   state: string | null;
   executable: boolean;
   issues: string[];
@@ -104,17 +131,36 @@ type Inspection = {
   declaredDigest?: string;
 };
 
-async function inspect(directory: string): Promise<Inspection> {
+async function inspect(directory: string, env: Env): Promise<Inspection> {
   const root = await resolveOrganizationRoot(directory);
   if (root.kind !== "root-resolved")
-    return { state: null, executable: false, issues: [] };
+    return {
+      generation: null,
+      state: null,
+      executable: false,
+      issues: [],
+      findings: unreadableRoot,
+    };
   const { documents } = root;
+  const generation = observedRootGeneration(documents);
+  if (generation !== "gen3")
+    return {
+      generation,
+      state: root.state,
+      executable:
+        root.executable &&
+        documents.canonical.kind === "present" &&
+        documents.canonical.value.kind === "organization",
+      issues: [...root.issues],
+      findings: await rootFindings(directory, documents, env),
+    };
   const pair =
     documents.canonical.kind === "present" &&
     documents.modules.kind === "present"
       ? digests(documents.canonical.value, documents.modules.value)
       : null;
   return {
+    generation,
     state: root.state as string,
     executable: root.executable,
     issues: [...root.issues],
@@ -212,8 +258,13 @@ async function rewriteDigest(
 export async function runOrganizationCheck(
   directory: string,
   write: boolean,
+  env: Env = process.env,
 ): Promise<OrganizationCheckAnswer> {
-  let found = await inspect(directory);
+  let found = await inspect(directory, env);
+  if (write && found.generation === "gen4")
+    throw new CheckUsageError(
+      "--write rewrites the digest of the GEN3 projection. This root is GEN4 or a template and has none; nothing was written. Run the command without --write.",
+    );
   let outcome: OrganizationCheckAnswer["write"];
   if (write) {
     // Since LZD-0041 phase A a stale digest no longer makes the root
@@ -235,14 +286,16 @@ export async function runOrganizationCheck(
         found.declaredDigest,
         found.expectedDigest,
       );
-      if (outcome === "digest-rewritten") found = await inspect(directory);
+      if (outcome === "digest-rewritten") found = await inspect(directory, env);
     }
   }
+  const { generation: _generation, findings, ...rest } = found;
   return Object.freeze({
     kind: "organization-check" as const,
     directory,
-    ...found,
+    ...rest,
     issues: Object.freeze(found.issues),
+    ...(findings === undefined ? {} : { findings: Object.freeze(findings) }),
     ...(outcome === undefined ? {} : { write: outcome }),
   });
 }
@@ -266,7 +319,34 @@ const writeSentence: Record<
     "Not written: the declared digest does not occur exactly once in lazurio.organization.json.",
 };
 
+const failed = (findings: readonly RootFinding[]) =>
+  findings.some((finding) => finding.severity === "error");
+
+/** The answer of a root the standard judges. */
+function standardText(
+  { directory, state, executable, write }: OrganizationCheckAnswer,
+  findings: readonly RootFinding[],
+): string {
+  const count = (severity: RootFinding["severity"]) => {
+    const found = findings.filter((each) => each.severity === severity).length;
+    return `${found} ${severity}${found === 1 ? "" : "s"}`;
+  };
+  return [
+    state === null
+      ? `${directory}: no Organization documents could be read here.`
+      : `${directory}: ${state}${executable ? " (runs)" : state === "current" ? " (a template, never runs)" : " (does not run)"}`,
+    ...findings.map(
+      ({ severity, code, path, pointer, message }) =>
+        `  ${severity} ${code} ${path}${pointer === undefined ? "" : `#${pointer}`}: ${message}`,
+    ),
+    `  ${count("error")}, ${count("warning")}`,
+    ...(write === undefined ? [] : [`  ${writeSentence[write]}`]),
+  ].join("\n");
+}
+
 export function checkText(answer: OrganizationCheckAnswer): string {
+  if (answer.findings !== undefined)
+    return standardText(answer, answer.findings);
   const lines = [
     answer.state === null
       ? `${answer.directory}: no Organization documents could be read here.`
@@ -290,6 +370,7 @@ export function checkText(answer: OrganizationCheckAnswer): string {
 export async function runOrganizationCheckCommand(
   args: readonly string[],
   cwd: string = process.cwd(),
+  env: Env = process.env,
 ): Promise<{ code: number; text: string }> {
   let parsed: ReturnType<typeof parseArgs>;
   try {
@@ -315,9 +396,16 @@ export async function runOrganizationCheckCommand(
   const answer = await runOrganizationCheck(
     directory,
     parsed.values.write === true,
+    env,
   );
   return {
-    code: answer.executable ? 0 : 1,
+    code: (
+      answer.findings === undefined
+        ? answer.executable
+        : !failed(answer.findings)
+    )
+      ? 0
+      : 1,
     text:
       parsed.values.json === true ? JSON.stringify(answer) : checkText(answer),
   };

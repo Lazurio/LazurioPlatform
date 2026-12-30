@@ -1,5 +1,6 @@
 import type { NewModuleOffer } from "./apps-view";
 import type { NewModuleOutcome, NewModulePrompt } from "./catalog-panel";
+import { element } from "./elements";
 import { createGuideVideo, type GuideVideoLocale } from "./guide-video";
 import type { MessageKey } from "./messages";
 import {
@@ -16,7 +17,7 @@ import { fill } from "./update-view";
 type Copy = Readonly<Record<MessageKey, string>>;
 
 // "+ Nový modul" (decision F36's addendum of 2026-11-05): three screens in
-// one dialog, as Připojit Telegram has them. What a module is, what it should
+// one dialog. What a module is, what it should
 // do, in the person's own words with what to remember and examples that fill
 // the field in, and the whole brief, which the person can copy or open in
 // Chat through the page's hand-over (ui.ts `handOver`). A member gets the
@@ -33,17 +34,6 @@ const said: Readonly<Record<NewModuleOutcome, MessageKey>> = {
   copied: "appsNewModuleCopied",
   failed: "appsNewModuleCopyFailed",
   "needs-ai": "appsNewModuleNeedsAi",
-};
-
-const element = <K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = "",
-  text?: string,
-): HTMLElementTagNameMap[K] => {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
 };
 
 export function createNewModuleDialog(

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lazurio.io/schemas/lazurio-machine.v1.schema.json",
   "title": "lazurio.machine.json — identity of one Machine written at its handover",
-  "description": "Exactly one branch applies: an Organization workspace VM on a virtualization host, or the one hosted personal VM of a Principal on a provider estate. The branches are distinguished by machine.kind and never mix owner or host kinds. A free Environment (root decision 0216, Machines docs/free-environments.md §5.4) is an auth-sourced document of either branch: it names nobody, points to its assignment receipt and carries its name-bound entry origins as templates over the receipt's `dns_slug`.",
+  "description": "Exactly one branch applies: an Organization workspace VM, or the one hosted personal VM of a Principal on a provider estate. The branches are distinguished by machine.kind and never mix owner kinds. An Organization workspace VM runs on a virtualization host and names its `vmid`, or stands alone at a provider: then its host is a provider estate, it has no `vmid`, and it is the Environment of one named operator or of a Team. Machines does not emit the standalone form yet. A free Environment (root decision 0216, Machines docs/free-environments.md §5.4) is an auth-sourced document of either branch: it names nobody, points to its assignment receipt and carries its name-bound entry origins as templates over the receipt's `dns_slug`.",
   "oneOf": [{ "$ref": "#/$defs/organization_workspace_vm" }, { "$ref": "#/$defs/personal_vm" }],
   "$defs": {
     "organization_workspace_vm": {
@@ -14,7 +14,7 @@
         "machine": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["id", "kind", "name", "vmid"],
+          "required": ["id", "kind", "name"],
           "properties": {
             "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
             "kind": { "const": "workspace-vm" },
@@ -26,11 +26,22 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["kind", "organization"],
+          "dependentRequired": { "root_repository": ["organization_id"] },
           "properties": {
             "kind": { "const": "organization" },
             "organization": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
             "organization_key": { "type": "string", "minLength": 1, "maxLength": 128 },
             "organization_id": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+            "root_repository": {
+              "description": "The approved root of a converted Organization binding (0251). The reader verifies the owner, locator and both IDs against GitHub and the canonical declaration before use. Machines does not emit this member yet.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["locator", "repository_id"],
+              "properties": {
+                "locator": { "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/(?![.]{1,2}$)(?!.*[.][gG][iI][tT]$)[A-Za-z0-9._-]{1,100}$" },
+                "repository_id": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+              }
+            },
             "team": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
             "assignment": { "$ref": "#/$defs/organization_assignment" }
           }
@@ -38,20 +49,32 @@
         "assignment_receipt": { "$ref": "#/$defs/assignment_receipt" },
         "operator": { "$ref": "#/$defs/operator" },
         "host": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["kind", "machine_id", "custody_repository", "provider"],
-          "properties": {
-            "kind": { "const": "virtualization-host" },
-            "machine_id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
-            "custody_repository": { "$ref": "#/$defs/repository" },
-            "provider": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" }
-          }
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "machine_id", "custody_repository", "provider"],
+              "properties": {
+                "kind": { "const": "virtualization-host" },
+                "machine_id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+                "custody_repository": { "$ref": "#/$defs/repository" },
+                "provider": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" }
+              }
+            },
+            { "$ref": "#/$defs/personal_vm/properties/host" }
+          ]
         },
         "network": { "$ref": "#/$defs/network" },
         "relationships": { "allOf": [{ "$ref": "#/$defs/relationships" }, { "type": "object", "properties": { "zone": { "const": "work" } } }] },
         "access_service": { "$ref": "#/$defs/access_service" },
         "computers": { "$ref": "#/$defs/computers" },
+        "environment": {
+          "description": "The type of the Environment (Machines plan LZD-0059, environment-type.ts): present only on a Sensitive Environment, a purpose-built type of an Organization work VM assigned to one person; it never changes. Absent: today's Environment.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": { "type": { "const": "sensitive" } }
+        },
         "entry": { "description": "The entry of the guest: finished values (`entry`), or on an auth-sourced document their templates (`entry_template`). An Organization work VM never carries `buddy`.", "type": "object" },
         "vault": { "$ref": "#/$defs/vault_work" },
         "services": {
@@ -64,7 +87,7 @@
             "required": ["id", "kind"],
             "properties": {
               "id": { "type": "string", "maxLength": 32, "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$" },
-              "kind": { "enum": ["ai-pool", "ai-gateway", "http", "diagnostics", "public-entry", "dns01"] },
+              "kind": { "enum": ["http", "diagnostics", "public-entry", "dns01"] },
               "repository": { "$ref": "#/$defs/repository" },
               "page_port": { "type": "integer", "minimum": 1025, "maximum": 65535 }
             }
@@ -73,6 +96,19 @@
         "installed": { "$ref": "#/$defs/installed" },
         "account": { "$ref": "#/$defs/account" }
       },
+      "allOf": [
+        {
+          "if": { "type": "object", "required": ["host"], "properties": { "host": { "type": "object", "required": ["kind"], "properties": { "kind": { "const": "provider-estate" } } } } },
+          "then": {
+            "properties": {
+              "machine": { "type": "object", "properties": { "vmid": false } },
+              "owner": { "type": "object", "required": ["assignment"], "properties": { "assignment": { "type": "object", "required": ["kind"], "properties": { "kind": { "enum": ["operator", "team"] }, "source": false } } } },
+              "services": false
+            }
+          },
+          "else": { "properties": { "machine": { "type": "object", "required": ["vmid"], "properties": { "vmid": true } } } }
+        }
+      ],
       "if": { "properties": { "owner": { "type": "object", "required": ["assignment"], "properties": { "assignment": { "type": "object", "properties": { "source": { "const": "auth" } }, "required": ["source"] } } } } },
       "then": {
         "required": ["assignment_receipt"],
@@ -159,24 +195,8 @@
         "network": { "$ref": "#/$defs/network" },
         "relationships": { "allOf": [{ "$ref": "#/$defs/relationships" }, { "type": "object", "properties": { "zone": { "const": "personal" } } }] },
         "access_service": { "$ref": "#/$defs/access_service" },
-        "entry": { "description": "The entry of the guest: finished values (`entry`), or on an auth-sourced document their templates (`entry_template`).", "type": "object" },
+        "entry": { "description": "The entry of the guest: finished values (`entry`), or on an auth-sourced document their templates (`entry_template`). A personal VM never carries `chat_panel`.", "type": "object" },
         "vault": { "$ref": "#/$defs/vault_personal" },
-        "services": {
-          "description": "The Personal Environment's own AI pool (root decision 0181, addendum of 2026-11-05; Machines workloads/workspace-vm/personal-ai-pool.ts), rendered only for a Platform that reads it: its id and kind, the public fork it runs and the loopback port of its Management Center, which the Environment browser opens. One service at most, never with a hostname.",
-          "type": "array",
-          "maxItems": 1,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["id", "kind", "repository", "page_port"],
-            "properties": {
-              "id": { "const": "ai-pool" },
-              "kind": { "const": "ai-pool" },
-              "repository": { "const": "Lazurio/CLIProxyAPI" },
-              "page_port": { "type": "integer", "minimum": 18400, "maximum": 18499 }
-            }
-          }
-        },
         "installed": { "$ref": "#/$defs/installed" },
         "account": { "$ref": "#/$defs/account" }
       },
@@ -186,14 +206,13 @@
         "properties": {
           "assignment_receipt": { "$ref": "#/$defs/assignment_receipt" },
           "entry": { "$ref": "#/$defs/entry_template" },
-          "vault": false,
-          "services": false
+          "vault": false
         }
       },
       "else": {
         "properties": {
           "assignment_receipt": false,
-          "entry": { "$ref": "#/$defs/entry" }
+          "entry": { "allOf": [{ "$ref": "#/$defs/entry" }, { "type": "object", "properties": { "chat_panel": false } }] }
         }
       }
     },
@@ -316,7 +335,7 @@
               "kind": { "enum": ["personal-vm", "workspace-vm", "client-device", "conglomerate-host"] },
               "zone": { "description": "Decision 0155 zone of the peer; null when the declaration does not establish it.", "anyOf": [{ "$ref": "#/$defs/zone" }, { "type": "null" }] },
               "organization": { "description": "Lowercase GitHub Organization login the peer belongs to; null for personal peers or when not established.", "anyOf": [{ "type": "string", "maxLength": 39, "pattern": "^(?!.*--)[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$" }, { "type": "null" }] },
-              "environment": { "description": "Only with access: the peer's Lazurio Environment id <machine>.<organization>, the name agents, Buddy and Delegace use for it.", "type": "string", "maxLength": 96, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$" },
+              "environment": { "description": "Only with access: the peer's Lazurio Environment id <machine>.<organization>, the name agents and Buddy use for it.", "type": "string", "maxLength": 96, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$" },
               "access": { "description": "Why this Machine reaches the peer when a rule, not a reviewed device grant, opens the edge. assigned: the peer is a work Environment assigned to this personal Machine's owner, which root decision 0192 (addendum of 2026-10-26) gives SSH always and automatically. Absent on every other peer.", "const": "assigned" },
               "ssh": {
                 "anyOf": [
@@ -436,31 +455,21 @@
           "description": "Present only on a work VM whose gateway admits any Lazurio account (root decision 0204, the public-account admission): its Environment is public and shared by its visitors. A Platform reads it to say so and to keep visitors' own accounts out of the Environment; it grants nothing and does not replace the gateway's admission. A reader vendoring an earlier schema refuses a document carrying it.",
           "const": "public"
         },
+        "chat_panel": {
+          "description": "The technical permission of the Chat panel (plan LZD-0070), present only on an Organization work VM whose Deployment Repo declares it beside the target of its Chat Beta pin. Absent, the panel is off; a reader never infers it from a version, a name, a folder or an address. It grants no access. A reader vendoring an earlier schema refuses a document carrying it.",
+          "const": true
+        },
         "buddy": {
-          "description": "Buddy on this personal VM (root decision 0210): his own T3 Code instance in its Buddy mode, present only on a personal VM whose roster routes it; an Organization work VM never carries it. The gateway admits only the owner to it; without a session it serves only its own static sign-in pages, so that the bubble's frame can offer the sign-in. Its origin has the same base host as launchpad.external_origin, which a reader must check. A reader vendoring an earlier schema refuses a document carrying it.",
-          "oneOf": [
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["external_origin", "listen_port"],
-              "properties": {
-                "external_origin": { "description": "Origin of Buddy on the gateway: https://buddy.<personal-dns-slug>.lazurio.io, or https://buddy.<personal-dns-slug>.personal.lazurio.io in the personal zone (plan PCH M1).", "type": "string", "maxLength": 66, "pattern": "^https://buddy\\.[a-z0-9]+(?:-[a-z0-9]+)*\\.(?:personal\\.)?lazurio\\.io$" },
-                "listen_port": { "description": "Loopback port on 127.0.0.1 Buddy's T3 instance listens on, the one the gateway proxies to.", "type": "integer", "minimum": 1024, "maximum": 65535 }
-              }
-            },
-            {
-              "description": "Buddy GEN4 (plan LZD-0033, Machines#1330): his person is converted, Buddy is a thread of the shared T3 Code in `folder`, which the Platform writes for `profile` (buddy or employee). The origin of his window is present where the lane keeps it; the gateway sends it to the shared T3 Code, so there is no port of his own (R3). A reader below PLATFORM_ENTRY_BUDDY_GENERATION_MINIMUM gets no Buddy member.",
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["generation", "folder", "profile"],
-              "properties": {
-                "generation": { "const": 4 },
-                "folder": { "description": "Absolute path of Buddy's folder: <home of the operator>/Buddy.", "type": "string", "maxLength": 128, "pattern": "^/home/[a-z_][a-z0-9_-]*/Buddy$" },
-                "profile": { "enum": ["buddy", "employee"] },
-                "external_origin": { "description": "Origin of Buddy on the gateway: https://buddy.<personal-dns-slug>.lazurio.io, or https://buddy.<personal-dns-slug>.personal.lazurio.io in the personal zone (plan PCH M1).", "type": "string", "maxLength": 66, "pattern": "^https://buddy\\.[a-z0-9]+(?:-[a-z0-9]+)*\\.(?:personal\\.)?lazurio\\.io$" }
-              }
-            }
-          ]
+          "description": "Buddy GEN4 on this personal VM (root decision 0210, plan LZD-0033), a thread of the shared T3 Code in `folder`, which the Platform writes; an Organization work VM never carries it. The origin of his window is present where the lane keeps it: the gateway sends it to the shared T3 Code, admits only the owner and without a session serves only its own static sign-in pages, so that the bubble's frame can offer the sign-in. It has the same base host as launchpad.external_origin, which a reader must check. A reader below PLATFORM_ENTRY_BUDDY_GENERATION_MINIMUM gets no Buddy member.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["generation", "folder", "profile"],
+          "properties": {
+            "generation": { "const": 4 },
+            "folder": { "description": "Absolute path of Buddy's folder: <home of the operator>/Buddy.", "type": "string", "maxLength": 128, "pattern": "^/home/[a-z_][a-z0-9_-]*/Buddy$" },
+            "profile": { "const": "buddy" },
+            "external_origin": { "description": "Origin of Buddy on the gateway: https://buddy.<personal-dns-slug>.lazurio.io, or https://buddy.<personal-dns-slug>.personal.lazurio.io in the personal zone (plan PCH M1).", "type": "string", "maxLength": 66, "pattern": "^https://buddy\\.[a-z0-9]+(?:-[a-z0-9]+)*\\.(?:personal\\.)?lazurio\\.io$" }
+          }
         }
       }
     },
@@ -587,45 +596,21 @@
           "const": "public"
         },
         "buddy": {
-          "description": "Buddy on this personal VM (root decision 0210): his own T3 Code instance in its Buddy mode, present only on a personal VM whose roster routes it; an Organization work VM never carries it. The gateway admits only the owner to it; without a session it serves only its own static sign-in pages, so that the bubble's frame can offer the sign-in. Its origin has the same base host as launchpad.external_origin, which a reader must check. A reader vendoring an earlier schema refuses a document carrying it.",
-          "oneOf": [
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["external_origin", "listen_port"],
-              "properties": {
-                "external_origin": {
-                  "description": "Template of Buddy's origin on the gateway: https://buddy.{dns_slug}.lazurio.io.",
-                  "type": "string",
-                  "maxLength": 57,
-                  "pattern": "^https://buddy\\.\\{dns_slug\\}\\.lazurio\\.io$"
-                },
-                "listen_port": {
-                  "description": "Loopback port on 127.0.0.1 Buddy's T3 instance listens on, the one the gateway proxies to.",
-                  "type": "integer",
-                  "minimum": 1024,
-                  "maximum": 65535
-                }
-              }
-            },
-            {
-              "description": "Buddy GEN4 (plan LZD-0033, Machines#1330), as in the entry.",
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["generation", "folder", "profile"],
-              "properties": {
-                "generation": { "const": 4 },
-                "folder": { "description": "Absolute path of Buddy's folder: <home of the operator>/Buddy.", "type": "string", "maxLength": 128, "pattern": "^/home/[a-z_][a-z0-9_-]*/Buddy$" },
-                "profile": { "enum": ["buddy", "employee"] },
-                "external_origin": {
-                  "description": "Template of Buddy's origin on the gateway: https://buddy.{dns_slug}.lazurio.io.",
-                  "type": "string",
-                  "maxLength": 57,
-                  "pattern": "^https://buddy\\.\\{dns_slug\\}\\.lazurio\\.io$"
-                }
-              }
+          "description": "Buddy GEN4 on this personal VM (root decision 0210, plan LZD-0033), a thread of the shared T3 Code in `folder`, which the Platform writes; an Organization work VM never carries it. The origin of his window is present where the lane keeps it: the gateway sends it to the shared T3 Code, admits only the owner and without a session serves only its own static sign-in pages, so that the bubble's frame can offer the sign-in. It has the same base host as launchpad.external_origin, which a reader must check. A reader below PLATFORM_ENTRY_BUDDY_GENERATION_MINIMUM gets no Buddy member.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["generation", "folder", "profile"],
+          "properties": {
+            "generation": { "const": 4 },
+            "folder": { "description": "Absolute path of Buddy's folder: <home of the operator>/Buddy.", "type": "string", "maxLength": 128, "pattern": "^/home/[a-z_][a-z0-9_-]*/Buddy$" },
+            "profile": { "const": "buddy" },
+            "external_origin": {
+              "description": "Template of Buddy's origin on the gateway: https://buddy.{dns_slug}.lazurio.io.",
+              "type": "string",
+              "maxLength": 57,
+              "pattern": "^https://buddy\\.\\{dns_slug\\}\\.lazurio\\.io$"
             }
-          ]
+          }
         }
       }
     },

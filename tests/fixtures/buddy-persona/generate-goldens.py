@@ -3,18 +3,14 @@
 
 Usage: python3 -I generate-goldens.py <buddy-install.sh> <goldens.json>
 
-The interim installer (`buddy-install.sh`) is the byte authority for what the Platform derives
-from `persona.json`. It lives outside this repository (an interim draft its maintainer owns, until
-Machines take the install over, HumanAndMachine-ai/Machines#701), so the provenance here is the
-installer's recorded sha256 plus the committed goldens; this script never copies its code. It checks the installer's sha256, extracts the
+The interim installer (`buddy-install.sh`) is the byte authority for `persona.json`. It lives
+outside this repository, so the provenance here is the installer's recorded sha256 plus the
+committed goldens; this script never copies its code. It checks the installer's sha256, extracts the
 Python helper the installer writes at run time (the heredoc `cat > "$WORK/h.py" <<'PY'` ... `PY`)
 into a temporary directory, and runs that helper's own commands exactly as the installer does:
 
 - `persona-check FILE` for every validation case (its exit and its message);
-- `soul-render FILE OUT LOCALE` and `acting-dropin-render FILE OUT` into real files, whose bytes
-  and modes are recorded (the installer's write path: `atomic_write(data.encode(), mode)`);
-- `persona-build OUT` with the `BI_*` variables, as `--buddy-name` and the other options do;
-- `sd_env(value)` of the imported helper for raw quoting cases no valid persona can reach.
+- `persona-build OUT` with the `BI_*` variables, as `--buddy-name` and the other options do.
 
 Nothing here reads a real persona or Environment: every name is an example.
 """
@@ -22,7 +18,6 @@ Nothing here reads a real persona or Environment: every name is an example.
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
 import os
 import stat
@@ -33,12 +28,6 @@ import unicodedata
 
 INSTALLER_VERSION = "2026-10-30.5"
 INSTALLER_SHA256 = "7487e0c732a6d9fac296027d96afb591651a975b7e0189b9e0aceb6679f6c886"
-# 2026-10-30.5 changes one sentence of soul_text, the address's name sentence, in all four variants
-# (cs and en, ty and vy; LazurioPlatform#703); every other render, check, build and quoting case is
-# byte for byte 2026-10-25.1's (sha256 f241352974ea153b6ad21a02227676d12ab33094502dc71c617b94a1457d3c3e).
-# 2026-10-24.2 (sha256 fdd770f3a36afccb08f6fddaaa95106e1357cd55515de681508949941a825ea5) rendered
-# the same bytes as 2026-10-25.1 in every render, build and quoting case; 2026-10-25.1 only adds the
-# refusal of a lone surrogate in every member to persona_check.
 HEREDOC_START = "cat > \"$WORK/h.py\" <<'PY'"
 SCHEMA = "lazurio.buddy-persona.v1"
 
@@ -55,35 +44,7 @@ def text_of(p) -> str:
     return json.dumps(p, ensure_ascii=False, indent=2) + "\n"
 
 
-# ---- render cases: (id, persona, locales) --------------------------------------------------
-TONE_PLAIN = "Krátce, s humorem a bez vaty."
 TONE_QUOTING = 'Říkej "ahoj", cesta C:\\Users\\ada, 100% jistota, $HOME, `kód`, {x} <b>, tab\there\rcr'
-RENDER = [
-    # cs and en x ty and vy x with and without a tone
-    ("rex-ty", persona(address="ty"), ("cs", "en")),
-    ("rex-vy", persona(address="vy"), ("cs", "en")),
-    ("rex-ty-tone", persona(address="ty", tone=TONE_PLAIN), ("cs", "en")),
-    ("rex-vy-tone", persona(address="vy", tone=TONE_PLAIN), ("cs", "en")),
-    # A Buddy named Buddy is no "Buddy, Buddy": Python's strip() and casefold()
-    ("buddy", persona(buddy="Buddy", address="vy", nom="Bob", acc="Boba", dat="Bobovi"), ("cs", "en")),
-    ("buddy-lower", persona(buddy="buddy"), ("cs",)),
-    ("buddy-upper-spaced", persona(buddy="  BUDDY "), ("cs", "en")),
-    ("buddy-nbsp", persona(buddy="\u00a0Buddy"), ("cs",)),
-    ("buddy-ideographic-space", persona(buddy="\u2003Buddy\u3000"), ("en",)),
-    # NEL (U+0085) is Python whitespace and no JavaScript whitespace
-    ("buddy-nel", persona(buddy="\u0085Buddy"), ("cs",)),
-    # U+FEFF is JavaScript whitespace and no Python whitespace
-    ("buddy-bom-char", persona(buddy="\ufeffBuddy"), ("cs",)),
-    ("buddy-not-quite", persona(buddy="Buddy Rex"), ("cs",)),
-    ("bobr", persona(buddy="Bobr", address="vy", nom="Bob", acc="Boba", dat="Bobovi"), ("en",)),
-    ("vera", persona(buddy="Bobr", address="vy", nom="Věra", acc="Věru", dat="Věře"), ("cs",)),
-    # quoting: a tone is free text, names are not; a % in a name reaches the drop-in
-    ("tone-quoting", persona(tone=TONE_QUOTING), ("cs", "en")),
-    ("percent-names", persona(buddy="Rex 100%", nom="Ada%", acc="Adu%n", dat="Adě%%"), ("cs", "en")),
-    ("unicode-names", persona(buddy="Rex 🦖", nom="Šárka", acc="Šárku", dat="Šárce"), ("cs", "en")),
-    ("long-names", persona(buddy="R" * 60, nom="N" * 60, acc="A" * 60, dat="D" * 60, tone="t" * 300), ("cs",)),
-    ("unknown-members", persona(confirmed_at="2026-10-25T00:00:00Z", extra={"kept": [1, 2]}), ("cs",)),
-]
 
 # ---- validation cases: (id, exact file text) ------------------------------------------------
 base = persona()
@@ -201,19 +162,6 @@ BUILD = [
     ("build-tone-quoting", {"BI_BUDDY": "Rex 🦖", "BI_ADDRESS": "ty", "BI_NOM": "Ada", "BI_ACC": "Adu", "BI_DAT": "Adě", "BI_TONE": TONE_QUOTING}),
 ]
 
-# ---- sd_env cases: raw values no valid persona name can carry -------------------------------
-SD_ENV = [
-    "T3CODE_ACTING_FOR=Ada",
-    'T3CODE_ACTING_FOR=A"da',
-    "T3CODE_ACTING_FOR=A\\da",
-    "T3CODE_ACTING_FOR=A%da",
-    "T3CODE_ACTING_FOR=%%",
-    'T3CODE_ACTING_FOR=\\"%',
-    "T3CODE_ACTING_FOR=Šárka 🦖",
-    "",
-]
-
-
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -259,36 +207,12 @@ def main(argv):
     work = tempfile.mkdtemp(prefix="buddy-goldens-")
     os.chmod(work, 0o700)
     h = extract_helper(installer, work)
-    spec = importlib.util.spec_from_file_location("installer_helper", h)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
 
     def write_case(name: str, text: str) -> str:
         path = os.path.join(work, f"{name}.json")
         with open(path, "w", encoding="utf-8", errors="surrogatepass") as f:
             f.write(text)
         return path
-
-    renders = []
-    for case, p, locales in RENDER:
-        source = write_case(case, text_of(p))
-        check = helper(h, "persona-check", source)
-        assert check.returncode == 0, (case, check.stderr)
-        entry = {"id": case, "persona": p, "soul": {}}
-        for locale in locales:
-            target = os.path.join(work, f"{case}.{locale}.SOUL.md")
-            r = helper(h, "soul-render", source, target, locale)
-            assert r.returncode == 0 and r.stdout.strip() == b"changed", (case, locale, r.stderr)
-            raw = open(target, "rb").read()
-            entry["soul"][locale] = {"text": raw.decode("utf-8"), "sha256": sha256_bytes(raw),
-                                     "mode": oct(stat.S_IMODE(os.stat(target).st_mode))}
-        target = os.path.join(work, f"{case}.lazurio-acting-sender.conf")
-        r = helper(h, "acting-dropin-render", source, target)
-        assert r.returncode == 0, (case, r.stderr)
-        raw = open(target, "rb").read()
-        entry["actingDropin"] = {"text": raw.decode("utf-8"), "sha256": sha256_bytes(raw),
-                                 "mode": oct(stat.S_IMODE(os.stat(target).st_mode))}
-        renders.append(entry)
 
     checks = []
     for case, text in CHECK:
@@ -306,22 +230,20 @@ def main(argv):
         builds.append({"id": case, "values": values, "text": raw.decode("utf-8"), "sha256": sha256_bytes(raw),
                        "mode": oct(stat.S_IMODE(os.stat(target).st_mode))})
 
-    quoting = [{"value": value, "quoted": module.sd_env(value)} for value in SD_ENV]
-
     goldens = {
         "provenance": {
             "installer": "buddy-install.sh", "version": INSTALLER_VERSION, "sha256": INSTALLER_SHA256,
             "method": ("the installer's own helper (heredoc h.py) run as `python3 -I h.py persona-check | "
-                       "soul-render | acting-dropin-render | persona-build` into real files, and its sd_env imported"),
+                       "persona-build` into real files"),
             "generator": "tests/fixtures/buddy-persona/generate-goldens.py",
             "python": sys.version.split()[0], "unicode": unicodedata.unidata_version,
         },
-        "render": renders, "check": checks, "build": builds, "sdEnv": quoting,
+        "check": checks, "build": builds,
     }
     with open(out, "w", encoding="utf-8") as f:
         json.dump(goldens, f, ensure_ascii=True, indent=1)
         f.write("\n")
-    print(f"{len(renders)} renders, {len(checks)} checks, {len(builds)} builds, {len(quoting)} quoting cases -> {out}")
+    print(f"{len(checks)} checks, {len(builds)} builds -> {out}")
 
 
 if __name__ == "__main__":

@@ -155,6 +155,7 @@ const journeys = [
   ["hosted-organization-personal", bindings.organizationEntry],
   ["hosted-organization-team", bindings.team],
   ["hosted-organization-steward", bindings.automated],
+  ["hosted-organization-sensitive", bindings.sensitive],
   // try-01, a public Environment with its visitors' section (plan DEV-6668
   // slice 5), its Folder recorded as Team and as Work.
   ["hosted-organization-team", tryBinding()],
@@ -175,14 +176,14 @@ test("the generated Folder instructions and manual say Environment towards peopl
       const source = {
         preset,
         machine,
-        profile: presetProfile(preset, preset === "local" ? "macos" : "linux", {
+        profile: presetProfile(preset, "linux", {
           locale,
         }),
         tools,
         toolNotes: { [tools[0] as string]: "A note for agents." },
       };
       const agents = renderInstructions(source);
-      expect(agents).toContain(environmentWording[locale]);
+      expect(agents).toContain(locale === "cs" ? "Prostředí" : "Environment");
       found.push(...findings(`${preset}/${locale}/AGENTS.md`, agents));
       for (const [path, text] of Object.entries(renderManual(source)))
         found.push(...findings(`${preset}/${locale}/${path}`, text));
@@ -614,7 +615,22 @@ test("the English that people read says no old kind", () => {
 const aboutTheKind: ReadonlySet<string> = new Set([
   "presetHint",
   "toolsLoginFailureEnvironment",
+  // The shared sign-in warning follows the Team Environment title.
+  "integrationApplicationTeam",
 ]);
+test("the shared sign-in dialog names the Team Environment before its warning", () => {
+  const cs = messages("cs", "team");
+  const en = messages("en", "team");
+  expect(cs.integrationApplicationTeamTitle).toContain("Týmovém Prostředí");
+  expect(en.integrationApplicationTeamTitle).toContain("Team Environment");
+  expect(cs.integrationApplicationTeam).toBe(
+    "Pod tímto účtem budou s Aplikací pracovat agenti všech lidí v tomto Prostředí.",
+  );
+  expect(en.integrationApplicationTeam).toContain(
+    "everyone in this Environment",
+  );
+});
+
 const plainThis = {
   cs: /(?<!\p{L})(?:toto|tohoto|tomuto|tomto|tímto)\s+Prostředí/iu,
   en: /\bthis Environment\b/i,

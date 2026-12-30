@@ -1,7 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ActiveWork } from "../buddy/gateway-refresh";
+import { chatRelease } from "../chat/release";
 import type { ToolRunner } from "../tools/status";
+
+/** What a question about running work answered: Buddy GEN4's thread is
+ * idle, busy, or it could not be said. */
+export type ActiveWork = "idle" | "busy" | "unknown";
 
 // Whether Buddy GEN4 is in a turn (plan LZD-0033 R11a, Lazurio/LazurioPlatform
 // #1103). Buddy GEN4 is a thread of the person's shared T3 Code (`~/.t3`),
@@ -63,13 +67,12 @@ function jsonLines(
 }
 
 /** Whether a T3 Code server of this version (`0.1.10-lazurio.4`) tells a
- * thread confirmed absent from a failed read: a release of Lazurio's fork
- * from 0.1.10-lazurio.4 on. Any other version (upstream's, a preview build,
- * one that cannot be read) does not, as far as Lazurio can know. */
+ * thread confirmed absent from a failed read: a release of Lazurio's from
+ * 0.1.10-lazurio.4 on. Any other version (upstream's, a preview build, one
+ * that cannot be read) does not, as far as Lazurio can know. */
 export function tellsNoThread(version: string): boolean {
-  const found = /^v?(\d+)\.(\d+)\.(\d+)-lazurio\.(\d+)$/.exec(version.trim());
-  if (found === null) return false;
-  const mine = found.slice(1).map(Number);
+  const mine = chatRelease(version.trim());
+  if (mine === null) return false;
   // Compared part by part: major, minor, patch, then the fork's release.
   const fixed = [0, 1, 10, 4];
   for (const [i, part] of fixed.entries()) {

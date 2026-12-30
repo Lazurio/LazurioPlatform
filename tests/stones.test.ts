@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { readdir } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stoneFilePaths } from "../src/shell/stone-files";
 import {
@@ -9,6 +10,7 @@ import {
   stoneFiles,
   stoneKeys,
   stoneOf,
+  stonesRevision,
 } from "../src/shell/stones";
 
 // Decision F36: a module's Lazurio stone by a generic semantic key only, a
@@ -68,14 +70,51 @@ test("every key has a vendored stone and a colour; keys that share a drawing sha
     )
   ).sort();
   expect(Object.keys(stoneFilePaths).sort()).toEqual(vendored);
-  expect(vendored).toHaveLength(23);
+  expect(vendored).toHaveLength(27);
   for (const key of stoneKeys) {
     const file = stoneFiles[key];
     expect(vendored).toContain(file);
-    expect(stoneAccents[file]).toStartWith("var(--lz-");
-    expect(stoneOf(key).src).toBe(`/.lazurio/stones/${file}`);
+    expect(stoneAccents[file]).toBe("var(--lz-blue-500)");
+    expect(stoneOf(key).src).toBe(
+      `/.lazurio/stones/${file}?v=${stonesRevision}`,
+    );
   }
   expect(stoneOf("dashboard").accent).toBe(stoneOf("datasheet").accent);
+});
+
+test("calendar, time, project and cash have their own drawings, and earlier choices stay", () => {
+  const key = (module: string, tags: string[] = []) =>
+    semanticAppIconKey({ module, tags });
+  expect(key("calendar")).toBe("calendar");
+  expect(key("time-tracker")).toBe("time");
+  expect(key("projects")).toBe("project");
+  expect(key("cash")).toBe("cash");
+  expect(semanticAppIconKey({ module: "x", icon: "calendar" })).toBe(
+    "calendar",
+  );
+  expect(key("warehouse", ["projects", "calendar"])).toBe("warehouse");
+  expect(key("time-tracker", ["profitability"])).toBe("profitability");
+  const drawings = ["calendar", "time", "project", "cash", "app"] as const;
+  expect(new Set(drawings.map((k) => stoneFiles[k])).size).toBe(5);
+});
+
+test("changed drawings get a new address, so no browser keeps the old ones", async () => {
+  const directory = join(
+    import.meta.dir,
+    "..",
+    "src",
+    "shell",
+    "vendor",
+    "stones",
+  );
+  const digest = createHash("sha256");
+  for (const file of (await readdir(directory)).sort()) {
+    const bytes = await readFile(join(directory, file));
+    digest.update(
+      `${file}\0${createHash("sha256").update(bytes).digest("hex")}\n`,
+    );
+  }
+  expect(stonesRevision).toBe(digest.digest("hex").slice(0, 12));
 });
 
 test("a title loses its trailing version", () => {

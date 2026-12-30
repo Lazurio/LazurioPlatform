@@ -24,10 +24,12 @@ import {
   readFolderTools,
 } from "../src/folder/inspect-tools-change";
 import { renderManual } from "../src/folder/manual";
+import { messagesRule } from "../src/folder/messages-rule";
 import { outputPaths } from "../src/folder/outputs";
 import { executionOs } from "../src/folder/platform";
 import { type PresetName, presetProfile } from "../src/folder/presets";
 import { outputDigests, previewFolder } from "../src/folder/preview";
+import { recordedFile } from "../src/folder/reconcile";
 import {
   instructionSource,
   instructionTemplateRevision,
@@ -66,7 +68,7 @@ import personal from "./fixtures/machine-context-personal.json";
 // Every preset, as in the render tests; declared here because importing a
 // test file would run its tests again under this one.
 const journeys = [
-  { preset: "local", machine: null, os: "macos" },
+  { preset: "local", machine: null, os: "linux" },
   { preset: "hosted-personal", machine: bindings.personal, os: "linux" },
   {
     preset: "hosted-organization-personal",
@@ -83,7 +85,6 @@ const profile = {
   purpose: "human",
   locale: "en",
   detail: "concise",
-  coordination: "direct",
 } as const;
 const stored = {
   schemaVersion: 2,
@@ -171,33 +172,76 @@ test("the catalog tiers and setup modes; the operator's other tools are not acti
   // A tool that writes outside (mail, messages, forms, connected
   // applications) points to the prepare-first rule: unfinished work, and the
   // user's explicit “Publish” for it is the full mandate to finish it
-  // (decision F14, addenda 2026-10-05 and 2026-10-24).
-  for (const [name, writesOutside] of [
-    ["gh", false],
-    ["executor", true],
-    ["composio", true],
-    ["bitwarden", true],
-    ["wacli", true],
-    ["gogcli", true],
-    ["neon", false],
+  // (decision F14, addenda 2026-10-05 and 2026-10-24). One that sends messages
+  // to people names their rule instead, and only its other writes are a
+  // Publication: never both for one message.
+  const publication = {
+    cs: " je Publikace: práci připrav a nech ji nedokončenou; výslovné „Publikuj“ uživatele k ní je plný mandát k jejímu dokončení (`manual/working-here.md`).",
+    en: " is a Publication: prepare the work and leave it unfinished; the user's explicit “Publish” for it is the full mandate to finish it (`manual/working-here.md`).",
+  };
+  for (const [name, message, write] of [
+    ["gh", null, null],
+    [
+      "executor",
+      ["Zprávu lidem", "A message to people"],
+      [
+        "Jiný zápis viditelný navenek přes Integraci (zveřejnění, sdílení, smazání)",
+        "Another externally visible write through an Integration (publishing, sharing, deleting)",
+      ],
+    ],
+    [
+      "composio",
+      ["Zprávu lidem", "A message to people"],
+      [
+        "Jiný zápis viditelný navenek (odevzdání formuláře, zveřejnění, smazání)",
+        "Another externally visible write (submitting a form, publishing, deleting)",
+      ],
+    ],
+    [
+      "bitwarden",
+      [
+        "Zprávu lidem poslanou s přístupem z trezoru",
+        "A message to people sent with a credential of the vault",
+      ],
+      [
+        "Jiný navenek viditelný zápis do služby, ke které přístup z trezoru patří,",
+        "Another externally visible write to the service a credential of the vault belongs to",
+      ],
+    ],
+    ["wacli", ["Odeslání zprávy", "Sending a message"], null],
+    [
+      "gogcli",
+      ["Odeslání pošty", "Sending mail"],
+      [
+        "Změna kalendáře (i pozvánka) nebo sdílení souboru",
+        "Changing a calendar (an invitation too) or sharing a file",
+      ],
+    ],
+    ["neon", null, null],
   ] as const)
-    for (const locale of ["cs", "en"] as const)
+    for (const [index, locale] of (["cs", "en"] as const).entries()) {
+      const usage = findTool(name)?.activation?.usage[locale] ?? "";
+      const rule =
+        message === null
+          ? ""
+          : ` ${message[index]} ${locale === "cs" ? "řídí" : "follows"} ${messagesRule[locale]}.`;
+      const other =
+        write === null ? "" : ` ${write[index]}${publication[locale]}`;
       expect([
         name,
         locale,
-        findTool(name)?.activation?.usage[locale].endsWith(
-          locale === "cs"
-            ? " je Publikace: práci připrav a nech ji nedokončenou; výslovné „Publikuj“ uživatele k ní je plný mandát k jejímu dokončení (`manual/working-here.md`)."
-            : " is a Publication: prepare the work and leave it unfinished; the user's explicit “Publish” for it is the full mandate to finish it (`manual/working-here.md`).",
-        ),
-      ]).toEqual([name, locale, writesOutside]);
+        usage.endsWith(`${rule}${other}`),
+        usage.includes(messagesRule[locale]),
+        usage.includes(publication[locale]),
+      ]).toEqual([name, locale, true, message !== null, write !== null]);
+    }
   // Composio serves only the Integrace whose path it is, and an agent never
   // connects an app: the person does, on its card (decision F42).
   expect(findTool("composio")?.activation?.usage.cs).toContain(
-    "Composio používej jen pro Integrace, jejichž cestou je Composio (`lazurio integrations list --json`): nástroje najdeš přes `composio search` a spustíš přes `composio execute`. Aplikaci sám nepřipojuj; chybí-li, pošli uživateli odkaz na její kartu v Apps → Integrace. Zápis viditelný navenek (odeslání, odevzdání formuláře, zveřejnění, smazání) je Publikace: práci připrav a nech ji nedokončenou;",
+    "Composio používej jen pro Integrace, jejichž cestou je Composio (`lazurio integrations list --json`): nástroje najdeš přes `composio search` a spustíš přes `composio execute`. Aplikaci sám nepřipojuj; chybí-li, pošli uživateli odkaz na její kartu v Apps → Integrace. Zprávu lidem řídí pravidlo „Zprávy lidem“ v `manual/working-here.md`. Jiný zápis viditelný navenek (odevzdání formuláře, zveřejnění, smazání) je Publikace: práci připrav a nech ji nedokončenou;",
   );
   expect(findTool("composio")?.activation?.usage.en).toContain(
-    "Use Composio only for the Integrations whose path is Composio (`lazurio integrations list --json`): find tools with `composio search` and run them with `composio execute`. Never connect an app yourself; when one is missing, send the user the link to its card in Apps → Integrations. An externally visible write (sending, submitting a form, publishing, deleting) is a Publication: prepare the work and leave it unfinished;",
+    "Use Composio only for the Integrations whose path is Composio (`lazurio integrations list --json`): find tools with `composio search` and run them with `composio execute`. Never connect an app yourself; when one is missing, send the user the link to its card in Apps → Integrations. A message to people follows the rule “Messages to people” in `manual/working-here.md`. Another externally visible write (submitting a form, publishing, deleting) is a Publication: prepare the work and leave it unfinished;",
   );
   for (const locale of ["cs", "en"] as const) {
     const composio = findTool("composio")?.activation;
@@ -346,7 +390,7 @@ test("preferences accept the optional tools key and keep it absent when nothing 
   // The optional key needs no new schema version (decision F18).
   expect(folderStateSchemas).toEqual({
     preferences: [2, 3],
-    manifest: [2, 3, 4, 5, 6, 7],
+    manifest: [2, 3, 4, 5, 6, 7, 8, 9],
   });
 });
 
@@ -361,15 +405,12 @@ async function planned(preferencesInput: unknown = stored) {
   return {
     preferences,
     manifest: {
-      schemaVersion: 7,
+      schemaVersion: 9,
       preferenceRevision: preferences.revision,
       templateRevision: preview.templateRevision,
       outputs,
     },
-    inspect: async (path: keyof typeof outputs) => ({
-      kind: "regular" as const,
-      digest: outputs[path],
-    }),
+    inspect: async (path: keyof typeof outputs) => recordedFile(outputs, path),
   };
 }
 
@@ -437,13 +478,13 @@ test("the planner enables, disables and reports an unchanged selection", async (
 });
 
 // Where Lazurio offers a tool (decision F44): Executor and the vault only in
-// a Remote Environment on Linux, gogcli only in a person's own Environment
+// a Remote Environment, gogcli only in a person's own Environment
 // (root decision 0162 addendum 2026-10-09 point 5), the rest everywhere.
 test("where Lazurio offers a tool", () => {
-  const offered = (name: string, preset: PresetName, linux: boolean) => {
+  const offered = (name: string, preset: PresetName) => {
     const entry = activatableTools().find((tool) => tool.name === name);
     if (!entry) throw new Error("Expected an activatable tool");
-    return toolOffered(entry, { preset, linux });
+    return toolOffered(entry, { preset });
   };
   const presets: readonly PresetName[] = [
     "local",
@@ -453,15 +494,13 @@ test("where Lazurio offers a tool", () => {
     "hosted-organization-steward",
   ];
   for (const preset of presets) {
-    for (const name of ["executor", "bitwarden"]) {
-      expect(offered(name, preset, true)).toBe(preset !== "local");
-      expect(offered(name, preset, false)).toBe(false);
-    }
-    expect(offered("gogcli", preset, true)).toBe(
+    for (const name of ["executor", "bitwarden"])
+      expect(offered(name, preset)).toBe(preset !== "local");
+    expect(offered("gogcli", preset)).toBe(
       preset === "local" || preset === "hosted-personal",
     );
     for (const name of ["gh", "composio", "wacli", "neon"])
-      expect(offered(name, preset, preset !== "local")).toBe(true);
+      expect(offered(name, preset)).toBe(true);
   }
 });
 
@@ -737,15 +776,18 @@ test("a profile change and a handover refresh carry the enabled tools forward", 
   );
   if (refreshed.kind !== "profile-change") throw new Error("Expected change");
   expect(refreshed.preferences.tools).toEqual(["wacli"]);
-  expect(refreshed.desired["AGENTS.md"].content).toContain("example-laptop");
+  expect(refreshed.desired["manual/this-machine.md"].content).toContain(
+    "example-laptop",
+  );
   expect(refreshed.desired["AGENTS.md"].content).toContain("- `wacli`");
 });
 
 test("a Folder rendered by an older template revision is upgraded by a tools change", async () => {
-  expect(instructionTemplateRevision).toBe("base-instructions-166");
+  expect(instructionTemplateRevision).toBe("base-instructions-235");
   const { preferences, manifest } = await planned();
   const older = {
     ...manifest,
+    schemaVersion: 9,
     templateRevision: "base-instructions-8",
     outputs: Object.fromEntries(
       outputPaths.map((path) => [path, "c".repeat(64)]),
@@ -765,11 +807,14 @@ test("a Folder rendered by an older template revision is upgraded by a tools cha
       recorded,
     );
     if (upgrade.kind !== "profile-change") throw new Error("Expected upgrade");
-    expect(upgrade.manifest.templateRevision).toBe("base-instructions-166");
+    expect(upgrade.manifest.templateRevision).toBe("base-instructions-235");
     expect(upgrade.previous).toEqual(older.outputs);
     expect(enabledTools(upgrade.preferences)).toEqual(tools);
     expect(upgrade.files).toEqual(
-      outputPaths.map((path) => ({ kind: "replace", path })),
+      outputPaths.map((path) => ({
+        kind: upgrade.desired[path] ? "replace" : "remove",
+        path,
+      })),
     );
   }
   expect(
@@ -846,14 +891,9 @@ test("AGENTS.md and this-machine.md name the required and the enabled tools in b
           // the vault on a computer, gogcli on a work Environment.
           const listed =
             tools.includes(name) &&
-            toolOffered(
-              { activation: entry },
-              { preset: journey.preset, linux: journey.os === "linux" },
-            );
+            toolOffered({ activation: entry }, { preset: journey.preset });
           expect(output.instructions.includes(`- \`${name}\` (`)).toBe(listed);
-          expect(output.instructions.includes(entry.purpose[locale])).toBe(
-            listed,
-          );
+          expect(output.manual.includes(entry.purpose[locale])).toBe(listed);
           expect(output.manual.includes(entry.usage[locale])).toBe(listed);
         }
         // Where the Integrace are (decision F42), in both files; the
@@ -886,197 +926,188 @@ test("AGENTS.md and this-machine.md name the required and the enabled tools in b
 async function snapshot(folder: string) {
   const files: Record<string, string> = {};
   for (const path of outputPaths)
-    files[path] = await readFile(join(folder, path), "utf8");
+    files[path] = await readFile(join(folder, path), "utf8").catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return "";
+      },
+    );
   for (const name of ["preferences.json", "instructions.json"])
     files[name] = await readFile(join(folder, ".lazurio", name), "utf8");
   return files;
 }
 
-test.skipIf(process.platform === "win32")(
-  "the transaction enables and disables tools, keeps an untouched Folder byte-identical and recovers an interrupted change",
-  async () => {
-    const parent = await realpath(
-      await mkdtemp(join(tmpdir(), "folder-tools-")),
+test("the transaction enables and disables tools, keeps an untouched Folder byte-identical and recovers an interrupted change", async () => {
+  const parent = await realpath(await mkdtemp(join(tmpdir(), "folder-tools-")));
+  const folder = join(parent, "Lazurio");
+  try {
+    await initializeFolder(folder, profile);
+    const initial = await snapshot(folder);
+    // A new Folder records no tools: the preferences an earlier release
+    // wrote, byte for byte.
+    expect(initial["preferences.json"]).toBe(
+      JSON.stringify({ ...stored, revision: 1 }),
     );
-    const folder = join(parent, "Lazurio");
-    try {
-      await initializeFolder(folder, profile);
-      const initial = await snapshot(folder);
-      // A new Folder records no tools: the preferences an earlier release
-      // wrote, byte for byte.
-      expect(initial["preferences.json"]).toBe(
-        JSON.stringify({ ...stored, revision: 1 }),
-      );
-      expect(await readFolderTools(folder)).toEqual({
-        revision: 1,
-        sharedEnvironment: false,
-        enabled: [],
-        notes: {},
-        tools: toolSelection([]).map((selection) => ({
-          ...selection,
-          // A computer offers neither Executor nor the vault (decision F44).
-          offered: !["executor", "bitwarden"].includes(selection.name),
-        })),
-        // No Organization governs a workstation's tools.
-        governed: {},
-      });
-      // Nothing enabled and nothing asked: no write, no revision.
-      expect(await updateTools(folder, 1, [])).toEqual({ kind: "unchanged" });
-      expect(await inspectToolsChange(folder, 1, [])).toEqual({
-        kind: "unchanged",
-      });
-      expect(await snapshot(folder)).toEqual(initial);
-      expect(await readdir(join(folder, ".lazurio"))).not.toContain(
-        "transaction",
-      );
-      // The preview writes nothing.
-      const preview = await inspectToolsChange(folder, 1, ["composio"]);
-      expect(preview.kind).toBe("profile-change");
-      expect(await snapshot(folder)).toEqual(initial);
-      expect(await updateTools(folder, 2, ["composio"])).toEqual({
-        kind: "blocked",
-        reason: "stale-revision",
-      });
-
-      expect(await updateTools(folder, 1, ["composio"])).toEqual({
-        kind: "updated",
-        revision: 2,
-      });
-      const enabled = await snapshot(folder);
-      expect(JSON.parse(enabled["preferences.json"] as string)).toEqual({
-        ...stored,
-        revision: 2,
-        tools: ["composio"],
-      });
-      expect(enabled["AGENTS.md"]).toContain("- `composio` (enabled): ");
-      expect(enabled["manual/this-machine.md"]).toContain("`composio whoami`");
-      expect(enabled["manual/glossary.md"]).toBe(
-        initial["manual/glossary.md"] as string,
-      );
-      expect(await updateTools(folder, 2, ["composio"])).toEqual({
-        kind: "unchanged",
-      });
-
-      // A profile change keeps the recorded tools.
-      expect(
-        await updateProfile(folder, 2, {
-          profile: { ...profile, locale: "cs" },
-        }),
-      ).toEqual({ kind: "updated", revision: 3 });
-      const czech = await snapshot(folder);
-      expect(JSON.parse(czech["preferences.json"] as string).tools).toEqual([
-        "composio",
-      ]);
-      expect(czech["AGENTS.md"]).toContain("- `composio` (zapnutý): ");
-
-      // Interrupted after the files were replaced: recovery completes the
-      // same change, and the completed archive verifies again.
-      await expect(
-        updateTools(
-          folder,
-          3,
-          ["composio", "wacli"],
-          undefined,
-          async (step) => {
-            if (step === "applied") throw new Error("interrupted");
-          },
-        ),
-      ).rejects.toThrow("interrupted");
-      // A pending transaction blocks the next change until it is resumed.
-      await expect(updateTools(folder, 4, ["composio"])).rejects.toThrow();
-      expect(await resumeProfileUpdate(folder, 4)).toMatchObject({
-        revision: 4,
-      });
-      expect((await readFolderTools(folder)).enabled).toEqual([
-        "composio",
-        "wacli",
-      ]);
-      expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
-        "- `wacli` (zapnutý): ",
-      );
-      // Interrupted before anything was replaced.
-      await expect(
-        updateTools(folder, 4, ["wacli"], undefined, async (step) => {
-          if (step === "prepared") throw new Error("interrupted");
-        }),
-      ).rejects.toThrow("interrupted");
-      expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
-        "- `composio` (zapnutý): ",
-      );
-      expect(await resumeProfileUpdate(folder, 5)).toMatchObject({
-        revision: 5,
-      });
-      expect((await readFolderTools(folder)).enabled).toEqual(["wacli"]);
-
-      // An edited owned file blocks by its path and nothing is written.
-      await writeFile(join(folder, "manual", "roles.md"), "my notes");
-      expect(await updateTools(folder, 5, [])).toEqual({
-        kind: "blocked",
-        reason: "drift",
-        path: "manual/roles.md",
-      });
-      expect((await readFolderTools(folder)).enabled).toEqual(["wacli"]);
-      await writeFile(
-        join(folder, "manual", "roles.md"),
-        czech["manual/roles.md"] as string,
-      );
-
-      // Disabling the last tool and returning the locale gives back the
-      // preferences shape without the key, and the first generated bytes.
-      expect(await updateTools(folder, 5, [])).toEqual({
-        kind: "updated",
-        revision: 6,
-      });
-      expect(await updateProfile(folder, 6, { profile })).toEqual({
-        kind: "updated",
-        revision: 7,
-      });
-      const last = await snapshot(folder);
-      expect(last["preferences.json"]).toBe(JSON.stringify(stored));
-      for (const path of outputPaths) expect(last[path]).toBe(initial[path]);
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "a handover refresh of a hosted Folder keeps the recorded tools",
-  async () => {
-    const parent = await realpath(
-      await mkdtemp(join(tmpdir(), "folder-tools-hosted-")),
+    expect(await readFolderTools(folder)).toEqual({
+      revision: 1,
+      sharedEnvironment: false,
+      enabled: [],
+      notes: {},
+      tools: toolSelection([]).map((selection) => ({
+        ...selection,
+        // A computer offers neither Executor nor the vault (decision F44).
+        offered: !["executor", "bitwarden"].includes(selection.name),
+      })),
+      // No Organization governs a workstation's tools.
+      governed: {},
+    });
+    // Nothing enabled and nothing asked: no write, no revision.
+    expect(await updateTools(folder, 1, [])).toEqual({ kind: "unchanged" });
+    expect(await inspectToolsChange(folder, 1, [])).toEqual({
+      kind: "unchanged",
+    });
+    expect(await snapshot(folder)).toEqual(initial);
+    expect(await readdir(join(folder, ".lazurio"))).not.toContain(
+      "transaction",
     );
-    const folder = join(parent, "Lazurio");
-    try {
-      await mkdir(folder, { mode: 0o700 });
-      await mkdir(join(folder, "organizations"), { mode: 0o700 });
-      await mkdir(join(folder, "personalspace"), { mode: 0o700 });
-      await initializeHandoverFolder(folder, {
-        preset: "hosted-personal",
-        machine: bindings.personal,
-        profile: presetProfile("hosted-personal", os),
-      });
-      expect(await updateTools(folder, 1, ["composio"])).toEqual({
-        kind: "updated",
-        revision: 2,
-      });
-      const refreshed = await refreshFolder(
-        folder,
-        binding({
-          ...personal,
-          relationships: { zone: "personal", peers: [] },
-        }),
-      );
-      expect(refreshed).toEqual({ kind: "refreshed", revision: 3 });
-      expect((await readFolderTools(folder)).enabled).toEqual(["composio"]);
-      expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
-        "- `composio` (",
-      );
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+    // The preview writes nothing.
+    const preview = await inspectToolsChange(folder, 1, ["composio"]);
+    expect(preview.kind).toBe("profile-change");
+    expect(await snapshot(folder)).toEqual(initial);
+    expect(await updateTools(folder, 2, ["composio"])).toEqual({
+      kind: "blocked",
+      reason: "stale-revision",
+    });
+
+    expect(await updateTools(folder, 1, ["composio"])).toEqual({
+      kind: "updated",
+      revision: 2,
+    });
+    const enabled = await snapshot(folder);
+    expect(JSON.parse(enabled["preferences.json"] as string)).toEqual({
+      ...stored,
+      revision: 2,
+      tools: ["composio"],
+    });
+    expect(enabled["AGENTS.md"]).toContain("- `composio` (enabled): ");
+    expect(enabled["manual/this-machine.md"]).toContain("`composio whoami`");
+    expect(enabled["manual/glossary.md"]).toBe(
+      initial["manual/glossary.md"] as string,
+    );
+    expect(await updateTools(folder, 2, ["composio"])).toEqual({
+      kind: "unchanged",
+    });
+
+    // A profile change keeps the recorded tools.
+    expect(
+      await updateProfile(folder, 2, {
+        profile: { ...profile, locale: "cs" },
+      }),
+    ).toEqual({ kind: "updated", revision: 3 });
+    const czech = await snapshot(folder);
+    expect(JSON.parse(czech["preferences.json"] as string).tools).toEqual([
+      "composio",
+    ]);
+    expect(czech["AGENTS.md"]).toContain("- `composio` (zapnutý): ");
+
+    // Interrupted after the files were replaced: recovery completes the
+    // same change, and the completed archive verifies again.
+    await expect(
+      updateTools(folder, 3, ["composio", "wacli"], undefined, async (step) => {
+        if (step === "applied") throw new Error("interrupted");
+      }),
+    ).rejects.toThrow("interrupted");
+    // A pending transaction blocks the next change until it is resumed.
+    await expect(updateTools(folder, 4, ["composio"])).rejects.toThrow();
+    expect(await resumeProfileUpdate(folder, 4)).toMatchObject({
+      revision: 4,
+    });
+    expect((await readFolderTools(folder)).enabled).toEqual([
+      "composio",
+      "wacli",
+    ]);
+    expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
+      "- `wacli` (zapnutý): ",
+    );
+    // Interrupted before anything was replaced.
+    await expect(
+      updateTools(folder, 4, ["wacli"], undefined, async (step) => {
+        if (step === "prepared") throw new Error("interrupted");
+      }),
+    ).rejects.toThrow("interrupted");
+    expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
+      "- `composio` (zapnutý): ",
+    );
+    expect(await resumeProfileUpdate(folder, 5)).toMatchObject({
+      revision: 5,
+    });
+    expect((await readFolderTools(folder)).enabled).toEqual(["wacli"]);
+
+    // An edited owned file blocks by its path and nothing is written.
+    await writeFile(join(folder, "manual", "roles.md"), "my notes");
+    expect(await updateTools(folder, 5, [])).toEqual({
+      kind: "blocked",
+      reason: "drift",
+      path: "manual/roles.md",
+    });
+    expect((await readFolderTools(folder)).enabled).toEqual(["wacli"]);
+    await writeFile(
+      join(folder, "manual", "roles.md"),
+      czech["manual/roles.md"] as string,
+    );
+
+    // Disabling the last tool and returning the locale gives back the
+    // preferences shape without the key, and the first generated bytes.
+    expect(await updateTools(folder, 5, [])).toEqual({
+      kind: "updated",
+      revision: 6,
+    });
+    expect(await updateProfile(folder, 6, { profile })).toEqual({
+      kind: "updated",
+      revision: 7,
+    });
+    const last = await snapshot(folder);
+    expect(last["preferences.json"]).toBe(JSON.stringify(stored));
+    for (const path of outputPaths) expect(last[path]).toBe(initial[path]);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
+
+test("a handover refresh of a hosted Folder keeps the recorded tools", async () => {
+  const parent = await realpath(
+    await mkdtemp(join(tmpdir(), "folder-tools-hosted-")),
+  );
+  const folder = join(parent, "Lazurio");
+  try {
+    await mkdir(folder, { mode: 0o700 });
+    await mkdir(join(folder, "organizations"), { mode: 0o700 });
+    await mkdir(join(folder, "personalspace"), { mode: 0o700 });
+    await initializeHandoverFolder(folder, {
+      preset: "hosted-personal",
+      machine: bindings.personal,
+      profile: presetProfile("hosted-personal", os),
+    });
+    expect(await updateTools(folder, 1, ["composio"])).toEqual({
+      kind: "updated",
+      revision: 2,
+    });
+    const refreshed = await refreshFolder(
+      folder,
+      binding({
+        ...personal,
+        relationships: { zone: "personal", peers: [] },
+      }),
+    );
+    expect(refreshed).toEqual({ kind: "refreshed", revision: 3 });
+    expect((await readFolderTools(folder)).enabled).toEqual(["composio"]);
+    expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
+      "- `composio` (",
+    );
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 // On the shared Team preset tools can be enabled; the instructions and the
 // manual warn that sign-ins are shared by every operator of the Environment.
@@ -1137,7 +1168,7 @@ test("the shared Team preset enables tools and warns that sign-ins are shared", 
 
 // The operator's note for agents (decision F18, addendum 2026-09-27).
 const note =
-  "Use it for ClickUp and Gmail of Spectoda.\nSend nothing without my instruction.";
+  "Use it for ClickUp and Gmail of Northwind.\nSend nothing without my instruction.";
 
 test("a tool note is plain text of at most 600 characters and 6 lines, in its stored form", () => {
   expect(toolNoteProblem(note)).toBeNull();
@@ -1210,7 +1241,7 @@ test("a quoted note stays one literal block and two notes never render alike", (
   ] as const;
   for (const [first, second] of pairs)
     expect(quoteToolNote(first)).not.toEqual(quoteToolNote(second));
-  expect(quoteToolNote("Spectoda & co")).toEqual(["> Spectoda & co"]);
+  expect(quoteToolNote("Northwind & co")).toEqual(["> Northwind & co"]);
 });
 
 test("tool notes are keyed by a required or enabled tool, sorted, and stored only when present", () => {
@@ -1249,17 +1280,17 @@ test("tool notes are keyed by a required or enabled tool, sorted, and stored onl
   const withNotes = parseFolderPreferences({
     ...stored,
     tools: ["composio"],
-    toolNotes: { composio: note, gh: "Only the Spectoda org." },
+    toolNotes: { composio: note, gh: "Only the Northwind org." },
   });
   expect(toolNotes(withNotes)).toEqual({
     composio: note,
-    gh: "Only the Spectoda org.",
+    gh: "Only the Northwind org.",
   });
   expect(JSON.stringify(withNotes)).toBe(
     JSON.stringify({
       ...stored,
       tools: ["composio"],
-      toolNotes: { composio: note, gh: "Only the Spectoda org." },
+      toolNotes: { composio: note, gh: "Only the Northwind org." },
     }),
   );
   expect(toolNotes(parseFolderPreferences(stored))).toEqual({});
@@ -1352,7 +1383,7 @@ test("the planner saves, keeps, prunes and clears notes in the one tools change"
   if (czech.kind !== "profile-change") throw new Error("Expected change");
   expect(czech.preferences.toolNotes).toEqual({ composio: note });
   expect(czech.desired["manual/this-machine.md"].content).toContain(
-    "  Poznámka uživatele tohohle Environmentu:\n  > Use it for ClickUp and Gmail of Spectoda.",
+    "  Poznámka uživatele tohohle Environmentu:\n  > Use it for ClickUp and Gmail of Northwind.",
   );
 });
 
@@ -1437,70 +1468,67 @@ test("AGENTS.md marks a noted tool and the manual quotes the note with its meani
   ).toThrow();
 });
 
-test.skipIf(process.platform === "win32")(
-  "the transaction records notes, a handover refresh keeps them and recovery completes an interrupted note change",
-  async () => {
-    const parent = await realpath(
-      await mkdtemp(join(tmpdir(), "folder-tools-notes-")),
+test("the transaction records notes, a handover refresh keeps them and recovery completes an interrupted note change", async () => {
+  const parent = await realpath(
+    await mkdtemp(join(tmpdir(), "folder-tools-notes-")),
+  );
+  const folder = join(parent, "Lazurio");
+  try {
+    await mkdir(folder, { mode: 0o700 });
+    await mkdir(join(folder, "organizations"), { mode: 0o700 });
+    await mkdir(join(folder, "personalspace"), { mode: 0o700 });
+    await initializeHandoverFolder(folder, {
+      preset: "hosted-personal",
+      machine: bindings.personal,
+      profile: presetProfile("hosted-personal", os),
+    });
+    expect(
+      await updateTools(folder, 1, ["composio"], { composio: note }),
+    ).toEqual({ kind: "updated", revision: 2 });
+    expect((await readFolderTools(folder)).notes).toEqual({ composio: note });
+    // The preview is the read-only twin with the same notes.
+    expect((await inspectToolsChange(folder, 2, ["composio"], {})).kind).toBe(
+      "profile-change",
     );
-    const folder = join(parent, "Lazurio");
-    try {
-      await mkdir(folder, { mode: 0o700 });
-      await mkdir(join(folder, "organizations"), { mode: 0o700 });
-      await mkdir(join(folder, "personalspace"), { mode: 0o700 });
-      await initializeHandoverFolder(folder, {
-        preset: "hosted-personal",
-        machine: bindings.personal,
-        profile: presetProfile("hosted-personal", os),
-      });
-      expect(
-        await updateTools(folder, 1, ["composio"], { composio: note }),
-      ).toEqual({ kind: "updated", revision: 2 });
-      expect((await readFolderTools(folder)).notes).toEqual({ composio: note });
-      // The preview is the read-only twin with the same notes.
-      expect((await inspectToolsChange(folder, 2, ["composio"], {})).kind).toBe(
-        "profile-change",
-      );
-      expect(
-        await inspectToolsChange(folder, 2, ["composio"], { composio: note }),
-      ).toEqual({ kind: "unchanged" });
-      const refreshed = await refreshFolder(
-        folder,
-        binding({
-          ...personal,
-          relationships: { zone: "personal", peers: [] },
-        }),
-      );
-      expect(refreshed).toEqual({ kind: "refreshed", revision: 3 });
-      expect((await readFolderTools(folder)).notes).toEqual({ composio: note });
-      expect(
-        await readFile(join(folder, "manual", "this-machine.md"), "utf8"),
-      ).toContain("  > Send nothing without my instruction.");
+    expect(
+      await inspectToolsChange(folder, 2, ["composio"], { composio: note }),
+    ).toEqual({ kind: "unchanged" });
+    const refreshed = await refreshFolder(
+      folder,
+      binding({
+        ...personal,
+        relationships: { zone: "personal", peers: [] },
+      }),
+    );
+    expect(refreshed).toEqual({ kind: "refreshed", revision: 3 });
+    expect((await readFolderTools(folder)).notes).toEqual({ composio: note });
+    expect(
+      await readFile(join(folder, "manual", "this-machine.md"), "utf8"),
+    ).toContain("  > Send nothing without my instruction.");
 
-      // Interrupted after the files were replaced: recovery validates the
-      // staged notes against the regenerated transition and completes it.
-      await expect(
-        updateTools(
-          folder,
-          3,
-          ["composio"],
-          { composio: "Only ClickUp." },
-          async (step) => {
-            if (step === "applied") throw new Error("interrupted");
-          },
-        ),
-      ).rejects.toThrow("interrupted");
-      expect(await resumeProfileUpdate(folder, 4)).toMatchObject({
-        revision: 4,
-      });
-      expect((await readFolderTools(folder)).notes).toEqual({
-        composio: "Only ClickUp.",
-      });
-      expect(
-        await readFile(join(folder, "manual", "this-machine.md"), "utf8"),
-      ).toContain("  > Only ClickUp.");
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+    // Interrupted after the files were replaced: recovery validates the
+    // staged notes against the regenerated transition and completes it.
+    await expect(
+      updateTools(
+        folder,
+        3,
+        ["composio"],
+        { composio: "Only ClickUp." },
+        async (step) => {
+          if (step === "applied") throw new Error("interrupted");
+        },
+      ),
+    ).rejects.toThrow("interrupted");
+    expect(await resumeProfileUpdate(folder, 4)).toMatchObject({
+      revision: 4,
+    });
+    expect((await readFolderTools(folder)).notes).toEqual({
+      composio: "Only ClickUp.",
+    });
+    expect(
+      await readFile(join(folder, "manual", "this-machine.md"), "utf8"),
+    ).toContain("  > Only ClickUp.");
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});

@@ -29,7 +29,8 @@ one installation (the exact scope is in "The standard path" below); the Machines
 starts no agent and returns the `lazurio doctor` and `lazurio tools status` readback,
 and the rolling-out Task Agent starts the repair of the rest with the user's
 mandate per the Folder manuals. Agents update user tools only on the user's
-explicit instruction. The Platform's part is the generated manual rule and section
+explicit instruction; Bun is the exception, which `lazurio update` keeps current by itself
+([below](#bun-belongs-to-lazurio-not-to-the-users-tools)). The Platform's part is the generated manual rule and section
 "Where the tools live" (template revision `base-instructions-7`) and
 `lazurio tools status|update`, a thin orchestration of the official installers that
 reports and, on instruction, runs them; it pins nothing but Lazurio's build of
@@ -71,31 +72,16 @@ The Platform's surface for the user's tools, implemented in `src/tools/`:
   `app-server-outdated`, and nothing is stopped or restarted (F29 addendum, issue
   #173).
 
-### The user's tools and Module runtimes ([F62](decisions.md#f62--the-bun-an-app-pins-is-its-runtime-the-users-bun-when-it-is-that-version-else-the-runtime-cache-else-a-verified-fetch))
+### Bun belongs to Lazurio, not to the user's tools
 
-The Bun a Module's App pins in its `package.json` (`packageManager: bun@x.y.z`) is that
-App's runtime, not one of the user's tools (root decision 0171, addendum of
-2026-10-24): like T3 Code's own Node, it is not a second copy of a tool either. Every
-path that runs the App's code (its preparation, its start, its own server, its build in
-the foreground or the background, `lazurio module build`) runs exactly that version:
+An Environment has one Bun, `~/.local/bin/bun`. Every path that runs a Module's App
+(its preparation, start, own server and build) uses it, whatever version the App's
+`packageManager` names (root decision 0267; [F62](decisions.md#f62--the-bun-an-app-pins-is-its-runtime-the-users-bun-when-it-is-that-version-else-the-runtime-cache-else-a-verified-fetch), addendum of 2026-12-29).
 
-- the user's Bun, `~/.local/bin/bun`, when it reports exactly that version;
-- otherwise that version from Lazurio's runtime cache,
-  `~/.local/share/lazurio/runtimes/bun/<version>/`, off the user's PATH;
-- otherwise that version fetched into the cache by Bun's own installer from Bun's
-  official npm distribution (`bun add --exact --ignore-scripts
-  @oven/bun-<target>@<version>` in a private directory with its own home and cache;
-  sha512 integrity before extraction, no install scripts, and the program must report
-  the pinned version before it is placed).
-
-What cannot be had is refused by name (`runtime-unavailable`, `runtime-integrity-failed`,
-`runtime-version-unknown`, `runtime-disk-full`, `runtime-unsupported-platform`), never run
-with another Bun. An App that pins none runs with the user's Bun, whichever version it is
-(F25). The user's tools are untouched: the cache is not on PATH, nothing is written into
-`~/.local/bin` or `~/.bun`, and `lazurio tools status` lists the user's tools only.
-`lazurio tools update bun` therefore changes only the user's own Bun: a pinned App keeps
-starting with its pin, and no guard refuses a newer Bun. The cache is not a second
-installation to repair or remove; an agent leaves it alone.
+`lazurio update` brings it to the version the active Lazurio release carries, without
+asking, with Bun's official installer for exactly that version
+([product update](update.md#the-environments-bun)). It is never lowered: a newer Bun of
+the user's stays. The other tools of this catalog keep waiting for the user's consent.
 
 ### Enabled tools of a Folder (decision 0162, F18)
 
@@ -128,7 +114,7 @@ offers, which the Folder never records.
 
 **The user's note** ([F18 addendum](decisions.md#f18--enabled-tools-of-the-environment)).
 A required or enabled tool may carry a note from the user: the intent with which
-they use it ("use it for the ClickUp and Gmail of Spectoda; send nothing without my
+they use it ("use it for the ClickUp and Gmail of Northwind; send nothing without my
 instruction"). It is stored under the optional key `toolNotes` (absent without a note)
 and quoted for agents in `manual/this-machine.md` under the tool, as a blockquote that
 cannot forge a heading, section or marker; `AGENTS.md` only says that a note exists. A
@@ -325,7 +311,7 @@ The Tools section itself is described in
 
 ### Curated installation and login (decision F19)
 
-For the `launchpad` tools (`gh`, `composio`, `wacli`) on Linux and macOS, x64 and
+For the `launchpad` tools (`gh`, `composio`, `wacli`) on Linux, x64 and
 arm64, and the sign-in of the AI CLIs `codex` and `claude` (F19's addendum of
 2026-10-15, below). CLI first; the Launchpad serves the same core. The tools set up by
 an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
@@ -343,8 +329,7 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
   `COMPOSIO_INSTALL_PLUGINS=0 COMPOSIO_INSTALL_SHELL=none COMPOSIO_INSTALL_HELP=0
   COMPOSIO_GITHUB_OWNER=Lazurio COMPOSIO_GITHUB_REPO=composio
   COMPOSIO_INSTALL_VERSION=@composio/cli@0.4.3-lazurio.3` and the target's
-  `COMPOSIO_INSTALL_SHA256` (of the archive the installer downloads: on macOS an x64
-  process that Rosetta 2 translates gets the arm64 one, as its `detect_target` chooses;
+  `COMPOSIO_INSTALL_SHA256` (of the archive the installer downloads;
   bundle in `~/.composio`, link in `~/.local/bin`, no agent
   plugins, no shell files). The installer refuses any archive but the pinned one, and
   a missing checksum, before it extracts or replaces anything (`installer`: nothing
@@ -354,7 +339,7 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
   (`already-installed`); a broken copy elsewhere on PATH is not shadowed
   (`install-failed` at `preflight`). Failures name the stage (`resolve`, `download`,
   `checksum`, `extract`, `place`, `installer`, `verify`) and point to the agent prompt;
-  an unsupported platform (Windows included) likewise. Exit 0 installed or already
+  an unsupported platform likewise. Exit 0 installed or already
   installed, 1 failed or unsupported, 2 usage or refused.
 - `tools login <tool> [--phone <+number>] [--ssh-key] [--device-code] [--json]` runs the tool's own
   sign-in in the foreground and shows its challenge: for gh the one-time code and
@@ -479,10 +464,9 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
     same way (below). Claude has no sign-in by code.
   - Nothing starts on a Remote Environment without the Environment browser (`blocked`,
     `no-environment-browser`, exit 2; the browser sign-in only, whose line points to
-    `--device-code` for codex), nor codex where Codex's own `account/read`, asked
-    afresh right before `codex login` and never from a reading kept for the page, says
-    its provider needs no OpenAI sign-in, the Organization's AI pool (`blocked`,
-    `organization-provided`, exit 2). An `account/read` that cannot be read starts
+    `--device-code` for codex). The [guard in ba2597b6](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/tools/login.ts)
+    also blocks Codex sign-in when the existing configuration needs no OpenAI
+    login. The direct sign-in rule in 0181 is pending. A fresh `account/read` that cannot be read starts
     nothing (`failed`, `provider-unknown`, exit 1); one whose error says the OpenAI
     sign-in no longer works (revoked, expired or stored without its account) reads
     signed out and starts the sign-in (F36's addendum of 2026-11-11). A hosted context that cannot be read
@@ -887,10 +871,23 @@ it is the second wave (`unsupported`, `workstation`).
 - **0197 pilots** (`src/vault/legacy-0197/`, frozen): an Environment connected the
   F43 way whose handover names no vault yet keeps working read only: its status, the
   shared session for agents and F46 from the collection it recorded, with F46's rule
-  of 0197. It is never set up, connected, confirmed or disconnected; its directory is
-  left untouched once the handover names the own vault, for DEV-6631 task 649 to move
-  its items. Its README names the condition of its deletion. A personal Environment
-  whose pilot was never connected (`pilotConnected`) connects its own Bitwarden.
+  of 0197. The pilot itself is never set up, connected, confirmed or disconnected,
+  and its directory is never changed. Team, work and Automated pilots stay exactly so:
+  once the handover names the own vault, the pilot's directory is left for DEV-6631
+  task 649 to move its items. Its README names the condition of its deletion.
+- **A personal Environment's pilot switches to its user's own Bitwarden** (decided
+  2026-12-05, [F53's addendum of
+  2026-12-03](decisions.md#f53-addendum-of-2026-12-03-a-personal-environments-0197-pilot-switches-to-its-persons-own-bitwarden)):
+  a personal Environment whose pilot was never connected (`pilotConnected` false)
+  connects its own Bitwarden as below. One whose pilot is connected is offered the same
+  connection in Apps → Vault (`endsPilot` in `GET /api/vault`) and switches only with
+  `endPilot: true` beside the form's keys, which the page sends from its confirmation
+  checkbox; without it the answer stays `pilot-0197`. What the user confirms is the
+  switch, not the pilot: its items stay in the old vault and its directory untouched,
+  and task 649 does not apply to it; the user moves what agents need. `connection.json`
+  records `pilot0197: "ended"` from then on, with the connection and alone after a
+  disconnect, so the Environment waits for its user's Bitwarden and never reads the
+  pilot again.
 - **A personal Environment's own Bitwarden** (root decision 0203 point 7, F53's
   amendment of 2026-10-16 and its amendment (2), `src/vault/connection.ts`,
   `src/vault/invitee.ts`): the
@@ -910,7 +907,19 @@ it is the second wave (`unsupported`, `workstation`).
   answering so is `invalid-credentials`; any other refusal is `account-refused`, a rate
   limit `rate-limited`, no answer or a 5xx `unreachable`, and the other region is never
   tried in its place), and records the region that accepted it (never the
-  password grant: API-key sign-ins are exempt from new-device verification); it reads
+  password grant: API-key sign-ins are exempt from new-device verification). Every
+  request carries the official CLI's client headers (`Bitwarden-Client-Name: cli`,
+  `Bitwarden-Client-Version` the pinned bw's version, `Device-Type` 21); without a
+  version the cloud refuses an accepted key (`version_header_missing`, reason
+  `client-version`, Lazurio's bug, never the account's), and a v2-encryption account
+  below its minimum client version (`invalid_client_version`) is `unsupported-keys`
+  at the sign-in. An organization's API
+  key (`organization.<id>`) is refused before any request (`client-id-organization`).
+  A refusal of the cloud, or no answer, carries `cause` ([F53's addendum of
+  2026-12-05](decisions.md#f53-addendum-of-2026-12-05-a-refused-bitwarden-sign-in-says-why-and-the-core-sends-the-clis-client-headers),
+  #959): `stage` (`token`, `profile`, `unlock`), `region`, the HTTP `status` and, of the
+  sign-in, `error` from an allow-list of OAuth errors (otherwise `other`) and `sign`
+  `client-version` or `v2-encryption`, never the answer's words; the page says what to do by it. It reads
   the agents' address from the profile, refuses an account that owns or administers
   another organization (`owns-organization`; while an earlier connection's creation receipt
   is unresolved, only the one organization whose public key the API shows as that
@@ -920,7 +929,8 @@ it is the second wave (`unsupported`, `workstation`).
   (`<state>/lazurio/vault/vault.bitwarden.eu/<agents' address>/bw/lazurio-account.json`,
   0600) and the connection (`<state>/lazurio/vault/personal/connection.json`, 0600:
   the region, the agents' account and the user's address, null until they ask to
-  be invited) and start the setup: the pinned
+  be invited; on an ended personal pilot also `pilot0197: "ended"`, which is the whole
+  record after a disconnect) and start the setup: the pinned
   `bw` signed in with `bw config server <web vault>` and `bw login --apikey`, the
   organization "Osobní <login>" with Agenti created on the cloud's API
   (`useSecretsManager: false`; a second Free organization is
@@ -938,7 +948,8 @@ it is the second wave (`unsupported`, `workstation`).
   connected again finds its vault, or, when the user deleted it in Bitwarden, the
   record is forgotten on that connection and the setup creates a new one. The journal
   says `operation: "connect"`, `"members"` (`invitee-set`, `invited`, `confirmed`) or
-  `"disconnect"` with a fixed outcome and reason, never a value or an address.
+  `"disconnect"` with a fixed outcome and reason, and a refused connection's `cause`
+  fields, never a value or an address.
 
 The agents' texts are the catalog entry's (`purpose` in `AGENTS.md`, `usage` in
 `manual/this-machine.md`) and the manual's Secrets (`manual/working-here.md`),
@@ -1197,7 +1208,7 @@ alternatives and its verification are [F73](decisions.md#f73--an-organizations-t
 | --- | --- | --- |
 | Standalone Lazurio CLI | Verify the release, stage and activate the selected artifact; no external Bun/Node prerequisite | Approve the release (`latest` or one exact tag) and target; Machines performs its infrastructure installation handover |
 | Git and GitHub CLI (`gh`) | Diagnose availability and required capabilities; propose explicit preparation of missing tools | Authorize package/system changes; authenticate as the intended user and grant actual repo access |
-| Module runtime (for example Bun) | Coordinate the module's declared preparation; run the Bun an App pins as its runtime, the user's when it is that version, else from Lazurio's runtime cache, else fetched and verified with Bun's own installer ([F62](decisions.md#f62--the-bun-an-app-pins-is-its-runtime-the-users-bun-when-it-is-that-version-else-the-runtime-cache-else-a-verified-fetch)); refuse by name what cannot be had, without claiming readiness | Module owns exact dependency/runtime requirements (its `packageManager` pin) and preparation; the user's own Bun stays theirs |
+| Module runtime (for example Bun) | Coordinate the module's declared preparation; run it with the Environment's one Bun, which `lazurio update` keeps current (0267), without claiming readiness | Module owns its exact dependencies, preparation and the Bun of its production version (`packageManager`) |
 | Codex / Claude harness | Diagnose the selected harness, instruction loading and required capabilities; provide one Folder-owned instruction contract; in a Remote Environment start the user's Codex app-server daemon at boot (`lazurio-codex-app-server.service`, F29) and report it in `lazurio doctor` | Choose the harness, accounts/model access and consent; complete provider-native sign-in; install, update and configure Codex itself |
 | Environment browser (Remote Environment, F38, F39) | Run the virtual screen, the one Chromium with its persistent profile and the Lazurio extension, and the users' view (`lazurio browser serve`) as user units; open a thread's window (`lazurio browser window`); open a page as the Environment's default browser (`lazurio browser open`, root decision 0201 point 5); answer the view of a thread's tab behind the gateway; report it in `lazurio doctor` | Machines delivers Xvfb, Chrome for Testing through agent-browser and the `browser.` route with `entry.browser`, and registers `lazurio browser open` as the Environment user's default browser (`BROWSER`, `xdg-open`); the user signs in to websites in the view and decides what may be signed in there |
 | Computer Use (Remote Environment, [F59](decisions.md#f59--computer-use-on-a-remote-environment-the-cua-drivers-daemon-on-the-screen-one-mcp-server-computer-for-every-agent)) | Run the Cua Driver's daemon on the Environment's screen as the user unit `lazurio-computer.service`; give every agent its MCP proxy as the server `computer` (`codex mcp add`, `claude mcp add --scope user`, like Executor's) while the driver is there, and remove Lazurio's own entry while it is not; tell agents in the Folder that one agent works on the screen at a time; report it in `lazurio doctor` | Machines delivers the pinned driver as `~/.local/bin/cua-driver` (0.19.3, its resident toolchain) and the packages `at-spi2-core`, `dbus-user-session` and `libglib2.0-bin`; the user cannot watch the screen until the desktop view of the second wave (root 0191 point 8) |

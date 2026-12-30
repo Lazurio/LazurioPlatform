@@ -30,7 +30,7 @@ Later comments on #50 override earlier ones.
 | 1 | **One updater, `lazurio update`.** The user updates Lazurio on any Environment, a Remote Environment included, without a rollout. Updating Lazurio is the user's update of a tool, not a rollout | [2026-09-28](https://github.com/Lazurio/LazurioPlatform/issues/50#issuecomment-5866787843) | F17 addendum 2026-09-28; root 0161 addendum | Built: the generated manual no longer forbids it (`base-instructions-9`); since the F17 addendum of 2026-10-02 agents run it at the start of every piece of work |
 | 2 | **The pin is a minimum.** A rollout installs Lazurio when it is absent or broken, raises an Environment below the pin, and never lowers a version | [2026-09-28](https://github.com/Lazurio/LazurioPlatform/issues/50#issuecomment-5866787843) | F17 addendum 2026-09-28; [machine handover](machine-handover.md#what-the-machines-role-does-with-the-lazurio-version-f17-addendum-2026-09-28) | Product side built (floor and high-water, `below-floor`). The Machines role is another repository; **unverified** here |
 | 3 | **Migration from the root repository is one-way, without rollback.** Failures are repaired forward in the Lazurio Folder. Organization repositories, Personalspace and sign-ins are not touched | [2026-09-28](https://github.com/Lazurio/LazurioPlatform/issues/50#issuecomment-5866787843) | root 0164 points 1–3 | Manual and prompt **not built** (section 4) |
-| 4 | **Order of platforms:** Linux, then macOS, then a Windows build of the Platform, and only after it the migration of Windows users. Linux means Ubuntu in the first phase; other distributions are communicated as unverified | [2026-09-28](https://github.com/Lazurio/LazurioPlatform/issues/50#issuecomment-5866787843), [late afternoon](https://github.com/Lazurio/LazurioPlatform/issues/50#issuecomment-5869231172) | root 0164 point 4; F22 point 5 | Release targets `linux-x64`, `linux-arm64`, `darwin-arm64`; no Windows, no Intel macOS (`.github/workflows/release.yml`) |
+| 4 | **Order of platforms:** Linux, then macOS, then a Windows build of the Platform, and only after it the migration of Windows users. Linux means Ubuntu in the first phase; other distributions are communicated as unverified | [2026-09-28](https://github.com/Lazurio/LazurioPlatform/issues/50#issuecomment-5866787843), [late afternoon](https://github.com/Lazurio/LazurioPlatform/issues/50#issuecomment-5869231172) | root 0164 point 4; F22 point 5 | **Superseded by 0266:** Lazurio is installed only on Linux. Release targets `linux-x64` and `linux-arm64` (`scripts/release-plan.ts`) |
 | 5 | **First installation is one command**, an install script served from `https://lazurio.ai/install`, in the strict form `curl --proto '=https' --tlsv1.2 -fsSL https://lazurio.ai/install \| sh`. It installs the CLI and the Launchpad (one program); then `lazurio update` takes over | [2026-09-28](https://github.com/Lazurio/LazurioPlatform/issues/50#issuecomment-5867934763), [late afternoon](https://github.com/Lazurio/LazurioPlatform/issues/50#issuecomment-5869231172) | F20; root 0164 point 6, 0168 point 5 | Script and `--verify-release` built; attached to the `v0.1.8` pre-releases, not to a final release (latest final `v0.1.7`). The website route is **not served** ([#223](https://github.com/Lazurio/LazurioPlatform/issues/223)) |
 | 6 | **npm is not the primary door.** The package `lazurio` may follow as a second door | [2026-09-28](https://github.com/Lazurio/LazurioPlatform/issues/50#issuecomment-5867934763) (overrides the npm front door of the [morning](https://github.com/Lazurio/LazurioPlatform/issues/50#issuecomment-5866787843)) | F20; root 0164 point 6 | **Not built**; `lazurio` is still unpublished on npm (404 on 2026-10-06) |
 | 7 | **One standard installation on every Environment.** A deviation is reported and an agent straightens it by the manual; it is never kept as a supported variant | [2026-09-28](https://github.com/Lazurio/LazurioPlatform/issues/50#issuecomment-5867934763) | F20 point 4; root 0164 point 7 | Built: `lazurio install` reports deviations and `lazurio install prompt` prints the agent's assignment |
@@ -48,12 +48,12 @@ point 4), and OpenMausBot coming last.
 ## 2. First installation
 
 **Built** ([product update, First installation](update.md#first-installation)):
-`install.sh` needs only `curl` and `sha256sum` or `shasum`, holds every download and
+`install.sh` needs only `curl` and `sha256sum`, holds every download and
 redirect to HTTPS, checks the executable against the manifest digest before it runs,
 and runs `<executable> install --verify-release <directory>`, so the downloaded
 executable verifies its own release with the product's verifier before the first
-write. A signed-in `gh` is an optional second check. It refuses Windows and Intel
-macOS with one sentence and writes nothing (`install.sh`). The trust it gives, and does
+write. A signed-in `gh` is an optional second check. Anywhere
+but on Linux it refuses with one sentence and writes nothing (`install.sh`). The trust it gives, and does
 not give, is stated in F20.
 
 **Not yet usable as documented.** The documented door depends on two things that do
@@ -69,13 +69,11 @@ Until then the script is served from this repository
 (`https://raw.githubusercontent.com/Lazurio/LazurioPlatform/main/install.sh`), as
 [product update](update.md#first-installation) says.
 
-**The standard layout** (decision 7) per platform:
+**The standard layout** (decision 7):
 
 | | Install base | Command | Folder |
 | --- | --- | --- | --- |
 | Linux | `${XDG_DATA_HOME:-~/.local/share}/lazurio` | `~/.local/bin/lazurio` → `<base>/bin/lazurio` | `~/Lazurio` |
-| macOS | `~/Library/Application Support/Lazurio` | same | `~/Lazurio` |
-| Windows | **none** (`src/update/base.ts` answers no base) | — | — |
 
 `lazurio install` creates `~/.local/bin/lazurio` by one atomic rename and never
 overwrites an entry that is not Lazurio's; it reports `conflict` and warns when
@@ -236,9 +234,8 @@ the exact body that left. State is recognized from disk alone:
 | Finished Folder | present | Steps 6–10 | Continue verification |
 
 **Per platform.** macOS: the install base shares its directory with the legacy server
-state (4.3). Linux computers with a root checkout: a legacy Buddy bridge or resident
-unit running from the checkout is a stop condition and goes to the hosted Buddy
-manual. Windows (later): a rename fails while any handle is open; aliases are
+state (4.3). Linux computers with a root checkout: a service unit running from the
+checkout is a stop condition. Windows (later): a rename fails while any handle is open; aliases are
 junctions; `%LOCALAPPDATA%\Lazurio` is both the legacy server state and the planned
 install base.
 

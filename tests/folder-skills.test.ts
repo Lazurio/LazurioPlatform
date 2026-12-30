@@ -27,6 +27,8 @@ import {
   manifestOutputPaths,
   manualPaths,
   outputPaths,
+  recordedOutputPaths,
+  retiredOutputPaths,
   skillPaths,
 } from "../src/folder/outputs";
 import {
@@ -51,6 +53,7 @@ import {
   refreshFolder,
   resumeProfileUpdate,
 } from "../src/folder/update-profile";
+import { personalAdoptionSince } from "../src/launchpad/marketplace";
 import { messages } from "../src/launchpad/messages";
 import {
   initializeMachineFolder,
@@ -71,8 +74,6 @@ const codex = ".agents/skills/new-module/SKILL.md" as const;
 const claude = ".claude/skills/new-module/SKILL.md" as const;
 // The two skills from the Lazurio Root (decision F14, addendum of
 // 2026-11-01).
-const henryCodex = ".agents/skills/henry-review/SKILL.md" as const;
-const henryClaude = ".claude/skills/henry-review/SKILL.md" as const;
 const standardCodex = ".agents/skills/module-standard/SKILL.md" as const;
 const standardClaude = ".claude/skills/module-standard/SKILL.md" as const;
 const uiCraftCodex = ".agents/skills/ui-craft/SKILL.md" as const;
@@ -107,30 +108,45 @@ test("the skills are outputs after the manual, one file per harness, and a manif
   expect(skillPaths).toEqual([
     codex,
     claude,
-    henryCodex,
-    henryClaude,
     standardCodex,
     standardClaude,
     uiCraftCodex,
     uiCraftClaude,
     ".agents/skills/admin-request/SKILL.md",
     ".claude/skills/admin-request/SKILL.md",
-    ".agents/skills/oponentura/SKILL.md",
-    ".claude/skills/oponentura/SKILL.md",
   ]);
-  expect(outputPaths).toEqual(["AGENTS.md", ...manualPaths, ...skillPaths]);
+  expect(manifestOutputPaths[8]).toEqual([
+    "AGENTS.md",
+    ...manualPaths,
+    codex,
+    claude,
+    ".agents/skills/henry-review/SKILL.md",
+    ".claude/skills/henry-review/SKILL.md",
+    standardCodex,
+    standardClaude,
+    uiCraftCodex,
+    uiCraftClaude,
+    ".agents/skills/admin-request/SKILL.md",
+    ".claude/skills/admin-request/SKILL.md",
+  ]);
   expect(manualPaths).not.toContain("manual/new-module.md" as never);
-  expect(manifestOutputPaths[7]).toEqual(outputPaths);
-  expect(manifestOutputPaths[6]).toEqual(
-    outputPaths.filter((path) => !path.includes("/oponentura/")),
+  expect(new Set(manifestOutputPaths[7])).toEqual(
+    new Set([...outputPaths, ...retiredOutputPaths]),
+  );
+  expect(new Set(manifestOutputPaths[6])).toEqual(
+    new Set([
+      ...outputPaths,
+      ".agents/skills/henry-review/SKILL.md",
+      ".claude/skills/henry-review/SKILL.md",
+    ]),
   );
   expect(manifestOutputPaths[5]).toEqual([
     "AGENTS.md",
     ...manualBeforeSchema6,
     codex,
     claude,
-    henryCodex,
-    henryClaude,
+    ".agents/skills/henry-review/SKILL.md",
+    ".claude/skills/henry-review/SKILL.md",
     standardCodex,
     standardClaude,
     uiCraftCodex,
@@ -147,14 +163,38 @@ test("the skills are outputs after the manual, one file per harness, and a manif
     ...manualBeforeSchema6,
     codex,
     claude,
-    henryCodex,
-    henryClaude,
+    ".agents/skills/henry-review/SKILL.md",
+    ".claude/skills/henry-review/SKILL.md",
     standardCodex,
     standardClaude,
   ]);
   expect(manifestOutputPaths[2]).toEqual(["AGENTS.md", ...manualBeforeSchema6]);
-  expect(instructionManifestSchema).toBe(7);
-  expect(folderStateSchemas.manifest).toEqual([2, 3, 4, 5, 6, 7]);
+  expect(instructionManifestSchema).toBe(9);
+  expect(folderStateSchemas.manifest).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
+});
+
+test("creation checks the catalog first and routes an existing module to its own checkout on every preset", () => {
+  for (const journey of journeys)
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = rendered(journey, locale);
+      const create = outputs[codex];
+      const standard = outputs[standardCodex];
+      const catalog = create.indexOf("lazurio module list");
+      expect(catalog).toBeGreaterThan(0);
+      expect(create.indexOf("`module-standard`")).toBeGreaterThan(catalog);
+      expect(create.indexOf("## 1.")).toBeGreaterThan(catalog);
+      expect(standard).toContain("`new-module`");
+      expect(standard).toContain(
+        locale === "cs"
+          ? "Nevytvářej druhý repozitář"
+          : "Do not create a second repository",
+      );
+      expect(standard).not.toContain("lazurio module create");
+      if (journey.preset === "hosted-personal") {
+        expect(create).not.toContain("admin-request");
+        expect(standard).not.toContain("admin-request");
+      }
+    }
 });
 
 test("every Environment renders the skill new-module in its locale, the same bytes for Codex and Claude Code: what a module is, the interview first, the agent's technical choices, the plan and the route its preset allows", () => {
@@ -178,38 +218,33 @@ test("every Environment renders the skill new-module in its locale, the same byt
       expect(description.length).toBeLessThan(1024);
       expect(text).toContain(cs ? "\n# Nový modul\n" : "\n# A new module\n");
       expect(text).toContain(`<!-- ${instructionTemplateRevision}; `);
-      // What a module is and why, before the interview.
-      const what = text.indexOf(
-        cs ? "## Co je modul a proč" : "## What a module is and why",
+      const interview = text.indexOf("## 1.");
+      expect(text.indexOf("## 1.")).toBeGreaterThan(
+        text.indexOf("lazurio module list"),
       );
-      const interview = text.indexOf(
-        cs ? "## 1. Rozhovor o účelu" : "## 1. The interview about the purpose",
-      );
-      expect(what).toBeGreaterThan(0);
-      expect(interview).toBeGreaterThan(what);
-      for (const phrase of cs
-        ? [
-            "**Rozhraní pro uživatele.**",
-            "**Místo pro data a pro agenty.**",
-            "**Vlastní procesy a skilly.**",
-            "`.agents/skills/`",
-            "**samostatný Git repozitář**",
-            "Nikdy ho nezakládej ručně",
-          ]
-        : [
-            "**A UI for users.**",
-            "**A place for data and for agents.**",
-            "**Processes and skills of its own.**",
-            "`.agents/skills/`",
-            "**a Git repository of its own**",
-            "Never create it by hand",
-          ]) {
-        expect([phrase, text.indexOf(phrase) > what]).toEqual([phrase, true]);
-        expect([phrase, text.indexOf(phrase) < interview]).toEqual([
-          phrase,
-          true,
-        ]);
+      expect(text.includes(".agents/skills/<")).toBe(organizations);
+      if (organizations) {
+        expect(text).toContain(
+          cs ? "v kořeni Organizace" : "in the Organization root",
+        );
+        for (const step of text
+          .split("\n")
+          .filter((line) => line.includes(".agents/skills/<"))) {
+          expect(step).toContain(
+            cs ? "v kořeni Organizace" : "in the Organization root",
+          );
+        }
+        expect(outputs["manual/glossary.md"]).toContain(
+          cs
+            ? "Sdílené skilly patří do kořene Organizace"
+            : "Shared skills belong in the Organization root",
+        );
+        expect(text).toContain("README.md");
+        expect(text).toContain("AGENTS.md");
       }
+      expect(text).not.toMatch(
+        /_GEN3|macOS|Windows|Processes and skills of its own|Vlastní procesy a skilly/,
+      );
       // The interview: one non-technical question at a time, a summary and
       // a "yes".
       for (const phrase of cs
@@ -252,29 +287,12 @@ test("every Environment renders the skill new-module in its locale, the same byt
       // module (root decision 0196 point 8), Dolt in the Organization's Server
       // services as a decided target (root decision 0209), nothing outside it.
       for (const phrase of [
-        "github:Lazurio/repository-db#v3.x.y",
-        "`<slug>-data`",
-        "`db/`",
-        "`app/v1`",
-        "`app/v2`",
-        "`data/v2/`",
         "`app/v3`",
         "`app/v4`",
         "Dolt",
         "`default_app`",
         "`app/v<N+1>/`",
-        "Lazurio/LazurioPlatform#818",
-        "0196",
-        "0209",
-        cs
-          ? "**Výchozí volba pro nový modul s daty**"
-          : "**The default for a new module with data**",
-        cs
-          ? "**U nového modulu databázi nikdy nezakládej.**"
-          : "**Never create a database for a new module.**",
-        cs
-          ? "Neon ani jinou databázi mimo Organizaci nedoporučuj."
-          : "Do not recommend Neon or any other database outside the Organization.",
+        "`manual/mechanisms.md`",
       ])
         expect([phrase, text.includes(phrase)]).toEqual([phrase, true]);
       expect(text).not.toContain("**Neon**");
@@ -342,10 +360,6 @@ test("the skill new-module explains a module in the shared words on every preset
       for (const phrase of [
         moduleSentence[locale],
         moduleWebsiteExample[locale],
-        cs
-          ? "co je v historii modulu, jde vrátit"
-          : "what is in the module's history can be undone",
-        cs ? "**Soubory, nebo modul.**" : "**Files or a module.**",
       ]) {
         expect([phrase, text.indexOf(phrase) > 0]).toEqual([phrase, true]);
         expect([phrase, text.indexOf(phrase) < interview]).toEqual([
@@ -366,13 +380,30 @@ test("the skill new-module explains a module in the shared words on every preset
       for (const phrase of [
         "repos/Lazurio/marketplace/contents/index.json",
         `.summary.${locale}`,
-        "`docs/adoption.md`",
         messages(locale).marketAdd,
       ])
         expect([phrase, text.includes(phrase)]).toEqual([
           phrase,
           organizations,
         ]);
+      // The release's guide wherever a template can be adopted: into an
+      // Organization, or into the personal space for the templates listed
+      // there (root decision 0261), which a personal-only preset names.
+      expect(text.includes("`docs/adoption.md`")).toBe(
+        organizations || personal,
+      );
+      // Every preset with a personal space names the templates it takes, the
+      // one with Organizations beside it (`local`) too, and none says that
+      // templates do not go there (root decision 0261).
+      for (const id of Object.keys(personalAdoptionSince))
+        expect([id, text.includes(`\`${id}\``)]).toEqual([id, personal]);
+      expect(
+        text.includes(
+          cs
+            ? "Do osobního prostoru šablony zatím nejdou"
+            : "Templates do not go into a personal space yet",
+        ),
+      ).toBe(false);
       expect(text).toContain(messages(locale).marketAppTemplates);
       // Who gets the module and the way of a person without the role, only
       // where the preset holds Organizations.
@@ -382,7 +413,8 @@ test("the skill new-module explains a module in the shared words on every preset
             "Přehledu Organizace → Moduly → Přístup",
             "decisions 0186, 0232",
             "`admin-request`",
-            "`manual/mechanisms.md`",
+            "Vlastnictví nedokládá jmenování Adminem",
+            "Pokud jmenování nelze ověřit nebo některá podmínka chybí, modul nezakládej",
             "obvykle do hodiny po merge slotu",
             "agent ho nepřečte; jméno z manifestu Organizace vidět může",
           ]
@@ -391,7 +423,8 @@ test("the skill new-module explains a module in the shared words on every preset
             "the Organization's Dashboard → Modules → Access",
             "decisions 0186, 0232",
             "`admin-request`",
-            "`manual/mechanisms.md`",
+            "Ownership does not prove an Admin appointment",
+            "If the appointment cannot be verified or any condition is unmet, do not create the module",
             "within an hour of the slot's merge",
             "the agent cannot read it; its name may still show in the Organization's manifest",
           ])
@@ -399,6 +432,11 @@ test("the skill new-module explains a module in the shared words on every preset
           phrase,
           organizations,
         ]);
+      expect(text).not.toContain(
+        cs
+          ? "dnes aktivní Vlastník Organizace"
+          : "today an active Organization Owner",
+      );
       expect(text).not.toContain(
         cs ? "ať ho založí Owner" : "suggest an Owner creates it",
       );
@@ -418,9 +456,12 @@ test("the skill module-standard says what the N of app/vN means and the skill ad
           : "`N` says not quality but where the data lives",
       );
       expect(outputs[standardCodex]).toContain("`docs/module-standard.md`");
-      const { description } = frontmatter(
-        outputs[".agents/skills/admin-request/SKILL.md"] ?? "",
-      );
+      const admin = outputs[".agents/skills/admin-request/SKILL.md"];
+      if (journey.preset === "hosted-personal") {
+        expect(admin).toBeUndefined();
+        continue;
+      }
+      const { description } = frontmatter(admin ?? "");
       for (const phrase of cs
         ? ["nový modul (s potvrzeným popisem)", "roli modulu"]
         : ["a new module (with a confirmed description)", "a Module role"])
@@ -543,7 +584,7 @@ test("a manifest of schema 2 owns exactly AGENTS.md and the manual, schema 3 add
     ],
   ).toBe(digest);
   expect(
-    parseInstructionManifest(manifest(7, outputPaths)).outputs[
+    parseInstructionManifest(manifest(7, manifestOutputPaths[7])).outputs[
       ".claude/skills/oponentura/SKILL.md"
     ],
   ).toBe(digest);
@@ -581,7 +622,6 @@ const noChoices = {
   preset: undefined,
   locale: undefined,
   detail: undefined,
-  coordination: undefined,
 } as const;
 
 async function setup(locale: "cs" | "en" = "en") {
@@ -649,172 +689,156 @@ async function expectCurrent(folder: string) {
     machine: preferences.machine,
     profile: preferences.profile,
   });
-  for (const path of outputPaths)
-    expect(await readFile(join(folder, path), "utf8")).toBe(current[path]);
+  for (const path of outputPaths) {
+    const text = current[path];
+    if (text === undefined)
+      expect(await lstat(join(folder, path)).catch(() => null)).toBeNull();
+    else expect(await readFile(join(folder, path), "utf8")).toBe(text);
+  }
   const manifest = JSON.parse(
     await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
   );
-  expect(manifest.schemaVersion).toBe(7);
+  expect(manifest.schemaVersion).toBe(instructionManifestSchema);
   expect(manifest.templateRevision).toBe(instructionTemplateRevision);
-  expect(Object.keys(manifest.outputs)).toEqual([...outputPaths]);
+  expect(Object.keys(manifest.outputs)).toEqual(recordedOutputPaths(current));
 }
 
-test.skipIf(process.platform === "win32")(
-  "a new Folder carries the skills from its initialization, in owner-only directories",
-  async () => {
-    const { parent, folder } = await setup("cs");
-    try {
-      await expectCurrent(folder);
-      for (const directory of [
-        ".agents",
-        ".agents/skills",
-        ".agents/skills/new-module",
-        ".agents/skills/henry-review",
-        ".agents/skills/module-standard",
-        ".agents/skills/ui-craft",
-        ".claude",
-        ".claude/skills",
-        ".claude/skills/new-module",
-        ".claude/skills/henry-review",
-        ".claude/skills/module-standard",
-        ".claude/skills/ui-craft",
-      ])
-        expect((await lstat(join(folder, directory))).mode & 0o777).toBe(0o700);
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+test("a new Folder carries the skills from its initialization, in owner-only directories", async () => {
+  const { parent, folder } = await setup("cs");
+  try {
+    await expectCurrent(folder);
+    for (const directory of [
+      ".agents",
+      ".agents/skills",
+      ".agents/skills/new-module",
+      ".agents/skills/module-standard",
+      ".agents/skills/ui-craft",
+      ".claude",
+      ".claude/skills",
+      ".claude/skills/new-module",
+      ".claude/skills/module-standard",
+      ".claude/skills/ui-craft",
+    ])
+      expect((await lstat(join(folder, directory))).mode & 0o777).toBe(0o700);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 for (const locale of ["cs", "en"] as const)
-  test.skipIf(process.platform === "win32")(
-    `a Folder an earlier release rendered gains the skills in ${locale} by the next refresh, and a second refresh is unchanged`,
-    async () => {
-      const { parent, folder } = await setup(locale);
-      try {
-        await renderedBeforeTheSkills(folder);
-        expect(await refreshMachineFolder(folder, machine)).toEqual({
-          code: 0,
-          result: { kind: "refreshed", revision: 2 },
-        });
-        await expectCurrent(folder);
-        expect(
-          frontmatter(await readFile(join(folder, claude), "utf8")),
-        ).toEqual(frontmatter(await readFile(join(folder, codex), "utf8")));
-        expect(await refreshMachineFolder(folder, machine)).toEqual({
-          code: 0,
-          result: { kind: "unchanged" },
-        });
-      } finally {
-        await rm(parent, { recursive: true, force: true });
-      }
-    },
-  );
-
-test.skipIf(process.platform === "win32")(
-  "what a harness or the person keeps in .claude/ and .agents/ stays: the upgrade writes beside it, also in a group-writable directory",
-  async () => {
-    const { parent, folder } = await setup();
+  test(`a Folder an earlier release rendered gains the skills in ${locale} by the next refresh, and a second refresh is unchanged`, async () => {
+    const { parent, folder } = await setup(locale);
     try {
       await renderedBeforeTheSkills(folder);
-      await mkdir(join(folder, ".claude"));
-      await chmod(join(folder, ".claude"), 0o775);
-      await writeFile(join(folder, ".claude", "settings.local.json"), "{}\n");
-      await mkdir(join(folder, ".agents", "skills", "my-own"), {
-        recursive: true,
-      });
-      await writeFile(
-        join(folder, ".agents", "skills", "my-own", "SKILL.md"),
-        "My own skill\n",
-      );
       expect(await refreshMachineFolder(folder, machine)).toEqual({
         code: 0,
         result: { kind: "refreshed", revision: 2 },
       });
       await expectCurrent(folder);
-      expect(
-        await readFile(join(folder, ".claude", "settings.local.json"), "utf8"),
-      ).toBe("{}\n");
-      expect(
-        await readFile(
-          join(folder, ".agents", "skills", "my-own", "SKILL.md"),
-          "utf8",
-        ),
-      ).toBe("My own skill\n");
-      expect((await lstat(join(folder, ".claude"))).mode & 0o777).toBe(0o775);
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "a file of the person's at a skill's path is never replaced: the upgrade is refused by path and nothing is written",
-  async () => {
-    const { parent, folder } = await setup();
-    try {
-      await renderedBeforeTheSkills(folder);
-      await mkdir(join(folder, ".claude", "skills", "new-module"), {
-        recursive: true,
-      });
-      await writeFile(join(folder, claude), "My own notes\n", { mode: 0o600 });
-      const before = await snapshot(folder);
+      expect(frontmatter(await readFile(join(folder, claude), "utf8"))).toEqual(
+        frontmatter(await readFile(join(folder, codex), "utf8")),
+      );
       expect(await refreshMachineFolder(folder, machine)).toEqual({
-        code: 2,
-        result: { kind: "blocked", reason: "unowned-file", path: claude },
+        code: 0,
+        result: { kind: "unchanged" },
       });
-      expect(await snapshot(folder)).toEqual(before);
-      await expect(lstat(join(folder, ".agents"))).rejects.toThrow();
     } finally {
       await rm(parent, { recursive: true, force: true });
     }
-  },
-);
+  });
 
-test.skipIf(process.platform === "win32")(
-  "a symlinked .claude/ is never followed: the upgrade is refused as an unsafe path and nothing is written",
-  async () => {
-    const { parent, folder } = await setup();
-    try {
-      await renderedBeforeTheSkills(folder);
-      const elsewhere = join(parent, "elsewhere");
-      await mkdir(elsewhere, { mode: 0o700 });
-      await symlink(elsewhere, join(folder, ".claude"));
-      const before = await snapshot(folder);
-      expect(await refreshMachineFolder(folder, machine)).toEqual({
-        code: 2,
-        result: { kind: "blocked", reason: "unsafe-path", path: claude },
-      });
-      expect(await snapshot(folder)).toEqual(before);
-      await expect(lstat(join(elsewhere, "skills"))).rejects.toThrow();
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+test("what a harness or the person keeps in .claude/ and .agents/ stays: the upgrade writes beside it, also in a group-writable directory", async () => {
+  const { parent, folder } = await setup();
+  try {
+    await renderedBeforeTheSkills(folder);
+    await mkdir(join(folder, ".claude"));
+    await chmod(join(folder, ".claude"), 0o775);
+    await writeFile(join(folder, ".claude", "settings.local.json"), "{}\n");
+    await mkdir(join(folder, ".agents", "skills", "my-own"), {
+      recursive: true,
+    });
+    await writeFile(
+      join(folder, ".agents", "skills", "my-own", "SKILL.md"),
+      "My own skill\n",
+    );
+    expect(await refreshMachineFolder(folder, machine)).toEqual({
+      code: 0,
+      result: { kind: "refreshed", revision: 2 },
+    });
+    await expectCurrent(folder);
+    expect(
+      await readFile(join(folder, ".claude", "settings.local.json"), "utf8"),
+    ).toBe("{}\n");
+    expect(
+      await readFile(
+        join(folder, ".agents", "skills", "my-own", "SKILL.md"),
+        "utf8",
+      ),
+    ).toBe("My own skill\n");
+    expect((await lstat(join(folder, ".claude"))).mode & 0o777).toBe(0o775);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
+
+test("a file of the person's at a skill's path is never replaced: the upgrade is refused by path and nothing is written", async () => {
+  const { parent, folder } = await setup();
+  try {
+    await renderedBeforeTheSkills(folder);
+    await mkdir(join(folder, ".claude", "skills", "new-module"), {
+      recursive: true,
+    });
+    await writeFile(join(folder, claude), "My own notes\n", { mode: 0o600 });
+    const before = await snapshot(folder);
+    expect(await refreshMachineFolder(folder, machine)).toEqual({
+      code: 2,
+      result: { kind: "blocked", reason: "unowned-file", path: claude },
+    });
+    expect(await snapshot(folder)).toEqual(before);
+    await expect(lstat(join(folder, ".agents"))).rejects.toThrow();
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
+
+test("a symlinked .claude/ is never followed: the upgrade is refused as an unsafe path and nothing is written", async () => {
+  const { parent, folder } = await setup();
+  try {
+    await renderedBeforeTheSkills(folder);
+    const elsewhere = join(parent, "elsewhere");
+    await mkdir(elsewhere, { mode: 0o700 });
+    await symlink(elsewhere, join(folder, ".claude"));
+    const before = await snapshot(folder);
+    expect(await refreshMachineFolder(folder, machine)).toEqual({
+      code: 2,
+      result: { kind: "blocked", reason: "unsafe-path", path: claude },
+    });
+    expect(await snapshot(folder)).toEqual(before);
+    await expect(lstat(join(elsewhere, "skills"))).rejects.toThrow();
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 for (const stop of ["prepared", "applied"] as const)
-  test.skipIf(process.platform === "win32")(
-    `an upgrade that creates the skills, interrupted after ${stop}, completes by profile-resume`,
-    async () => {
-      const { parent, folder } = await setup();
-      try {
-        await renderedBeforeTheSkills(folder);
-        await expect(
-          refreshFolder(folder, machine, async (step) => {
-            if (step === stop) throw new Error("interrupted");
-          }),
-        ).rejects.toThrow("interrupted");
-        expect(await resumeProfileUpdate(folder, 2)).toEqual({
-          kind: "recovered",
-          revision: 2,
-        });
-        await expectCurrent(folder);
-      } finally {
-        await rm(parent, { recursive: true, force: true });
-      }
-    },
-  );
+  test(`an upgrade that creates the skills, interrupted after ${stop}, completes by profile-resume`, async () => {
+    const { parent, folder } = await setup();
+    try {
+      await renderedBeforeTheSkills(folder);
+      await expect(
+        refreshFolder(folder, machine, async (step) => {
+          if (step === stop) throw new Error("interrupted");
+        }),
+      ).rejects.toThrow("interrupted");
+      expect(await resumeProfileUpdate(folder, 2)).toEqual({
+        kind: "recovered",
+        revision: 2,
+      });
+      await expectCurrent(folder);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
 
 // Prepare the upgrade under the Folder's lock, as the refresh does, and stop.
 async function prepareUpgrade(
@@ -839,46 +863,20 @@ for (const stop of [
   `renamed:${claude}`,
   "renamed:instructions.json",
 ] as const)
-  test.skipIf(process.platform === "win32")(
-    `the activation that creates the skills resumes after ${stop ?? "no interruption"}`,
-    async () => {
-      const { parent, folder } = await setup();
-      try {
-        await renderedBeforeTheSkills(folder);
-        expect((await prepareUpgrade(folder)).kind).toBe("prepared");
-        // The prepared upgrade is inspected as consistent before activation.
-        const previous = (await inspectPreparation(folder)).previousIdentities;
-        expect([previous[codex], previous[claude]]).toEqual([null, null]);
-        if (stop)
-          await expect(
-            applyPreparation(folder, async (step) => {
-              if (step === stop) throw new Error("Injected interruption");
-            }),
-          ).rejects.toThrow("Injected interruption");
-        expect(await applyPreparation(folder)).toEqual({
-          kind: "applied-journal-retained",
-          revision: 2,
-        });
-        await finalizePreparation(folder, 2);
-        await expectCurrent(folder);
-      } finally {
-        await rm(parent, { recursive: true, force: true });
-      }
-    },
-  );
-
-test.skipIf(process.platform === "win32")(
-  "the activation resumes when it created a skill's directories but not the file",
-  async () => {
+  test(`the activation that creates the skills resumes after ${stop ?? "no interruption"}`, async () => {
     const { parent, folder } = await setup();
     try {
       await renderedBeforeTheSkills(folder);
       expect((await prepareUpgrade(folder)).kind).toBe("prepared");
-      // An interruption between the directories and the rename.
-      await mkdir(join(folder, ".claude", "skills", "new-module"), {
-        recursive: true,
-        mode: 0o700,
-      });
+      // The prepared upgrade is inspected as consistent before activation.
+      const previous = (await inspectPreparation(folder)).previousIdentities;
+      expect([previous[codex], previous[claude]]).toEqual([null, null]);
+      if (stop)
+        await expect(
+          applyPreparation(folder, async (step) => {
+            if (step === stop) throw new Error("Injected interruption");
+          }),
+        ).rejects.toThrow("Injected interruption");
       expect(await applyPreparation(folder)).toEqual({
         kind: "applied-journal-retained",
         revision: 2,
@@ -888,39 +886,56 @@ test.skipIf(process.platform === "win32")(
     } finally {
       await rm(parent, { recursive: true, force: true });
     }
-  },
-);
+  });
 
-test.skipIf(process.platform === "win32")(
-  "a file that appears at a skill's path after the upgrade was prepared stops it, and the file is kept",
-  async () => {
-    const { parent, folder } = await setup();
-    try {
-      await renderedBeforeTheSkills(folder);
-      expect((await prepareUpgrade(folder)).kind).toBe("prepared");
-      await mkdir(join(folder, ".claude", "skills", "new-module"), {
-        recursive: true,
-      });
-      await writeFile(join(folder, claude), "Written meanwhile\n", {
-        mode: 0o600,
-      });
-      await expect(inspectPreparation(folder)).rejects.toThrow(
-        "no longer matches",
-      );
-      await expect(applyPreparation(folder)).rejects.toThrow("conflicts");
-      expect(await readFile(join(folder, claude), "utf8")).toBe(
-        "Written meanwhile\n",
-      );
-      expect(
-        JSON.parse(
-          await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
-        ).schemaVersion,
-      ).toBe(2);
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+test("the activation resumes when it created a skill's directories but not the file", async () => {
+  const { parent, folder } = await setup();
+  try {
+    await renderedBeforeTheSkills(folder);
+    expect((await prepareUpgrade(folder)).kind).toBe("prepared");
+    // An interruption between the directories and the rename.
+    await mkdir(join(folder, ".claude", "skills", "new-module"), {
+      recursive: true,
+      mode: 0o700,
+    });
+    expect(await applyPreparation(folder)).toEqual({
+      kind: "applied-journal-retained",
+      revision: 2,
+    });
+    await finalizePreparation(folder, 2);
+    await expectCurrent(folder);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
+
+test("a file that appears at a skill's path after the upgrade was prepared stops it, and the file is kept", async () => {
+  const { parent, folder } = await setup();
+  try {
+    await renderedBeforeTheSkills(folder);
+    expect((await prepareUpgrade(folder)).kind).toBe("prepared");
+    await mkdir(join(folder, ".claude", "skills", "new-module"), {
+      recursive: true,
+    });
+    await writeFile(join(folder, claude), "Written meanwhile\n", {
+      mode: 0o600,
+    });
+    await expect(inspectPreparation(folder)).rejects.toThrow(
+      "no longer matches",
+    );
+    await expect(applyPreparation(folder)).rejects.toThrow("conflicts");
+    expect(await readFile(join(folder, claude), "utf8")).toBe(
+      "Written meanwhile\n",
+    );
+    expect(
+      JSON.parse(
+        await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
+      ).schemaVersion,
+    ).toBe(2);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 for (const stop of [
   "before",
@@ -929,34 +944,31 @@ for (const stop of [
   "instructions",
   "manual",
 ] as const)
-  test.skipIf(process.platform === "win32")(
-    `an upgrade interrupted while staging at ${stop} is retired without writing the skills, and the next refresh creates them`,
-    async () => {
-      const { parent, folder } = await setup();
-      try {
-        await renderedBeforeTheSkills(folder);
-        const before = await snapshot(folder);
-        await expect(
-          prepareUpgrade(folder, async (step) => {
-            if (step === stop) throw new Error("Interrupted");
-          }),
-        ).rejects.toThrow("Interrupted");
-        expect(
-          (await retireIncompletePreparation(folder, 1, "c".repeat(32))).kind,
-        ).toBe("incomplete-preparation-retained");
-        expect(await snapshot(folder)).toEqual(before);
-        await expect(lstat(join(folder, ".agents"))).rejects.toThrow();
-        await expect(lstat(join(folder, ".claude"))).rejects.toThrow();
-        expect(await refreshMachineFolder(folder, machine)).toEqual({
-          code: 0,
-          result: { kind: "refreshed", revision: 2 },
-        });
-        await expectCurrent(folder);
-      } finally {
-        await rm(parent, { recursive: true, force: true });
-      }
-    },
-  );
+  test(`an upgrade interrupted while staging at ${stop} is retired without writing the skills, and the next refresh creates them`, async () => {
+    const { parent, folder } = await setup();
+    try {
+      await renderedBeforeTheSkills(folder);
+      const before = await snapshot(folder);
+      await expect(
+        prepareUpgrade(folder, async (step) => {
+          if (step === stop) throw new Error("Interrupted");
+        }),
+      ).rejects.toThrow("Interrupted");
+      expect(
+        (await retireIncompletePreparation(folder, 1, "c".repeat(32))).kind,
+      ).toBe("incomplete-preparation-retained");
+      expect(await snapshot(folder)).toEqual(before);
+      await expect(lstat(join(folder, ".agents"))).rejects.toThrow();
+      await expect(lstat(join(folder, ".claude"))).rejects.toThrow();
+      expect(await refreshMachineFolder(folder, machine)).toEqual({
+        code: 0,
+        result: { kind: "refreshed", revision: 2 },
+      });
+      await expectCurrent(folder);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
 
 // The two skills from the Lazurio Root (decision F14, addendum of
 // 2026-11-01): on every preset and in both locales the same bytes for both
@@ -964,26 +976,15 @@ for (const stop of [
 // needs: the persona's review only through GitHub and only on the exact head,
 // and a module's secrets, siblings and built version as the Platform reads
 // them.
-test("henry-review and module-standard render on every preset with the same sections in both languages and the Platform's rules", () => {
+test("module-standard renders in both harnesses with the Platform's rules", () => {
   for (const journey of journeys) {
     const cs = rendered(journey, "cs");
     const en = rendered(journey, "en");
-    for (const [codexPath, claudePath, name] of [
-      [henryCodex, henryClaude, "henry-review"],
-      [standardCodex, standardClaude, "module-standard"],
-    ] as const)
-      for (const outputs of [cs, en]) {
-        expect(outputs[claudePath]).toBe(outputs[codexPath]);
-        expect(frontmatter(outputs[codexPath]).name).toBe(name);
-      }
-    const headings = (text: string) =>
-      text.split("\n").filter((line) => line.startsWith("#")).length;
-    for (const path of [henryCodex, standardCodex])
-      expect(headings(cs[path])).toBe(headings(en[path]));
     for (const outputs of [cs, en]) {
-      const henry = outputs[henryCodex];
-      expect(henry).toContain("--add-reviewer <login>");
-      expect(henry).toContain("headRefOid,reviews,commits");
+      expect(outputs[standardClaude]).toBe(outputs[standardCodex]);
+      expect(frontmatter(outputs[standardCodex] ?? "").name).toBe(
+        "module-standard",
+      );
       const standard = outputs[standardCodex];
       for (const rule of [
         "LAZURIO_RUNTIME_LISTENER_<ID>_HOST",
@@ -1001,43 +1002,23 @@ test("henry-review and module-standard render on every preset with the same sect
   }
 });
 
-test("every Environment renders the skill oponentura in its locale, the same bytes for Codex and Claude Code: another vendor's model, the material not the conclusion, nothing changed, a decision without reading the review (Matěj 2026-11-29)", () => {
-  const oponenturaCodex = ".agents/skills/oponentura/SKILL.md" as const;
-  const oponenturaClaude = ".claude/skills/oponentura/SKILL.md" as const;
-  for (const journey of journeys)
+test("oponentura is retired everywhere and Organization skills are absent from hosted Personal Folders", () => {
+  for (const journey of journeys) {
     for (const locale of ["cs", "en"] as const) {
       const outputs = rendered(journey, locale);
-      const text = outputs[oponenturaCodex];
-      const cs = locale === "cs";
-      expect(outputs[oponenturaClaude]).toBe(text);
-      const { name, description } = frontmatter(text);
-      expect(name).toBe("oponentura");
-      expect(description.length).toBeLessThan(1024);
-      // It triggers on a proposed mechanism and leaves bug fixes alone.
-      for (const word of cs
-        ? ["návrh mechanismu", "jiného dodavatele", "Nepoužívej"]
-        : ["proposed mechanism", "another vendor", "Do not use"])
-        expect([word, description.includes(word)]).toEqual([word, true]);
-      expect(text).toContain(`<!-- ${instructionTemplateRevision}; `);
-      for (const line of cs
-        ? [
-            "Nepošli mu",
-            "nic neměň, nespouštěj nic kromě čtení souborů a gitu na daném commitu",
-            "git show <commit>:<cesta>",
-            "co po ní zůstane v kódu",
-            "Musí jít rozhodnout bez čtení oponentury",
-            "Oponentura není ověření",
-            "Oponentura nic neschvaluje",
-          ]
-        : [
-            "Do not send it",
-            "change nothing, run nothing but reading files and git at the given commit",
-            "git show <commit>:<path>",
-            "what it leaves in the code",
-            "It must be possible to decide without reading the review",
-            "The review is no verification",
-            "The review approves nothing",
-          ])
-        expect([line, text.includes(line)]).toEqual([line, true]);
+      const personal = journey.preset === "hosted-personal";
+      for (const root of [".agents/skills", ".claude/skills"] as const) {
+        expect(outputs[`${root}/oponentura/SKILL.md`]).toBeUndefined();
+        expect(outputs[`${root}/admin-request/SKILL.md`] === undefined).toBe(
+          personal,
+        );
+        expect(outputs[`${root}/henry-review/SKILL.md`]).toBeUndefined();
+      }
+      if (!personal) continue;
+      for (const [path, text] of Object.entries(outputs)) {
+        if (path === "AGENTS.md" || path.startsWith("manual/"))
+          expect(text).not.toMatch(/admin-request|henry-review/);
+      }
     }
+  }
 });
