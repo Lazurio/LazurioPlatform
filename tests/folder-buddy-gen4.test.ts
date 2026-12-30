@@ -1505,3 +1505,24 @@ test("the Brain keeps at most a link to Organization work", () => {
     expect(text).toContain(cs ? "Dokumenty zde" : "Documents here");
   }
 });
+
+test("Buddy checks the link and leaves pairing to Lazurio", () => {
+  const cs = renderBuddyAgents(source("cs"), persona);
+  const en = renderBuddyAgents(source("en"), persona);
+  for (const instructions of [cs, en]) {
+    expect(instructions).toContain("`t3_environment_links`");
+    expect(instructions).toContain("`~/Lazurio/manual/this-machine.md`");
+  }
+  expect(cs).toContain(
+    "Lazurio propojí přidělené Pracovní Prostředí automaticky",
+  );
+  expect(cs).toContain(
+    "Uživatele neposílej do Labs ani po něm nechtěj párovací kód",
+  );
+  expect(en).toContain(
+    "Lazurio links an assigned Work Environment automatically",
+  );
+  expect(en).toContain(
+    "Do not send the user to Labs or ask for a pairing code",
+  );
+});
