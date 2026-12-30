@@ -1,5 +1,7 @@
 import { parseUrlPath, placeOfPath, placePrefix } from "../files/rules";
 import { type SettingsSectionName, stepUrl } from "../shell/screen-protocol";
+import { isProductVersion } from "../update/identity";
+import { compareVersions } from "../update/version";
 import { pageRoute, routePath, type SettingsSection } from "./routes";
 
 // Where the Launchpad's own pages are in Lazurio Chat (F36's addendum of
@@ -87,12 +89,26 @@ function pageOf(pathname: string): string | null {
   }
 }
 
-/** Whether the request opens the page a whole tab asks for: a browser's
- * navigation, not a frame's. An address with a query
- * asks the page for something (`ownPage`) and stays. So does Lazurio App,
- * which knows an Environment by its Launchpad's page. Where the navigation
- * came from decides nothing: through the offline guide's worker every one
- * is the Launchpad's own (`same-origin`). */
+// The published 0.1.16 nightly still needs the Launchpad to identify the
+// Environment. Compare the whole version, including the prerelease.
+function recognizesChat(userAgent: string): boolean {
+  const tokens = userAgent
+    .split(/\s+/)
+    .filter((part) => /\bLazurioApp\b/i.test(part));
+  if (tokens.length === 0) return true;
+  const version = /^LazurioApp\/([\d.]+(?:-nightly\.\d{8}\.\d+)?)$/.exec(
+    tokens[0] ?? "",
+  )?.[1];
+  return (
+    tokens.length === 1 &&
+    isProductVersion(version) &&
+    compareVersions(version, "0.1.16") >= 0
+  );
+}
+
+/** Only a whole tab opens a page. A query asks for the page itself
+ * (`ownPage`). The source cannot decide this: the offline guide's worker
+ * passes every navigation on as the Launchpad's own (`same-origin`). */
 export function opensPage(
   request: Pick<Request, "method" | "headers">,
   search: string,
@@ -103,6 +119,6 @@ export function opensPage(
     search === "" &&
     headers.get("sec-fetch-mode") === "navigate" &&
     ["document", "empty"].includes(headers.get("sec-fetch-dest") ?? "") &&
-    !/\bLazurioApp\//.test(headers.get("user-agent") ?? "")
+    recognizesChat(headers.get("user-agent") ?? "")
   );
 }

@@ -10171,8 +10171,9 @@ the Launchpad's own pages. Where Chat has the same thing, such an address now op
    page (`ownPage`): its links to what only that page can do, and a screen that did not load.
    Where the navigation came from cannot decide. The worker of the offline guide (F41) passes
    on every navigation as the Launchpad's own, also a typed one.
-5. **Lazurio App stays with the old pages.** It recognizes an Environment, and offers its
-   computer to it, by the Launchpad's page it shows. Once it knows Chat's, the exception goes.
+5. **Lazurio App follows the browser from 0.1.16.** Agent Desktop can then offer the same
+   Environment from Chat or the Launchpad. Older versions, including the 0.1.16 nightly,
+   and unrecognized App versions keep the old pages.
 6. **What only an old page can do has a link in Chat.** Its menu is out of reach once its
    addresses lead to Chat. Settings → Environment lead, on a personal Environment, to the
    memory map; Tools to the versions, places and notes for agents. Each says `ownPage`, and a
