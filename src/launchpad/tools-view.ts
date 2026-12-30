@@ -2223,60 +2223,73 @@ export type ComposioDialogView =
       choices: readonly OrganizationChoice[] | null;
     }>;
 
-/** The dialog's view of one answer of `/api/tools/composio/organizations`.
- * `account` is the signed-in account the sign-in named; the organization is
- * always the one the answer marks current, which is the one current after
- * the reading switched, never the one the sign-in named before it. */
-export function composioDialogView(
-  input: unknown,
-  account: string | null,
-  copy: Copy,
-): ComposioDialogView {
+/** Where the person's Composio account stands to the organization of this
+ * Environment, as one answer of `/api/tools/composio/organizations` says:
+ * what `ComposioDialogView` shows, a problem with its reason instead of its
+ * words. The organization is always the one the answer marks current, which
+ * is the one current after the reading switched. */
+export type ComposioStanding =
+  | Exclude<ComposioDialogView, { kind: "problem" } | { kind: "connected" }>
+  | Readonly<{ kind: "problem"; why: "unread" | "absent" | "unverified" }>
+  | Readonly<{ kind: "problem"; why: "elsewhere"; name: string }>
+  | Omit<Extract<ComposioDialogView, { kind: "connected" }>, "account">;
+
+export function composioStanding(input: unknown): ComposioStanding {
   const choices = organizationChoices(input);
-  if (choices === null)
-    return { kind: "problem", message: copy.toolsComposioOrgUnavailable };
+  if (choices === null) return { kind: "problem", why: "unread" };
   const rule = organizationRule(input);
   if (rule.kind === "unverified")
     return {
       kind: "problem",
-      message:
-        rule.absent === true
-          ? copy.toolsComposioHeld
-          : copy.toolsComposioOrgUnverified,
+      why: rule.absent === true ? "absent" : "unverified",
     };
   const current = choices.find((choice) => choice.current)?.label ?? null;
   if (rule.kind === "named") {
     // What the person sees in Composio: never a name it refuses.
     const name = composioOrganizationName(rule.name);
-    if (name === null)
-      return { kind: "problem", message: copy.toolsComposioOrgUnverified };
+    if (name === null) return { kind: "problem", why: "unverified" };
     if (rule.state === "missing") return { kind: "create", name };
     if (rule.state === "ambiguous") return { kind: "rename", name };
     if (rule.state === "elsewhere")
-      return {
-        kind: "problem",
-        message: fill(copy.toolsComposioOrgElsewhere, { name }),
-      };
+      return { kind: "problem", why: "elsewhere", name };
   }
   // The account's default organization, by the name Composio gives it.
   if (rule.kind === "default" && rule.state === "elsewhere")
-    return {
-      kind: "problem",
-      message: fill(copy.toolsComposioOrgElsewhere, { name: rule.name }),
-    };
+    return { kind: "problem", why: "elsewhere", name: rule.name };
   // Connected only with an organization current: an empty list or one with
   // none marked current is not connected, and the dialog reads again.
-  if (current === null)
-    return { kind: "problem", message: copy.toolsComposioOrgUnavailable };
+  if (current === null) return { kind: "problem", why: "unread" };
   // The rule decided the organization: nothing to choose, as the next
   // reading would make it current again.
   if (rule.kind === "named" || rule.kind === "default")
-    return { kind: "connected", account, organization: current, choices: null };
+    return { kind: "connected", organization: current, choices: null };
   return {
     kind: "connected",
-    account,
     organization: current,
     choices: choices.length > 1 ? choices : null,
+  };
+}
+
+/** The dialog's view of that answer. `account` is the signed-in account the
+ * sign-in named. */
+export function composioDialogView(
+  input: unknown,
+  account: string | null,
+  copy: Copy,
+): ComposioDialogView {
+  const standing = composioStanding(input);
+  if (standing.kind === "connected") return { ...standing, account };
+  if (standing.kind !== "problem") return standing;
+  return {
+    kind: "problem",
+    message:
+      standing.why === "elsewhere"
+        ? fill(copy.toolsComposioOrgElsewhere, { name: standing.name })
+        : standing.why === "absent"
+          ? copy.toolsComposioHeld
+          : standing.why === "unverified"
+            ? copy.toolsComposioOrgUnverified
+            : copy.toolsComposioOrgUnavailable,
   };
 }
 

@@ -188,6 +188,7 @@ const meanings: Readonly<Record<Locale, Record<Reason, string>>> = {
     "navigate-failed":
       "The browser did not open the hand-over in the thread's window. The hand-over expires within a minute.",
     "not-a-tab": "The Environment browser has no such tab.",
+    "tab-of-chat": "The running Lazurio Chat controls the tab.",
     "session-busy": "The thread's session is bound to another window.",
     "holder-busy": "Another session holding the tab did not let it go.",
     "take-note-failed":
@@ -264,6 +265,7 @@ const meanings: Readonly<Record<Locale, Record<Reason, string>>> = {
     "navigate-failed":
       "Prohlížeč předání v okně vlákna neotevřel. Předání do minuty vyprší.",
     "not-a-tab": "Prohlížeč Prostředí takovou záložku nemá.",
+    "tab-of-chat": "Záložku ovládá spuštěný Lazurio Chat.",
     "session-busy": "Sezení vlákna je připojené k jinému oknu.",
     "holder-busy": "Jiné sezení, které záložku drží, ji nepustilo.",
     "take-note-failed":
@@ -312,6 +314,7 @@ function nextSteps(
     case "bind-failed":
     case "navigate-failed":
     case "not-a-tab":
+    case "tab-of-chat":
     case "session-busy":
     case "holder-busy":
     case "take-note-failed":

@@ -271,10 +271,10 @@ function vaultRoute(rest: string): PageRoute {
 export function pageRoute(pathname: string): PageRoute {
   // A Files path keeps its encoding until the rules decode it; one they
   // refuse (a hidden name, an encoded separator) opens the Documents
-  // folder itself. The server checks every path again on its platform.
+  // folder itself. The server checks every path again.
   const files = placeOfPath(pathname);
   if (files !== null) {
-    const parsed = parseUrlPath(files.rest, "linux");
+    const parsed = parseUrlPath(files.rest);
     return {
       view: "files",
       place: files.place,

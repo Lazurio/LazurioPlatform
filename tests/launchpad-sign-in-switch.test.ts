@@ -17,7 +17,6 @@ import { fakeLoginTools } from "./fixtures/fake-login-tools";
 // composio signs in once `approve` exists in its home; each switch here
 // waits until the test lets it go.
 
-const posix = process.platform !== "win32";
 type Json = Record<string, unknown>;
 
 async function launchpad() {
@@ -33,7 +32,6 @@ async function launchpad() {
     purpose: "human",
     locale: "en",
     detail: "concise",
-    coordination: "direct",
   });
   const switches: { tool: string; release: () => void }[] = [];
   const app = await startLaunchpad(
@@ -108,102 +106,94 @@ async function outcome(
   return state;
 }
 
-test.skipIf(!posix)(
-  "overlapping sign-ins of one tool: each answer waits for its own switch, never for the other's",
-  async () => {
-    const opened = await launchpad();
-    try {
-      const first = await opened.post("/api/tools/login/start", {
+test("overlapping sign-ins of one tool: each answer waits for its own switch, never for the other's", async () => {
+  const opened = await launchpad();
+  try {
+    const first = await opened.post("/api/tools/login/start", {
+      tool: "composio",
+    });
+    expect(first).toMatchObject({ kind: "pending", tool: "composio" });
+    await opened.approve();
+    // The first sign-in ended; its switch is still running.
+    await until(() => opened.switches.length === 1);
+    let firstAnswer: Json | null = null;
+    const firstPoll = opened
+      .post("/api/tools/login/poll", {
         tool: "composio",
+        session: first.session,
+      })
+      .then((value) => {
+        firstAnswer = value;
       });
-      expect(first).toMatchObject({ kind: "pending", tool: "composio" });
-      await opened.approve();
-      // The first sign-in ended; its switch is still running.
-      await until(() => opened.switches.length === 1);
-      let firstAnswer: Json | null = null;
-      const firstPoll = opened
-        .post("/api/tools/login/poll", {
-          tool: "composio",
-          session: first.session,
-        })
-        .then((value) => {
-          firstAnswer = value;
-        });
-      await Bun.sleep(300);
-      expect(firstAnswer).toBeNull();
+    await Bun.sleep(300);
+    expect(firstAnswer).toBeNull();
 
-      // A second sign-in ends meanwhile (the approval holds) and its own
-      // switch settles at once: its answer comes without the first switch.
-      const secondStart = opened.post("/api/tools/login/start", {
-        tool: "composio",
-      });
-      await until(() => opened.switches.length === 2);
-      opened.switches[1]?.release();
-      expect(await outcome(opened, await secondStart)).toMatchObject({
-        kind: "signed-in",
-        tool: "composio",
-      });
-      expect(firstAnswer).toBeNull();
+    // A second sign-in ends meanwhile (the approval holds) and its own
+    // switch settles at once: its answer comes without the first switch.
+    const secondStart = opened.post("/api/tools/login/start", {
+      tool: "composio",
+    });
+    await until(() => opened.switches.length === 2);
+    opened.switches[1]?.release();
+    expect(await outcome(opened, await secondStart)).toMatchObject({
+      kind: "signed-in",
+      tool: "composio",
+    });
+    expect(firstAnswer).toBeNull();
 
-      // The first answer comes once its own switch settled.
-      opened.switches[0]?.release();
-      await firstPoll;
-      expect(firstAnswer).toMatchObject({
-        kind: "signed-in",
-        tool: "composio",
-      });
-    } finally {
-      for (const each of opened.switches) each.release();
-      await opened.app.close();
-      await opened.cleanup();
-    }
-  },
-  20_000,
-);
+    // The first answer comes once its own switch settled.
+    opened.switches[0]?.release();
+    await firstPoll;
+    expect(firstAnswer).toMatchObject({
+      kind: "signed-in",
+      tool: "composio",
+    });
+  } finally {
+    for (const each of opened.switches) each.release();
+    await opened.app.close();
+    await opened.cleanup();
+  }
+}, 20_000);
 
-test.skipIf(!posix)(
-  "a closing Launchpad waits for every switch under way, also one that another sign-in of the tool overtook",
-  async () => {
-    const opened = await launchpad();
-    let closed = false;
-    try {
-      const first = await opened.post("/api/tools/login/start", {
+test("a closing Launchpad waits for every switch under way, also one that another sign-in of the tool overtook", async () => {
+  const opened = await launchpad();
+  let closed = false;
+  try {
+    const first = await opened.post("/api/tools/login/start", {
+      tool: "composio",
+    });
+    await opened.approve();
+    await until(() => opened.switches.length === 1);
+    // Nobody polls the first sign-in. A second one ends and its switch
+    // settles while the first switch still runs.
+    const secondStart = opened.post("/api/tools/login/start", {
+      tool: "composio",
+    });
+    await until(() => opened.switches.length === 2);
+    opened.switches[1]?.release();
+    expect(await outcome(opened, await secondStart)).toMatchObject({
+      kind: "signed-in",
+    });
+    // The second start replaced the first outcome (one per tool): its
+    // holder reads none, never an answer tied to the second switch.
+    expect(
+      await opened.post("/api/tools/login/poll", {
         tool: "composio",
-      });
-      await opened.approve();
-      await until(() => opened.switches.length === 1);
-      // Nobody polls the first sign-in. A second one ends and its switch
-      // settles while the first switch still runs.
-      const secondStart = opened.post("/api/tools/login/start", {
-        tool: "composio",
-      });
-      await until(() => opened.switches.length === 2);
-      opened.switches[1]?.release();
-      expect(await outcome(opened, await secondStart)).toMatchObject({
-        kind: "signed-in",
-      });
-      // The second start replaced the first outcome (one per tool): its
-      // holder reads none, never an answer tied to the second switch.
-      expect(
-        await opened.post("/api/tools/login/poll", {
-          tool: "composio",
-          session: first.session,
-        }),
-      ).toEqual({ kind: "none", tool: "composio" });
+        session: first.session,
+      }),
+    ).toEqual({ kind: "none", tool: "composio" });
 
-      const closing = opened.app.close().then(() => {
-        closed = true;
-      });
-      await Bun.sleep(500);
-      expect(closed).toBe(false);
-      opened.switches[0]?.release();
-      await closing;
-      expect(closed).toBe(true);
-    } finally {
-      for (const each of opened.switches) each.release();
-      if (!closed) await opened.app.close();
-      await opened.cleanup();
-    }
-  },
-  20_000,
-);
+    const closing = opened.app.close().then(() => {
+      closed = true;
+    });
+    await Bun.sleep(500);
+    expect(closed).toBe(false);
+    opened.switches[0]?.release();
+    await closing;
+    expect(closed).toBe(true);
+  } finally {
+    for (const each of opened.switches) each.release();
+    if (!closed) await opened.app.close();
+    await opened.cleanup();
+  }
+}, 20_000);

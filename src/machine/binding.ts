@@ -290,8 +290,11 @@ export function machineBinding(
     }),
     network,
     host: Object.freeze({
-      kind: "virtualization-host",
-      id: context.host.machine_id,
+      kind: context.host.kind,
+      id:
+        context.host.kind === "virtualization-host"
+          ? context.host.machine_id
+          : context.host.estate_id,
     }),
     ...related,
   });

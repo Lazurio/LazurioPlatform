@@ -235,8 +235,8 @@ export type CatalogRepository = Readonly<{
 
 /** A guest Module (root decision 0221, DEV-6694): a Module of another
  * Organization, its home Organization, mounted in this Organization's
- * `workspace/<Home>_GEN3/<module>` for context and kept up to date with the
- * rest of its content. Listed read-only, like a productionspace repository:
+ * `workspace/<Home>_GEN3/<module>` (`_GEN4` in a GEN4 root) for context and
+ * kept up to date with the rest of its content. Listed read-only, like a productionspace repository:
  * never a module of this Organization, never started, opened, prepared or
  * given a port, a secret or a hosted name. Of its declaration only its name
  * and icon are used, read as an own module's (decision F67, addendum of

@@ -37,8 +37,6 @@ import { organizationWithEntry } from "./fixtures/machine-bindings";
 // Apps shows it, light only, so its first paint already wears it. On a
 // public Environment the theme reads and is fixed: the change is refused.
 
-const posixTest = test.skipIf(process.platform === "win32");
-
 const freePort = () => {
   const probe = Bun.serve({
     hostname: "127.0.0.1",
@@ -120,7 +118,7 @@ async function hosted(audience = false, kept?: EnvironmentThemeId) {
     {},
     undefined,
     undefined,
-    { home, platform: process.platform, folder },
+    { home, folder },
   );
   const host = new URL(entry.externalOrigin).host;
   const origin = new URL(entry.externalOrigin).origin;
@@ -152,209 +150,191 @@ async function hosted(audience = false, kept?: EnvironmentThemeId) {
 const themeStyleOf = (html: string) =>
   /<style data-lazurio-environment-theme>\n([\s\S]*?)<\/style>/.exec(html)?.[1];
 
-posixTest(
-  "the theme record through the API: read, changed at its revision, refused when stale, and carried to every app",
-  async () => {
-    const app = await hosted();
-    try {
-      // The default: Lazurio at revision 0, and every theme with its values.
-      const read = await app.get("/api/theme");
-      expect(read.status).toBe(200);
-      const first = await read.json();
-      expect(first).toEqual(
-        JSON.parse(JSON.stringify(themeAnswer(defaultThemeRecord))),
-      );
-      expect(parseThemeAnswer(first)?.choices).toEqual(
-        JSON.parse(JSON.stringify(environmentThemeChoices)),
-      );
-      // A change at the revision shown.
-      const set = await app.post("/api/theme/set", {
-        theme: "ocean",
-        revision: 0,
-      });
-      expect(set.status).toBe(200);
-      const changed = await set.json();
-      expect(changed).toMatchObject({
-        kind: "theme",
-        outcome: "set",
-        theme: "ocean",
-        label: "Ocean",
-        revision: 1,
-      });
-      expect(typeof changed.setAt).toBe("string");
-      // Chat and Automate get it whole, its dark values with it.
-      const shell = parseShell(
-        await (await app.get("/.lazurio/shell.json")).json(),
-      );
-      expect(shell?.theme).toEqual(
-        shellThemeOf({ theme: "ocean", revision: 1 }),
-      );
-      expect(shell?.theme?.dark).toBeDefined();
-      // The page wears it from its first paint, as Apps shows it: light only.
-      const html = await (await app.get("/settings/general")).text();
-      expect(html).toContain('data-lazurio-environment-theme="ocean"');
-      expect(html).not.toContain("data-lazurio-theme-dark");
-      const style = themeStyleOf(html);
-      expect(style).toBe(
-        environmentThemeCss(
-          appsTheme(shellThemeOf({ theme: "ocean", revision: 1 })),
-        ),
-      );
-      expect(style).not.toContain("dark");
-      // Its boot document says the same as the shell document.
-      const boot = parseBoot(
-        new RegExp(
-          `<script type="application/json" id="${bootElementId}">([\\s\\S]*?)</script>`,
-        ).exec(html)?.[1],
-      );
-      expect(boot?.shell?.theme).toEqual(shell?.theme);
-      // A change asked at the revision before: refused with the current one.
-      const stale = await app.post("/api/theme/set", {
-        theme: "iris",
-        revision: 0,
-      });
-      expect(stale.status).toBe(409);
-      expect(await stale.json()).toMatchObject({
-        kind: "blocked",
-        reason: "theme-changed",
-        current: { kind: "theme", theme: "ocean", revision: 1 },
-      });
-      // The theme it has: unchanged, at any revision.
-      const same = await app.post("/api/theme/set", {
-        theme: "ocean",
-        revision: 0,
-      });
-      expect(await same.json()).toMatchObject({
-        outcome: "unchanged",
-        revision: 1,
-      });
-      // Back to the design system's own look.
-      const back = await app.post("/api/theme/set", {
-        theme: "lazurio",
-        revision: 1,
-      });
-      expect(await back.json()).toMatchObject({
-        outcome: "set",
-        theme: "lazurio",
-        revision: 2,
-      });
-      expect(
-        parseShell(await (await app.get("/.lazurio/shell.json")).json())?.theme,
-      ).toEqual(shellThemeOf({ theme: "lazurio", revision: 2 }));
-    } finally {
-      await app.close();
-    }
-  },
-  30_000,
-);
+test("the theme record through the API: read, changed at its revision, refused when stale, and carried to every app", async () => {
+  const app = await hosted();
+  try {
+    // The default: Lazurio at revision 0, and every theme with its values.
+    const read = await app.get("/api/theme");
+    expect(read.status).toBe(200);
+    const first = await read.json();
+    expect(first).toEqual(
+      JSON.parse(JSON.stringify(themeAnswer(defaultThemeRecord))),
+    );
+    expect(parseThemeAnswer(first)?.choices).toEqual(
+      JSON.parse(JSON.stringify(environmentThemeChoices)),
+    );
+    // A change at the revision shown.
+    const set = await app.post("/api/theme/set", {
+      theme: "ocean",
+      revision: 0,
+    });
+    expect(set.status).toBe(200);
+    const changed = await set.json();
+    expect(changed).toMatchObject({
+      kind: "theme",
+      outcome: "set",
+      theme: "ocean",
+      label: "Ocean",
+      revision: 1,
+    });
+    expect(typeof changed.setAt).toBe("string");
+    // Chat and Automate get it whole, its dark values with it.
+    const shell = parseShell(
+      await (await app.get("/.lazurio/shell.json")).json(),
+    );
+    expect(shell?.theme).toEqual(shellThemeOf({ theme: "ocean", revision: 1 }));
+    expect(shell?.theme?.dark).toBeDefined();
+    // The page wears it from its first paint, as Apps shows it: light only.
+    const html = await (await app.get("/settings/general")).text();
+    expect(html).toContain('data-lazurio-environment-theme="ocean"');
+    expect(html).not.toContain("data-lazurio-theme-dark");
+    const style = themeStyleOf(html);
+    expect(style).toBe(
+      environmentThemeCss(
+        appsTheme(shellThemeOf({ theme: "ocean", revision: 1 })),
+      ),
+    );
+    expect(style).not.toContain("dark");
+    // Its boot document says the same as the shell document.
+    const boot = parseBoot(
+      new RegExp(
+        `<script type="application/json" id="${bootElementId}">([\\s\\S]*?)</script>`,
+      ).exec(html)?.[1],
+    );
+    expect(boot?.shell?.theme).toEqual(shell?.theme);
+    // A change asked at the revision before: refused with the current one.
+    const stale = await app.post("/api/theme/set", {
+      theme: "iris",
+      revision: 0,
+    });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({
+      kind: "blocked",
+      reason: "theme-changed",
+      current: { kind: "theme", theme: "ocean", revision: 1 },
+    });
+    // The theme it has: unchanged, at any revision.
+    const same = await app.post("/api/theme/set", {
+      theme: "ocean",
+      revision: 0,
+    });
+    expect(await same.json()).toMatchObject({
+      outcome: "unchanged",
+      revision: 1,
+    });
+    // Back to the design system's own look.
+    const back = await app.post("/api/theme/set", {
+      theme: "lazurio",
+      revision: 1,
+    });
+    expect(await back.json()).toMatchObject({
+      outcome: "set",
+      theme: "lazurio",
+      revision: 2,
+    });
+    expect(
+      parseShell(await (await app.get("/.lazurio/shell.json")).json())?.theme,
+    ).toEqual(shellThemeOf({ theme: "lazurio", revision: 2 }));
+  } finally {
+    await app.close();
+  }
+}, 30_000);
 
-posixTest(
-  "the change takes exactly a theme and a revision",
-  async () => {
-    const app = await hosted();
-    try {
-      for (const [body, status, error] of [
-        [{ theme: "t3-chat", revision: 0 }, 400, "invalid-theme"],
-        [{ theme: "Ocean", revision: 0 }, 400, "invalid-theme"],
-        [{ theme: "ocean" }, 400, "invalid-request"],
-        [{ theme: "ocean", revision: 0, more: 1 }, 400, "invalid-request"],
-        [{ theme: "ocean", revision: -1 }, 400, "invalid-revision"],
-        [{ theme: "ocean", revision: "0" }, 400, "invalid-revision"],
-        ["{", 400, "invalid-request"],
-      ] as const) {
-        const answer = await app.post("/api/theme/set", body);
-        expect([
-          JSON.stringify(body),
-          answer.status,
-          (await answer.json()).error,
-        ]).toEqual([JSON.stringify(body), status, error]);
-      }
-      const typed = await app.post(
-        "/api/theme/set",
-        { theme: "ocean", revision: 0 },
-        "text/plain",
-      );
-      expect(typed.status).toBe(415);
-      expect((await app.get("/api/theme/set")).status).toBe(405);
-      expect((await app.get("/api/theme?fresh=1")).status).toBe(400);
-      // Nothing of it changed the record.
-      expect((await (await app.get("/api/theme")).json()).revision).toBe(0);
-    } finally {
-      await app.close();
+test("the change takes exactly a theme and a revision", async () => {
+  const app = await hosted();
+  try {
+    for (const [body, status, error] of [
+      [{ theme: "t3-chat", revision: 0 }, 400, "invalid-theme"],
+      [{ theme: "Ocean", revision: 0 }, 400, "invalid-theme"],
+      [{ theme: "ocean" }, 400, "invalid-request"],
+      [{ theme: "ocean", revision: 0, more: 1 }, 400, "invalid-request"],
+      [{ theme: "ocean", revision: -1 }, 400, "invalid-revision"],
+      [{ theme: "ocean", revision: "0" }, 400, "invalid-revision"],
+      ["{", 400, "invalid-request"],
+    ] as const) {
+      const answer = await app.post("/api/theme/set", body);
+      expect([
+        JSON.stringify(body),
+        answer.status,
+        (await answer.json()).error,
+      ]).toEqual([JSON.stringify(body), status, error]);
     }
-  },
-  30_000,
-);
+    const typed = await app.post(
+      "/api/theme/set",
+      { theme: "ocean", revision: 0 },
+      "text/plain",
+    );
+    expect(typed.status).toBe(415);
+    expect((await app.get("/api/theme/set")).status).toBe(405);
+    expect((await app.get("/api/theme?fresh=1")).status).toBe(400);
+    // Nothing of it changed the record.
+    expect((await (await app.get("/api/theme")).json()).revision).toBe(0);
+  } finally {
+    await app.close();
+  }
+}, 30_000);
 
-posixTest(
-  "a public Environment's theme reads everywhere and is fixed: its change is refused",
-  async () => {
-    const app = await hosted(true);
-    try {
-      const read = await app.get("/api/theme");
-      expect(read.status).toBe(200);
-      expect((await read.json()).theme).toBe("lazurio");
-      for (const body of [
-        { theme: "ocean", revision: 0 },
-        { theme: "nothing" },
-      ]) {
-        const refused = await app.post("/api/theme/set", body);
-        expect(refused.status).toBe(403);
-        expect(await refused.json()).toEqual({
-          kind: "blocked",
-          reason: "public-environment",
-        });
-      }
-      // The apps still get its theme.
-      const shell = parseShell(
-        await (await app.get("/.lazurio/shell.json")).json(),
-      );
-      expect(shell?.audience).toBe("public");
-      expect(shell?.theme).toEqual(
-        shellThemeOf({ theme: "lazurio", revision: 0 }),
-      );
-    } finally {
-      await app.close();
-    }
-  },
-  30_000,
-);
-
-posixTest(
-  "a theme chosen before an Environment became public never reaches its visitors: they get Lazurio",
-  async () => {
-    // The control: the same kept record on an Environment that is not public.
-    const work = await hosted(false, "ocean");
-    try {
-      expect((await (await work.get("/api/theme")).json()).theme).toBe("ocean");
-    } finally {
-      await work.close();
-    }
-    const app = await hosted(true, "ocean");
-    try {
-      const read = await app.get("/api/theme");
-      expect(read.status).toBe(200);
-      expect(await read.json()).toEqual(
-        JSON.parse(JSON.stringify(themeAnswer(defaultThemeRecord))),
-      );
-      const shell = parseShell(
-        await (await app.get("/.lazurio/shell.json")).json(),
-      );
-      expect(shell?.theme).toEqual(shellThemeOf(defaultThemeRecord));
-      const html = await (await app.get("/settings/general")).text();
-      expect(html).not.toContain('data-lazurio-environment-theme="ocean"');
-      expect(themeStyleOf(html) ?? "").not.toContain("#e4ecf2");
-      const refused = await app.post("/api/theme/set", {
-        theme: "lazurio",
-        revision: 0,
-      });
+test("a public Environment's theme reads everywhere and is fixed: its change is refused", async () => {
+  const app = await hosted(true);
+  try {
+    const read = await app.get("/api/theme");
+    expect(read.status).toBe(200);
+    expect((await read.json()).theme).toBe("lazurio");
+    for (const body of [
+      { theme: "ocean", revision: 0 },
+      { theme: "nothing" },
+    ]) {
+      const refused = await app.post("/api/theme/set", body);
       expect(refused.status).toBe(403);
-    } finally {
-      await app.close();
+      expect(await refused.json()).toEqual({
+        kind: "blocked",
+        reason: "public-environment",
+      });
     }
-  },
-  30_000,
-);
+    // The apps still get its theme.
+    const shell = parseShell(
+      await (await app.get("/.lazurio/shell.json")).json(),
+    );
+    expect(shell?.audience).toBe("public");
+    expect(shell?.theme).toEqual(
+      shellThemeOf({ theme: "lazurio", revision: 0 }),
+    );
+  } finally {
+    await app.close();
+  }
+}, 30_000);
+
+test("a theme chosen before an Environment became public never reaches its visitors: they get Lazurio", async () => {
+  // The control: the same kept record on an Environment that is not public.
+  const work = await hosted(false, "ocean");
+  try {
+    expect((await (await work.get("/api/theme")).json()).theme).toBe("ocean");
+  } finally {
+    await work.close();
+  }
+  const app = await hosted(true, "ocean");
+  try {
+    const read = await app.get("/api/theme");
+    expect(read.status).toBe(200);
+    expect(await read.json()).toEqual(
+      JSON.parse(JSON.stringify(themeAnswer(defaultThemeRecord))),
+    );
+    const shell = parseShell(
+      await (await app.get("/.lazurio/shell.json")).json(),
+    );
+    expect(shell?.theme).toEqual(shellThemeOf(defaultThemeRecord));
+    const html = await (await app.get("/settings/general")).text();
+    expect(html).not.toContain('data-lazurio-environment-theme="ocean"');
+    expect(themeStyleOf(html) ?? "").not.toContain("#e4ecf2");
+    const refused = await app.post("/api/theme/set", {
+      theme: "lazurio",
+      revision: 0,
+    });
+    expect(refused.status).toBe(403);
+  } finally {
+    await app.close();
+  }
+}, 30_000);
 
 // The theme's note names the place it is about the way #497's words do: the
 // kind of Environment with its own preposition, and your computer, which has

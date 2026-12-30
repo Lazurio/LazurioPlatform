@@ -116,11 +116,12 @@ const oneOf =
     lists.some((list) => list.includes(value));
 const integer = (value: unknown) =>
   typeof value === "number" && Number.isSafeInteger(value);
-/** The product's release form (docs/release-cycle.md): `X.Y.Z` or
- * `X.Y.Z-rc.N`. A wider version string could carry a word. */
+/** The product's release form (docs/release-cycle.md): `X.Y.Z`,
+ * `X.Y.Z-rc.N` or `X.Y.Z-preview.N`. A wider version string could carry a
+ * word. */
 export const isReleaseVersion = (value: unknown): value is string =>
   typeof value === "string" &&
-  /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})(-rc\.[1-9]\d{0,5})?$/.test(
+  /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})(-(rc|preview)\.[1-9]\d{0,5})?$/.test(
     value,
   );
 const revisionId = (value: unknown) =>

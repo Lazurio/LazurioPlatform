@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import {
+  access,
   copyFile,
   link,
   lstat,
@@ -14,7 +15,7 @@ import {
   statfs,
   unlink,
 } from "node:fs/promises";
-import { isAbsolute, join, relative, sep, win32 } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import {
   type FilesPlace,
   maxNameBytes,
@@ -71,9 +72,8 @@ export const isRefused = <Reason extends string>(
 /** What the adapter needs of its process: trusted composition, never request
  * input. */
 export type DocumentsHost = Readonly<{
-  /** The account's home: HOME, or USERPROFILE on Windows. */
+  /** The account's home: HOME. */
   home: string | undefined;
-  platform: string;
   /** The Lazurio Folder, which the Documents folder must not overlap. */
   folder?: string | undefined;
   /** Free bytes on the filesystem of `directory`; null when unknown. A seam
@@ -85,32 +85,27 @@ export type DocumentsHost = Readonly<{
 }>;
 
 /** The home whose Documents folder is served, as `os.homedir()` reads it:
- * HOME, or USERPROFILE on Windows. A OneDrive-redirected Documents folder of
- * Windows is not followed: the folder is `%USERPROFILE%\Documents`. */
+ * HOME. */
 export function accountHome(
   env: Readonly<Record<string, string | undefined>>,
-  platform: string,
 ): string | undefined {
-  const home = platform === "win32" ? env.USERPROFILE : env.HOME;
-  const absolute = platform === "win32" ? win32.isAbsolute : isAbsolute;
-  return home !== undefined && absolute(home) ? home : undefined;
+  const home = env.HOME;
+  return home !== undefined && isAbsolute(home) ? home : undefined;
 }
 
-/** The Documents host of this process: its account's home and platform,
- * and the Lazurio Folder it serves. */
+/** The Documents host of this process: its account's home and the
+ * Lazurio Folder it serves. */
 export function processDocumentsHost(
   folder: string | undefined,
   env: Readonly<Record<string, string | undefined>> = process.env,
-  platform: string = process.platform,
 ): DocumentsHost {
-  return Object.freeze({ home: accountHome(env, platform), platform, folder });
+  return Object.freeze({ home: accountHome(env), folder });
 }
 
 /** The Documents folder of an account, opened: its path and its realpath. */
 export type Documents = Readonly<{
   path: string;
   real: string;
-  platform: string;
 }>;
 
 export type DocumentEntry =
@@ -203,7 +198,7 @@ export async function openDocuments(
     contains(homeReal, real) &&
     relative(homeReal, real)
       .split(sep)
-      .some((segment) => segmentRefusal(segment, host.platform) !== null)
+      .some((segment) => segmentRefusal(segment) !== null)
   )
     return refused("documents-unavailable");
   if (host.folder !== undefined) {
@@ -212,7 +207,7 @@ export async function openDocuments(
     if (contains(real, folderReal) || contains(folderReal, real))
       return refused("documents-unavailable");
   }
-  return Object.freeze({ path, real, platform: host.platform });
+  return Object.freeze({ path, real });
 }
 
 /** A real path inside the Documents folder as its entry: the names of its
@@ -226,7 +221,7 @@ async function entryOf(
   const inside = relative(documents.real, real);
   const segments = inside === "" ? [] : inside.split(sep);
   for (const segment of segments) {
-    const refusal = segmentRefusal(segment, documents.platform);
+    const refusal = segmentRefusal(segment);
     if (refusal !== null) return refused(refusal);
   }
   let info: Stats;
@@ -294,7 +289,7 @@ async function childEntry(
   directory: DocumentEntry,
   name: string,
 ): Promise<DocumentEntry | null> {
-  if (segmentRefusal(name, documents.platform) !== null) return null;
+  if (segmentRefusal(name) !== null) return null;
   const path = join(directory.real, name);
   let info: Stats;
   try {
@@ -339,7 +334,12 @@ export type ListedEntry = Readonly<{
   size: number | null;
   /** ISO 8601, UTC. */
   modifiedAt: string;
+  /** What a directory holds, only where it was asked for. */
+  contents?: FolderContents | null;
 }>;
+
+/** How many visible files and folders a folder holds itself. */
+export type FolderContents = Readonly<{ files: number; folders: number }>;
 
 async function children(
   documents: Documents,
@@ -353,17 +353,95 @@ async function children(
   return found.sort(byKindAndName);
 }
 
-/** The visible entries of a directory, folders first, then by name. */
+// A listing has to stay quick however many folders it has and however much
+// they hold: a folder of more names is not counted, and no folder is once
+// the counting took this long.
+const countedNames = 1000;
+const countingMs = 500;
+// Counted at once; more of them gain little and hold up other readings.
+const countedAtOnce = 8;
+
+/** Null for a file, a folder too large to count, one that cannot be read and
+ * one there was no time for. */
+async function contentsOf(
+  documents: Documents,
+  entry: DocumentEntry,
+  late: () => boolean,
+): Promise<FolderContents | null> {
+  if (entry.kind !== "directory" || late()) return null;
+  try {
+    const found = await readdir(entry.real, { withFileTypes: true });
+    if (found.length > countedNames) return null;
+    // The directory itself says which name is a file and which a folder, so
+    // nothing has to be asked of each. A link and a name it says nothing of
+    // are looked up, and so is every name of a folder that gives its names
+    // but lets nobody in to them: its listing is empty.
+    const open = await access(entry.real, constants.X_OK).then(
+      () => true,
+      () => false,
+    );
+    let files = 0;
+    let folders = 0;
+    for (const one of found) {
+      if (late()) return null;
+      const said = one.isFile() ? "file" : one.isDirectory() ? "directory" : "";
+      const kind =
+        !open || said === ""
+          ? (await childEntry(documents, entry, one.name))?.kind
+          : segmentRefusal(one.name) === null
+            ? said
+            : undefined;
+      if (kind === "file") files += 1;
+      else if (kind === "directory") folders += 1;
+    }
+    return Object.freeze({ files, folders });
+  } catch {
+    return null;
+  }
+}
+
+/** What each entry holds, in their order, a few folders at a time. */
+async function allContents(
+  documents: Documents,
+  entries: readonly DocumentEntry[],
+  now: () => number,
+): Promise<readonly (FolderContents | null)[]> {
+  const until = now() + countingMs;
+  const late = () => now() >= until;
+  const counted: (FolderContents | null)[] = entries.map(() => null);
+  const left = entries.entries();
+  const count = async () => {
+    for (const [index, entry] of left)
+      counted[index] = await contentsOf(documents, entry, late);
+  };
+  await Promise.all(Array.from({ length: countedAtOnce }, count));
+  return counted;
+}
+
+/** The visible entries of a directory, folders first, then by name; with
+ * `contents` also how much each folder in it holds. */
 export async function listDocuments(
   documents: Documents,
   directory: DocumentEntry,
+  options: Readonly<{ contents?: boolean }> = {},
+  now: () => number = Date.now,
 ): Promise<readonly ListedEntry[]> {
-  return (await children(documents, directory)).map(({ name, entry }) =>
+  const found = await children(documents, directory);
+  const contents =
+    options.contents === true
+      ? await allContents(
+          documents,
+          found.map(({ entry }) => entry),
+          now,
+        )
+      : null;
+  return found.map(({ name, entry }, index) =>
     Object.freeze({
       name,
       kind: entry.kind,
       size: entry.kind === "file" ? entry.size : null,
       modifiedAt: entry.modified.toISOString(),
+      ...(contents === null ? {} : { contents: contents[index] ?? null }),
     }),
   );
 }
@@ -433,11 +511,8 @@ export async function* documentTree(
 
 const readChunkBytes = 256 * 1024;
 // Opening a FIFO for reading waits for a writer; without blocking, the
-// check below refuses it instead. Windows has no such flag and no FIFOs.
-const readFlags =
-  constants.O_NONBLOCK === undefined
-    ? "r"
-    : constants.O_RDONLY | constants.O_NONBLOCK;
+// check below refuses it instead.
+const readFlags = constants.O_RDONLY | constants.O_NONBLOCK;
 
 /** The bytes `[start, end)` of a regular file, read when the consumer pulls
  * them. The file is opened lazily and closed when the reading ends, fails or
@@ -501,9 +576,7 @@ async function statfsFreeBytes(directory: string): Promise<number | null> {
   }
 }
 
-async function syncDirectory(directory: string, platform: string) {
-  // Windows cannot open a directory for a sync.
-  if (platform === "win32") return;
+async function syncDirectory(directory: string) {
   const handle = await open(directory, "r");
   try {
     await handle.sync();
@@ -559,7 +632,6 @@ async function publish(
  * NFC, the form people type. */
 export async function uploadDocument(
   host: DocumentsHost,
-  documents: Documents,
   directory: DocumentEntry,
   name: string,
   body: ReadableStream<Uint8Array> | null,
@@ -567,7 +639,7 @@ export async function uploadDocument(
   now: () => number = Date.now,
 ): Promise<Readonly<{ name: string; size: number }> | Refused<UploadRefusal>> {
   const normalized = name.normalize("NFC");
-  const refusal = segmentRefusal(normalized, documents.platform);
+  const refusal = segmentRefusal(normalized);
   if (refusal !== null) return refused(refusal);
   if (directory.kind !== "directory") return refused("not-directory");
   await removeStaleUploads(directory.real, now());
@@ -631,9 +703,7 @@ export async function uploadDocument(
       // durability of the name; neither undoes the upload. After a move
       // there is no temporary file left to remove.
       await unlink(temporary).catch(() => undefined);
-      await syncDirectory(directory.real, documents.platform).catch(
-        () => undefined,
-      );
+      await syncDirectory(directory.real).catch(() => undefined);
       return Object.freeze({ name: candidate, size });
     }
     return refused("name-unavailable");
@@ -677,7 +747,7 @@ export async function keepDownload(
       if (utf8Bytes(candidate) > maxNameBytes) break;
       if (!(await publish(host, from, join(directory, candidate)))) continue;
       await unlink(from).catch(() => undefined);
-      await syncDirectory(directory, host.platform).catch(() => undefined);
+      await syncDirectory(directory).catch(() => undefined);
       return Object.freeze({ name: candidate, size: info.size });
     }
     return null;

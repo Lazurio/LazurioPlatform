@@ -46,6 +46,11 @@ export function isStrip(value: unknown): value is string {
 /** The Launchpad's one strip (F47 point 4). */
 export const launchpadStrip = "launchpad";
 
+/** The one strip of Lazurio Chat (Beta), for the tabs of all its threads:
+ * the tabs its panel controls (F39's addendum of 2026-12-29). A T3 Code
+ * thread's strip of the Alpha is `t3-<thread>`. */
+export const chatStrip = "t3-chat";
+
 /** The prefix of every other app's strips and sessions (F50 point 2): a T3
  * Code thread's `t3-<thread>`, a Codex thread's `codex-<CODEX_THREAD_ID>`, a
  * Claude Code session's `claude-<CLAUDE_CODE_SESSION_ID>`, and `bot-`,
@@ -295,12 +300,40 @@ export const holderSchema = "lazurio.browser-holder.v1";
 // What the hub reads of a holder file at most (F47 point 4): `browserBounds`
 // below. Every app keeps its own bound below it (F50 point 2).
 
-/** What one holder file holds. */
+/** A process of the Environment as a file names it: its id and when it
+ * started, in the kernel's clock ticks since the boot (field 22 of
+ * `/proc/<pid>/stat`), which tells it from a later process with the same
+ * id. */
+export type ServerProcess = Readonly<{ pid: number; start: number }>;
+
+/** What one holder file holds. An app whose own panel controls its tabs says
+ * two things more (F39's addendum of 2026-12-29), each absent when the file
+ * does not say it. */
 export type HolderReading = Readonly<{
   strip: string;
   label: string;
   tabs: readonly string[];
+  /** The app's server that wrote the file: its tabs are the app's to
+   * control while this process runs. */
+  server?: ServerProcess;
+  /** Those of `tabs` this server has not taken over yet: after a restart,
+   * the tabs of the server before it. */
+  free?: readonly string[];
 }>;
+
+/** A process as a holder file names it, or null when the value is none. */
+function serverProcessOf(value: unknown): ServerProcess | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { pid, start } = value as Record<string, unknown>;
+  return typeof pid === "number" &&
+    Number.isSafeInteger(pid) &&
+    pid >= 2 &&
+    typeof start === "number" &&
+    Number.isSafeInteger(start) &&
+    start >= 0
+    ? { pid, start }
+    : null;
+}
 
 /** A stored tab of an app with the boot-clock time it recorded the tab, or
  * null for a tab without one, which counts as recorded long ago (F47 point
@@ -311,8 +344,11 @@ export type RecordedTab = Readonly<{ id: string; recordedAt: BootTime | null }>;
  * module can read: its name is `<strip>.json`, its `strip` that strip and
  * its `schema` absent or `holderSchema`, and only target ids count, in upper
  * case and once each, at most 500. The label is trimmed and cut at 200
- * characters; a file of more than 64 Ki characters is none. Members it does
- * not know are ignored, the writer's `contract` and `recordedAt` too. */
+ * characters; a file of more than 64 Ki characters is none. A `server` that
+ * is no process and a `free` that is no list count as not said, and of
+ * `free` only the file's own tabs count: neither makes the file unreadable,
+ * which would stop the holds it records. Members it does not know are
+ * ignored, the writer's `contract` and `recordedAt` too. */
 export function parseHolder(
   fileName: string,
   text: string,
@@ -344,7 +380,18 @@ export function parseHolder(
       }),
     ),
   ].slice(0, browserBounds.holderTabs);
-  return { strip: name, label, tabs };
+  const server = serverProcessOf(record.server);
+  const listed = new Set(
+    Array.isArray(record.free) ? record.free.map(targetIdOf) : [],
+  );
+  const free = tabs.filter((tab) => listed.has(tab));
+  return {
+    strip: name,
+    label,
+    tabs,
+    ...(server === null ? {} : { server }),
+    ...(free.length === 0 ? {} : { free }),
+  };
 }
 
 /** The text of a holder file (F47 point 4, F50 point 3): its `schema`, the

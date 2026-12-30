@@ -99,7 +99,7 @@ test("setup exits 2 where a person must act and 1 where it did not finish", asyn
     expect(output).toEqual({
       code: 2,
       stdout:
-        "Not available: Lazurio sets Executor up only in a Remote Environment on Linux for now; on this computer it comes once its macOS service is verified.",
+        "Not available: Lazurio sets Executor up only in a Remote Environment.",
     });
   } finally {
     await unsupported.close();

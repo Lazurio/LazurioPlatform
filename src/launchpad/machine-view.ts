@@ -190,9 +190,8 @@ export function peerText(peer: MachinePeer, copy: FactsCopy): string {
   return `${peer.name} (${who}): ${ssh}; ${https}`;
 }
 
-// One of the three kinds, or your computer, which has none (decision F28's
-// addendum of 2026-10-18): an automated Environment is a work one and says
-// its automations here. A preset this release does not know names no kind.
+// The current labels still show an Autonomous Environment as Work with
+// automations (F28). Your computer and unknown presets have no kind label.
 const kindLabels: Readonly<Record<string, MessageKey>> = {
   local: "machineKindWorkstation",
   "hosted-personal": "machineKindPersonal",

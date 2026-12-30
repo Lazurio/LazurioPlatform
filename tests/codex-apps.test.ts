@@ -60,7 +60,6 @@ async function withCodex(
       {
         home: join(root, "home"),
         path: bin,
-        platform: process.platform,
         env: { CODEX_HOME: home },
       },
       home,
@@ -225,107 +224,98 @@ test("a form Lazurio does not edit in place, or a file that does not parse, is r
   expect(codexAppsLiftedText(off)).toBe(text);
 });
 
-test.skipIf(process.platform === "win32")(
-  "the converge writes only where the text changes, keeps the mode and is idempotent",
-  async () => {
-    await withCodex(async (input, home) => {
-      // No configuration yet: Lazurio's tables alone.
-      expect(await observeCodexApps(input)).toEqual({
-        state: "on",
-        suggestions: "on",
-      });
-      const first = await convergeCodexApps(input, false);
-      expect(first.kind).toBe("changed");
-      expect(await readFile(config(home), "utf8")).toBe(
-        `${appsBlock}\n${suggestionsBlock}`,
-      );
-      expect((await lstat(config(home))).mode & 0o777).toBe(0o600);
-      expect((await convergeCodexApps(input, false)).kind).toBe("unchanged");
-      // Allowed: the file has the bytes it had before Lazurio, none.
-      expect((await convergeCodexApps(input, true)).kind).toBe("changed");
-      expect(await readFile(config(home), "utf8")).toBe("");
-      // The person's configuration, mode 0644: byte-preserved around the
-      // two tables, and its mode kept.
-      await writeFile(config(home), person);
-      await chmod(config(home), 0o644);
-      expect((await convergeCodexApps(input, false)).kind).toBe("changed");
-      const after = await readFile(config(home), "utf8");
-      expect(after.startsWith(person)).toBe(true);
-      expect(after.slice(person.length)).toBe(
-        `\n${appsBlock}\n${suggestionsBlock}`,
-      );
-      expect((await lstat(config(home))).mode & 0o777).toBe(0o644);
-      expect(await observeCodexApps(input)).toEqual({
-        state: "off",
-        by: "lazurio",
-        exceptions: [],
-        suggestions: "off",
-      });
-      expect((await convergeCodexApps(input, false)).kind).toBe("unchanged");
-      expect((await convergeCodexApps(input, true)).kind).toBe("changed");
-      expect(await readFile(config(home), "utf8")).toBe(person);
-      expect((await convergeCodexApps(input, true)).kind).toBe("unchanged");
-      // Nothing of Lazurio's temporary files is left beside it.
-      expect((await readdir(home)).sort()).toEqual(["config.toml"]);
+test("the converge writes only where the text changes, keeps the mode and is idempotent", async () => {
+  await withCodex(async (input, home) => {
+    // No configuration yet: Lazurio's tables alone.
+    expect(await observeCodexApps(input)).toEqual({
+      state: "on",
+      suggestions: "on",
     });
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "a file converged off and allowed again has exactly its bytes back",
-  async () => {
-    await withCodex(async (input, home) => {
-      await mkdir(home);
-      for (const own of [
-        'model = "x"',
-        "[apps._default]\n  enabled  = true  # my note   \n[features]\n  tool_suggest = true  # own   ",
-      ]) {
-        await writeFile(config(home), own);
-        expect((await convergeCodexApps(input, false)).kind).toBe("changed");
-        expect((await observeCodexApps(input)).state).toBe("off");
-        expect((await convergeCodexApps(input, true)).kind).toBe("changed");
-        expect(await readFile(config(home), "utf8")).toBe(own);
-      }
-    });
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "a link, a form it does not edit and a Codex that is not installed are left alone",
-  async () => {
-    await withCodex(async (input, home) => {
-      await mkdir(home);
-      const elsewhere = join(home, "..", "dotfiles.toml");
-      await writeFile(elsewhere, person);
-      await symlink(elsewhere, config(home));
-      const linked = await convergeCodexApps(input, false);
-      expect(linked).toEqual({
-        kind: "refused",
-        reason: "config-not-regular",
-        facts: { state: "on", suggestions: "on" },
-      });
-      expect(await readFile(elsewhere, "utf8")).toBe(person);
-      expect((await lstat(config(home))).isSymbolicLink()).toBe(true);
-      await rm(config(home));
-      const dotted = "[apps]\n_default.enabled = true\n";
-      await writeFile(config(home), dotted);
-      expect(await convergeCodexApps(input, false)).toEqual({
-        kind: "refused",
-        reason: "config-shape",
-        facts: { state: "on", suggestions: "on" },
-      });
-      expect(await readFile(config(home), "utf8")).toBe(dotted);
-    });
-    await withCodex(
-      async (input, home) => {
-        expect(await observeCodexApps(input)).toEqual({ state: "absent" });
-        expect(await convergeCodexApps(input, false)).toEqual({
-          kind: "unchanged",
-          facts: { state: "absent" },
-        });
-        await expect(lstat(home)).rejects.toThrow();
-      },
-      { codex: false },
+    const first = await convergeCodexApps(input, false);
+    expect(first.kind).toBe("changed");
+    expect(await readFile(config(home), "utf8")).toBe(
+      `${appsBlock}\n${suggestionsBlock}`,
     );
-  },
-);
+    expect((await lstat(config(home))).mode & 0o777).toBe(0o600);
+    expect((await convergeCodexApps(input, false)).kind).toBe("unchanged");
+    // Allowed: the file has the bytes it had before Lazurio, none.
+    expect((await convergeCodexApps(input, true)).kind).toBe("changed");
+    expect(await readFile(config(home), "utf8")).toBe("");
+    // The person's configuration, mode 0644: byte-preserved around the
+    // two tables, and its mode kept.
+    await writeFile(config(home), person);
+    await chmod(config(home), 0o644);
+    expect((await convergeCodexApps(input, false)).kind).toBe("changed");
+    const after = await readFile(config(home), "utf8");
+    expect(after.startsWith(person)).toBe(true);
+    expect(after.slice(person.length)).toBe(
+      `\n${appsBlock}\n${suggestionsBlock}`,
+    );
+    expect((await lstat(config(home))).mode & 0o777).toBe(0o644);
+    expect(await observeCodexApps(input)).toEqual({
+      state: "off",
+      by: "lazurio",
+      exceptions: [],
+      suggestions: "off",
+    });
+    expect((await convergeCodexApps(input, false)).kind).toBe("unchanged");
+    expect((await convergeCodexApps(input, true)).kind).toBe("changed");
+    expect(await readFile(config(home), "utf8")).toBe(person);
+    expect((await convergeCodexApps(input, true)).kind).toBe("unchanged");
+    // Nothing of Lazurio's temporary files is left beside it.
+    expect((await readdir(home)).sort()).toEqual(["config.toml"]);
+  });
+});
+
+test("a file converged off and allowed again has exactly its bytes back", async () => {
+  await withCodex(async (input, home) => {
+    await mkdir(home);
+    for (const own of [
+      'model = "x"',
+      "[apps._default]\n  enabled  = true  # my note   \n[features]\n  tool_suggest = true  # own   ",
+    ]) {
+      await writeFile(config(home), own);
+      expect((await convergeCodexApps(input, false)).kind).toBe("changed");
+      expect((await observeCodexApps(input)).state).toBe("off");
+      expect((await convergeCodexApps(input, true)).kind).toBe("changed");
+      expect(await readFile(config(home), "utf8")).toBe(own);
+    }
+  });
+});
+
+test("a link, a form it does not edit and a Codex that is not installed are left alone", async () => {
+  await withCodex(async (input, home) => {
+    await mkdir(home);
+    const elsewhere = join(home, "..", "dotfiles.toml");
+    await writeFile(elsewhere, person);
+    await symlink(elsewhere, config(home));
+    const linked = await convergeCodexApps(input, false);
+    expect(linked).toEqual({
+      kind: "refused",
+      reason: "config-not-regular",
+      facts: { state: "on", suggestions: "on" },
+    });
+    expect(await readFile(elsewhere, "utf8")).toBe(person);
+    expect((await lstat(config(home))).isSymbolicLink()).toBe(true);
+    await rm(config(home));
+    const dotted = "[apps]\n_default.enabled = true\n";
+    await writeFile(config(home), dotted);
+    expect(await convergeCodexApps(input, false)).toEqual({
+      kind: "refused",
+      reason: "config-shape",
+      facts: { state: "on", suggestions: "on" },
+    });
+    expect(await readFile(config(home), "utf8")).toBe(dotted);
+  });
+  await withCodex(
+    async (input, home) => {
+      expect(await observeCodexApps(input)).toEqual({ state: "absent" });
+      expect(await convergeCodexApps(input, false)).toEqual({
+        kind: "unchanged",
+        facts: { state: "absent" },
+      });
+      await expect(lstat(home)).rejects.toThrow();
+    },
+    { codex: false },
+  );
+});

@@ -174,6 +174,215 @@
       }
     },
     {
+      "name": "an app that controls its tabs names its server, its process id and when it started, and the tabs the server has not taken over yet",
+      "call": "parseHolder",
+      "args": [
+        "t3-chat.json",
+        {
+          "$json": {
+            "strip": "t3-chat",
+            "label": "Chat",
+            "tabs": [
+              "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            ],
+            "server": {
+              "pid": 4711,
+              "start": 8123456,
+              "later": true
+            },
+            "free": [
+              "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "strip": "t3-chat",
+        "label": "Chat",
+        "tabs": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+        ],
+        "server": {
+          "pid": 4711,
+          "start": 8123456
+        },
+        "free": [
+          "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+        ]
+      }
+    },
+    {
+      "name": "a file that names no server says neither",
+      "call": "parseHolder",
+      "args": [
+        "t3-chat.json",
+        {
+          "$json": {
+            "strip": "t3-chat",
+            "label": "Chat",
+            "tabs": [
+              "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "strip": "t3-chat",
+        "label": "Chat",
+        "tabs": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+        ],
+        "server": {
+          "$": "undefined"
+        },
+        "free": {
+          "$": "undefined"
+        }
+      }
+    },
+    {
+      "name": "of free only the file's own tabs count, in upper case and once each",
+      "call": "parseHolder",
+      "args": [
+        "t3-chat.json",
+        {
+          "$json": {
+            "strip": "t3-chat",
+            "label": "Chat",
+            "tabs": [
+              "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            ],
+            "server": {
+              "pid": 4711,
+              "start": 8123456
+            },
+            "free": [
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+              "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+              7
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "strip": "t3-chat",
+        "label": "Chat",
+        "tabs": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+        ],
+        "server": {
+          "pid": 4711,
+          "start": 8123456
+        },
+        "free": [
+          "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+        ]
+      }
+    },
+    {
+      "name": "a server with a process id that is none is none, and the file still holds its tabs",
+      "call": "parseHolder",
+      "args": [
+        "t3-chat.json",
+        {
+          "$json": {
+            "strip": "t3-chat",
+            "label": "Chat",
+            "tabs": [
+              "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            ],
+            "server": {
+              "pid": 1,
+              "start": 8123456
+            }
+          }
+        }
+      ],
+      "expect": {
+        "strip": "t3-chat",
+        "label": "Chat",
+        "tabs": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+        ],
+        "server": {
+          "$": "undefined"
+        }
+      }
+    },
+    {
+      "name": "a server without the time it started is none",
+      "call": "parseHolder",
+      "args": [
+        "t3-chat.json",
+        {
+          "$json": {
+            "strip": "t3-chat",
+            "label": "Chat",
+            "tabs": [
+              "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            ],
+            "server": {
+              "pid": 4711
+            }
+          }
+        }
+      ],
+      "expect": {
+        "strip": "t3-chat",
+        "label": "Chat",
+        "tabs": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+        ],
+        "server": {
+          "$": "undefined"
+        }
+      }
+    },
+    {
+      "name": "a server that is no object is none, and a free that is no list says nothing",
+      "call": "parseHolder",
+      "args": [
+        "t3-chat.json",
+        {
+          "$json": {
+            "strip": "t3-chat",
+            "label": "Chat",
+            "tabs": [
+              "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            ],
+            "server": 4711,
+            "free": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+          }
+        }
+      ],
+      "expect": {
+        "strip": "t3-chat",
+        "label": "Chat",
+        "tabs": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+        ],
+        "server": {
+          "$": "undefined"
+        },
+        "free": {
+          "$": "undefined"
+        }
+      }
+    },
+    {
       "name": "a file of another major cannot be read",
       "call": "parseHolder",
       "args": [
@@ -661,6 +870,111 @@
       }
     },
     {
+      "name": "a hold carries its app's server, and that the server has not taken the tab over yet",
+      "call": "readHolds",
+      "args": [
+        {
+          "holders": "$dir/holders"
+        }
+      ],
+      "directory": {
+        "holders/t3-chat.json": {
+          "$json": {
+            "strip": "t3-chat",
+            "label": "Chat",
+            "tabs": [
+              "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            ],
+            "server": {
+              "pid": 4711,
+              "start": 8123456
+            },
+            "free": [
+              "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            ]
+          }
+        },
+        "holders/launchpad.json": {
+          "$json": {
+            "strip": "launchpad",
+            "label": "Launchpad",
+            "tabs": [
+              "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            ]
+          }
+        }
+      },
+      "expect": {
+        "holds": {
+          "holders": {
+            "$map": {
+              "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA": [
+                {
+                  "strip": "t3-chat",
+                  "label": "Chat",
+                  "server": {
+                    "pid": 4711,
+                    "start": 8123456
+                  },
+                  "free": {
+                    "$": "undefined"
+                  }
+                }
+              ],
+              "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB": [
+                {
+                  "strip": "launchpad",
+                  "label": "Launchpad",
+                  "server": {
+                    "$": "undefined"
+                  },
+                  "free": {
+                    "$": "undefined"
+                  }
+                },
+                {
+                  "strip": "t3-chat",
+                  "label": "Chat",
+                  "server": {
+                    "pid": 4711,
+                    "start": 8123456
+                  },
+                  "free": true
+                }
+              ]
+            }
+          }
+        },
+        "memory": {
+          "holders": {
+            "$map": {
+              "launchpad.json": {
+                "strip": "launchpad",
+                "tabs": [
+                  "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+                ]
+              },
+              "t3-chat.json": {
+                "strip": "t3-chat",
+                "tabs": [
+                  "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                  "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+                ],
+                "server": {
+                  "pid": 4711,
+                  "start": 8123456
+                },
+                "free": [
+                  "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "a file read before that cannot be read now keeps only what it held then; the others count as they read now (0191 point 32)",
       "call": "readHolds",
       "args": [
@@ -822,6 +1136,78 @@
         ],
         "present": [
           "launchpad.json"
+        ]
+      }
+    },
+    {
+      "name": "a file that cannot be read keeps the server and the free tabs it named at its last reading",
+      "call": "readHolds",
+      "args": [
+        {
+          "holders": "$dir/holders"
+        },
+        "$alive",
+        {
+          "holders": {
+            "$map": {
+              "t3-chat.json": {
+                "strip": "t3-chat",
+                "label": "Chat",
+                "tabs": [
+                  "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                  "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+                ],
+                "server": {
+                  "pid": 4711,
+                  "start": 8123456
+                },
+                "free": [
+                  "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+                ]
+              }
+            }
+          },
+          "bindings": {
+            "$map": {}
+          }
+        }
+      ],
+      "directory": {
+        "holders/t3-chat.json": "{"
+      },
+      "expect": {
+        "holds": {
+          "holders": {
+            "$map": {
+              "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA": [
+                {
+                  "strip": "t3-chat",
+                  "label": "Chat",
+                  "server": {
+                    "pid": 4711,
+                    "start": 8123456
+                  },
+                  "free": {
+                    "$": "undefined"
+                  }
+                }
+              ],
+              "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB": [
+                {
+                  "strip": "t3-chat",
+                  "label": "Chat",
+                  "server": {
+                    "pid": 4711,
+                    "start": 8123456
+                  },
+                  "free": true
+                }
+              ]
+            }
+          }
+        },
+        "unreadable": [
+          "t3-chat.json"
         ]
       }
     },
@@ -2025,6 +2411,150 @@
           }
         }
       }
+    },
+    {
+      "name": "a running process's start, in clock ticks since the boot",
+      "call": "processStart",
+      "args": [
+        4711,
+        "$dir/proc"
+      ],
+      "directory": {
+        "proc/4711/stat": "4711 (node) S 1 4711 4711 0 -1 4194560 52011 0 12 0 351 88 0 0 20 0 11 0 8123456 1285083136 21530 18446744073709551615 1 1 0 0 0 0 0 4096 134302210 0 0 0 17 3 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+      },
+      "expect": 8123456
+    },
+    {
+      "name": "a command's name with spaces and parentheses",
+      "call": "processStart",
+      "args": [
+        4711,
+        "$dir/proc"
+      ],
+      "directory": {
+        "proc/4711/stat": "4711 (a) S 1 (b) R 1 4711 4711 0 -1 4194560 52011 0 12 0 351 88 0 0 20 0 11 0 8123456 1285083136 21530 18446744073709551615 1 1 0 0 0 0 0 4096 134302210 0 0 0 17 3 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+      },
+      "expect": 8123456
+    },
+    {
+      "name": "a process that has ended and is only not collected yet does not run",
+      "call": "processStart",
+      "args": [
+        4711,
+        "$dir/proc"
+      ],
+      "directory": {
+        "proc/4711/stat": "4711 (node) Z 1 4711 4711 0 -1 4194560 52011 0 12 0 351 88 0 0 20 0 11 0 8123456 1285083136 21530 18446744073709551615 1 1 0 0 0 0 0 4096 134302210 0 0 0 17 3 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+      },
+      "expect": null
+    },
+    {
+      "name": "no process with this id",
+      "call": "processStart",
+      "args": [
+        4712,
+        "$dir/proc"
+      ],
+      "directory": {
+        "proc/4711/stat": "4711 (node) S 1 4711 4711 0 -1 4194560 52011 0 12 0 351 88 0 0 20 0 11 0 8123456 1285083136 21530 18446744073709551615 1 1 0 0 0 0 0 4096 134302210 0 0 0 17 3 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+      },
+      "expect": null
+    },
+    {
+      "name": "a status that is none",
+      "call": "processStart",
+      "args": [
+        4711,
+        "$dir/proc"
+      ],
+      "directory": {
+        "proc/4711/stat": "4711 (node) S 1\n"
+      },
+      "expect": null
+    },
+    {
+      "name": "a status that cannot be read",
+      "call": "processStart",
+      "args": [
+        4711,
+        "$dir/proc"
+      ],
+      "directory": {
+        "proc/4711/stat": {
+          "unreadable": true,
+          "text": "4711 (node) S 1 4711 4711 0 -1 4194560 52011 0 12 0 351 88 0 0 20 0 11 0 8123456 1285083136 21530 18446744073709551615 1 1 0 0 0 0 0 4096 134302210 0 0 0 17 3 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+        }
+      },
+      "expect": null
+    },
+    {
+      "name": "the id of no app's process",
+      "call": "processStart",
+      "args": [
+        1,
+        "$dir/proc"
+      ],
+      "directory": {
+        "proc/1/stat": "1 (systemd) S 1 1 1 0 -1 4194560 52011 0 12 0 351 88 0 0 20 0 11 0 12 1285083136 21530 18446744073709551615 1 1 0 0 0 0 0 4096 134302210 0 0 0 17 3 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+      },
+      "expect": null
+    },
+    {
+      "name": "an id that is no process id",
+      "call": "processStart",
+      "args": [
+        47.5,
+        "$dir/proc"
+      ],
+      "directory": {
+        "proc/47.5/stat": "47 (node) S 1 47 47 0 -1 4194560 52011 0 12 0 351 88 0 0 20 0 11 0 12 1285083136 21530 18446744073709551615 1 1 0 0 0 0 0 4096 134302210 0 0 0 17 3 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+      },
+      "expect": null
+    },
+    {
+      "name": "the server a holder file names runs",
+      "call": "serverRuns",
+      "args": [
+        {
+          "pid": 4711,
+          "start": 8123456
+        },
+        "$dir/proc"
+      ],
+      "directory": {
+        "proc/4711/stat": "4711 (node) S 1 4711 4711 0 -1 4194560 52011 0 12 0 351 88 0 0 20 0 11 0 8123456 1285083136 21530 18446744073709551615 1 1 0 0 0 0 0 4096 134302210 0 0 0 17 3 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+      },
+      "expect": true
+    },
+    {
+      "name": "a later process with the server's id is not the server",
+      "call": "serverRuns",
+      "args": [
+        {
+          "pid": 4711,
+          "start": 8123455
+        },
+        "$dir/proc"
+      ],
+      "directory": {
+        "proc/4711/stat": "4711 (node) S 1 4711 4711 0 -1 4194560 52011 0 12 0 351 88 0 0 20 0 11 0 8123456 1285083136 21530 18446744073709551615 1 1 0 0 0 0 0 4096 134302210 0 0 0 17 3 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+      },
+      "expect": false
+    },
+    {
+      "name": "a server that has ended does not run",
+      "call": "serverRuns",
+      "args": [
+        {
+          "pid": 4712,
+          "start": 8123456
+        },
+        "$dir/proc"
+      ],
+      "directory": {
+        "proc/4711/stat": "4711 (node) S 1 4711 4711 0 -1 4194560 52011 0 12 0 351 88 0 0 20 0 11 0 8123456 1285083136 21530 18446744073709551615 1 1 0 0 0 0 0 4096 134302210 0 0 0 17 3 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+      },
+      "expect": false
     }
   ]
 }

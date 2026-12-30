@@ -45,7 +45,6 @@ async function account() {
   await mkdir(join(home, "Downloads"), { recursive: true, mode: 0o700 });
   const host: DocumentsHost = {
     home,
-    platform: process.platform,
     folder: join(home, "Lazurio"),
   };
   return { root, home, host, downloads: join(home, "Downloads") };
@@ -54,40 +53,39 @@ async function account() {
 const origin = "https://launchpad.example-env.example-org.lazurio.io";
 
 test("a download keeps the name its page gave, made servable", () => {
-  const linux = "linux";
   // Chrome's suggested name as it is: Czech, spaces, a dash.
-  expect(downloadName("faktura 03_2026 – č.1.pdf", linux)).toBe(
+  expect(downloadName("faktura 03_2026 – č.1.pdf")).toBe(
     "faktura 03_2026 – č.1.pdf",
   );
   // Composed into NFC, the form people type.
-  expect(downloadName("c\u030cesky\u0301.txt", linux)).toBe(
+  expect(downloadName("c\u030cesky\u0301.txt")).toBe(
     "c\u030cesky\u0301.txt".normalize("NFC"),
   );
   // Only the last name counts; a separator never reaches the folder.
-  expect(downloadName("../../etc/passwd", linux)).toBe("passwd");
-  expect(downloadName("C:\\Users\\x\\report.xlsx", linux)).toBe("report.xlsx");
+  expect(downloadName("../../etc/passwd")).toBe("passwd");
+  expect(downloadName("C:\\Users\\x\\report.xlsx")).toBe("report.xlsx");
   // A hidden name is never served: its dots go.
-  expect(downloadName(".env", linux)).toBe("env");
-  expect(downloadName("...  .bashrc", linux)).toBe("bashrc");
+  expect(downloadName(".env")).toBe("env");
+  expect(downloadName("...  .bashrc")).toBe("bashrc");
   // A control character becomes `_`.
-  expect(downloadName("a\u0007b\u0085c.txt", linux)).toBe("a_b_c.txt");
+  expect(downloadName("a\u0007b\u0085c.txt")).toBe("a_b_c.txt");
   // Nothing usable left.
   for (const empty of ["", ".", "..", "   ", "/", "a/"])
-    expect(downloadName(empty, linux)).toBe("download");
+    expect(downloadName(empty)).toBe("download");
 });
 
 test("an over-long name loses the end of its stem, keeps its extension and leaves room for a number", () => {
   const long = `${"ž".repeat(300)}.pdf`;
-  const name = downloadName(long, "linux");
+  const name = downloadName(long);
   expect(name.endsWith(".pdf")).toBe(true);
   expect(name.startsWith("žžž")).toBe(true);
   // ` (1000)` of the last name `uploadNames` tries still fits.
   expect(utf8Bytes(`${name.slice(0, -4)} (1000).pdf`)).toBeLessThanOrEqual(
     maxNameBytes,
   );
-  expect(segmentRefusal(name, "linux")).toBeNull();
+  expect(segmentRefusal(name)).toBeNull();
   // An extension too long to be one is cut with the rest.
-  const odd = downloadName(`report.${"x".repeat(400)}`, "linux");
+  const odd = downloadName(`report.${"x".repeat(400)}`);
   expect(utf8Bytes(odd)).toBeLessThanOrEqual(maxNameBytes - 7);
   expect(odd.startsWith("report.")).toBe(true);
 });

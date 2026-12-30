@@ -10,7 +10,6 @@ import {
   stagedName,
 } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
-import { executionOs } from "./platform";
 import {
   inspectStateLayout,
   readOwnedOutput,
@@ -118,7 +117,6 @@ export async function readPreparedChange(folder: string) {
       throw new Error("Prepared transaction no longer matches owned state");
   }
   if (
-    currentPreferences.profile.os !== executionOs(process.platform) ||
     JSON.stringify(currentPreferences) !==
       JSON.stringify(validated.previousPreferences) ||
     JSON.stringify(currentManifest) !==

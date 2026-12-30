@@ -37,7 +37,6 @@ try {
     purpose: "human",
     locale: "en",
     detail: "concise",
-    coordination: "direct",
   };
   const initial = await previewFolder(
     { preset: "local", machine: null, profile },

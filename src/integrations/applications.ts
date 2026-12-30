@@ -193,7 +193,7 @@ export function createApplicationIntegrations(ports: Ports) {
     const base = { id, name, module };
     const linked = await matching(app, reading);
     const supported =
-      app.mcp === true && isOrganizationApplicationMcp(app.url + "/mcp");
+      app.mcp !== false && isOrganizationApplicationMcp(app.url + "/mcp");
     const accounts = await Promise.all(
       (linked?.connections ?? []).map(async (connection) => {
         const proof =

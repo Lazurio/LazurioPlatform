@@ -1,13 +1,17 @@
 // Internal development contract, not a persisted preferences schema or support matrix.
 // Execution OS is supplied by the machine adapter, never inferred from remote clients.
 const choices = {
-  os: ["windows", "macos", "linux"],
+  os: ["linux"],
   access: ["local", "remote"],
   purpose: ["human", "buddy", "ai_colleague"],
   locale: ["cs", "en"],
   detail: ["concise", "technical"],
-  coordination: ["direct", "coordinator"],
 } as const;
+
+// The coordination choice is gone (base-instructions-226): how a Chat shares its
+// work is one rule in AGENTS.md. Folder state, journals and requests written
+// before still carry it, so it is read and dropped, and never written again.
+const retired: readonly string[] = ["coordination"];
 
 export type FolderProfile = Readonly<{
   [K in keyof typeof choices]: (typeof choices)[K][number];
@@ -21,7 +25,8 @@ export function parseFolderProfile(input: unknown): FolderProfile {
   if (
     Reflect.ownKeys(record).some(
       (key) =>
-        typeof key !== "string" || !keys.includes(key as keyof typeof choices),
+        typeof key !== "string" ||
+        !(retired.includes(key) || keys.includes(key as keyof typeof choices)),
     )
   )
     throw new Error("Unknown Folder profile field");

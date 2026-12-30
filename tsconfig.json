@@ -10,10 +10,5 @@
     "types": ["bun"],
     "skipLibCheck": true
   },
-  "include": [
-    "src/**/*.ts",
-    "proof/**/*.ts",
-    "scripts/**/*.ts",
-    "tests/**/*.ts"
-  ]
+  "include": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"]
 }

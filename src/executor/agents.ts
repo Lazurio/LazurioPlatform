@@ -23,7 +23,6 @@ export {
 export type AgentsInput = Readonly<{
   home: string;
   path: string | undefined;
-  platform: string;
   /** Where each harness keeps its configuration, when the process names
    * one (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`); nothing else of it is passed
    * on. */

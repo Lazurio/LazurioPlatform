@@ -15,8 +15,6 @@ import { type ExecutorWorld, executorWorld } from "./fixtures/fake-executor";
 // while it sleeps between checks and while a check of the mark is under way.
 // The setup is a stand-in that only counts its runs; no brain is touched.
 
-const posix = process.platform !== "win32";
-
 async function until(read: () => boolean, ms = 20_000): Promise<void> {
   const deadline = Date.now() + ms;
   while (!read()) {
@@ -42,7 +40,6 @@ async function launchpad(
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   });
   const base = join(world.parent, "b");
   await mkdir(join(base, "update"), { recursive: true });
@@ -90,58 +87,50 @@ async function launchpad(
   };
 }
 
-test.skipIf(!posix)(
-  "a Launchpad that closes while the brain waits between checks of the mark starts no other setup, even once the mark is there",
-  async () => {
-    const world = await executorWorld();
-    let marked = false;
-    let checks = 0;
-    const lp = await launchpad(world, {
-      check: async () => {
-        checks++;
-        return marked;
-      },
-      // A wait that would end on its own within the test: after it, a check
-      // would find the mark and run setup again, unless closing ended it.
-      waitMs: 300,
-    });
-    try {
-      await until(() => lp.runs.length === 1);
-      marked = true;
-      await lp.close();
-      await Bun.sleep(600);
-      expect(lp.runs).toHaveLength(1);
-      expect(checks).toBe(0);
-    } finally {
-      await world.close();
-    }
-  },
-  60_000,
-);
+test("a Launchpad that closes while the brain waits between checks of the mark starts no other setup, even once the mark is there", async () => {
+  const world = await executorWorld();
+  let marked = false;
+  let checks = 0;
+  const lp = await launchpad(world, {
+    check: async () => {
+      checks++;
+      return marked;
+    },
+    // A wait that would end on its own within the test: after it, a check
+    // would find the mark and run setup again, unless closing ended it.
+    waitMs: 300,
+  });
+  try {
+    await until(() => lp.runs.length === 1);
+    marked = true;
+    await lp.close();
+    await Bun.sleep(600);
+    expect(lp.runs).toHaveLength(1);
+    expect(checks).toBe(0);
+  } finally {
+    await world.close();
+  }
+}, 60_000);
 
-test.skipIf(!posix)(
-  "a Launchpad that closes while a check of the mark is under way starts no other setup when that check then finds the mark",
-  async () => {
-    const world = await executorWorld();
-    let answer: (marked: boolean) => void = () => undefined;
-    let checks = 0;
-    const lp = await launchpad(world, {
-      check: () =>
-        new Promise<boolean>((resolve) => {
-          checks++;
-          answer = resolve;
-        }),
-      waitMs: 1,
-    });
-    try {
-      await until(() => checks === 1);
-      await lp.close();
-      answer(true);
-      await Bun.sleep(200);
-      expect(lp.runs).toHaveLength(1);
-    } finally {
-      await world.close();
-    }
-  },
-  60_000,
-);
+test("a Launchpad that closes while a check of the mark is under way starts no other setup when that check then finds the mark", async () => {
+  const world = await executorWorld();
+  let answer: (marked: boolean) => void = () => undefined;
+  let checks = 0;
+  const lp = await launchpad(world, {
+    check: () =>
+      new Promise<boolean>((resolve) => {
+        checks++;
+        answer = resolve;
+      }),
+    waitMs: 1,
+  });
+  try {
+    await until(() => checks === 1);
+    await lp.close();
+    answer(true);
+    await Bun.sleep(200);
+    expect(lp.runs).toHaveLength(1);
+  } finally {
+    await world.close();
+  }
+}, 60_000);

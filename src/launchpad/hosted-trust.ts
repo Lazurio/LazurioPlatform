@@ -29,6 +29,9 @@ export type HostedEntry = Readonly<{
 
 const maxCookieHeaderBytes = 16 * 1024;
 
+/** A page never waits longer for Chat's answer. */
+const chatAnswerMs = 1500;
+
 /** The Launchpad part of the handover's `entry.launchpad`, by the rules of
  * the vendored schema (Machines 0.12.93) and kept exactly as written. */
 export function parseHostedEntry(input: unknown): HostedEntry {
@@ -369,6 +372,38 @@ export function createHostedTrust(
       );
       if ("reason" in cookie) return null;
       return readAccount(cookie);
+    },
+    /** Whether the Environment's Chat answers this person now: its own
+     * description, read through the gateway with the same session, so
+     * anything between the person and Chat counts. */
+    async chatAnswers(request: Request, chatOrigin: string): Promise<boolean> {
+      const cookie = selected(request);
+      if ("reason" in cookie) return false;
+      try {
+        const response = await fetcher(
+          `${chatOrigin}/.well-known/t3/environment`,
+          {
+            method: "GET",
+            headers: {
+              cookie: sessionHeader(cookie),
+              accept: "application/json",
+            },
+            redirect: "manual",
+            cache: "no-store",
+            signal: AbortSignal.timeout(chatAnswerMs),
+          },
+        );
+        if (response.status !== 200) {
+          await response.body?.cancel();
+          return false;
+        }
+        const described = (await response.json()) as {
+          environmentId?: unknown;
+        } | null;
+        return typeof described?.environmentId === "string";
+      } catch {
+        return false;
+      }
     },
     async admit(request: Request): Promise<Admission> {
       const cookie = selected(request);

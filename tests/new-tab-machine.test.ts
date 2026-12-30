@@ -157,7 +157,6 @@ test("the Launchpad's own host reads the disk and the processor only on Linux, f
     expect(processNewTabHost({ HOME: "/Users/a" }, platform).system).toBeNull();
   const host = processNewTabHost({ HOME: "relative" }, "linux");
   expect(host.system?.home).toBeNull();
-  if (process.platform !== "linux") return;
   // This Linux: the root's real numbers.
   const disk = await readEnvironmentDisk(host.system ?? null);
   expect(disk?.total).toBeGreaterThan(0);

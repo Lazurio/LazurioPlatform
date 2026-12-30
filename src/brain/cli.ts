@@ -16,7 +16,8 @@ import { type BrainStatus, brainStatus } from "./status";
 
 /** `lazurio brain`: the person's Brain of a Personal Environment (plan
  * LZD-0033 R11a; the Brain, not memory, toward people since task 574), a
- * tool Lazurio looks after like Executor. */
+ * tool Lazurio looks after like Executor, or a coordinator's own
+ * (`./coordinator.ts`). */
 export const brainHelp = `brain status [--json]
   The person's Brain (GBrain) of this Personal Environment, read locally:
   who runs its server (Lazurio, the interim installer, Machines), the
@@ -60,7 +61,13 @@ brain take-over [--json]
   this run: where the takeover does not run (Machines not ready, a unit not
   the installer's, its release not known for sure, the server not answering
   its version), nothing takes the brain over later until its owner runs
-  take-over again. A consent an earlier release recorded counts for nothing.`;
+  take-over again. A consent an earlier release recorded counts for nothing.
+In an Organization's Work Environment or one with automations, the same
+commands look after the Brain of its coordinator, only where the coordinator's
+folder switches it on: ~/Koordinator/coordinator.json names the Organization's
+private repository that keeps its vault,
+{"gbrain":{"repository":{"github_repo":"<organization>/<name>"}}}. There is no
+Buddy to wait for there, and the other agents get no instruction to use it.`;
 
 export type BrainCliContext = CliContext &
   Readonly<{ host?: SetupHost | undefined }>;
@@ -72,6 +79,8 @@ const reasons = {
   "not-operator": "this account is not the Environment's declared operator",
   "not-personal":
     "the person's Brain belongs to a Personal Environment, and this one is not",
+  "coordinator-vault":
+    "~/Koordinator/coordinator.json switches the coordinator's Brain on, but gbrain.repository.github_repo there does not name a repository of this Environment's Organization other than its root",
   "folder-unreadable":
     "the Folder's state cannot be read right now (an update or another change may be writing it); run it again in a moment",
 } as const;

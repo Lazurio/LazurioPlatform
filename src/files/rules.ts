@@ -35,32 +35,15 @@ function forbiddenCharacter(segment: string): boolean {
   }
   return false;
 }
-// Windows refuses these characters, a name that ends in a dot or a space,
-// and the device names (with any extension): `NUL.txt` opens the device.
-const windowsCharacters = /[<>:"|?*]/;
-const windowsDevice =
-  /^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[0-9¹²³]|LPT[0-9¹²³])$/i;
-
 /** Whether one name may appear in a served path: not empty, not `.` or `..`,
  * not hidden (a leading dot: such entries are neither listed nor served),
- * no control character or separator, at most `maxNameBytes`, and on Windows
- * none of the names Windows itself refuses. */
-export function segmentRefusal(
-  segment: string,
-  platform: string,
-): PathRefusal | null {
+ * no control character or separator, at most `maxNameBytes`. */
+export function segmentRefusal(segment: string): PathRefusal | null {
   if (segment === "" || segment === "." || segment === "..")
     return "path-invalid";
   if (segment.startsWith(".")) return "path-hidden";
   if (forbiddenCharacter(segment)) return "path-invalid";
   if (utf8Bytes(segment) > maxNameBytes) return "path-invalid";
-  if (
-    platform === "win32" &&
-    (windowsCharacters.test(segment) ||
-      /[. ]$/.test(segment) ||
-      windowsDevice.test(segment.split(".")[0]?.trimEnd() ?? ""))
-  )
-    return "path-invalid";
   return null;
 }
 
@@ -68,13 +51,13 @@ export type ParsedPath =
   | Readonly<{ segments: readonly string[] }>
   | Readonly<{ refusal: PathRefusal }>;
 
-function checked(segments: readonly string[], platform: string): ParsedPath {
+function checked(segments: readonly string[]): ParsedPath {
   if (segments.length > maxDepth) return { refusal: "path-invalid" };
   let bytes = 0;
   // The first refusal decides, so a hidden name inside an invalid path is
   // still `path-invalid` only when it comes first.
   for (const segment of segments) {
-    const refusal = segmentRefusal(segment, platform);
+    const refusal = segmentRefusal(segment);
     if (refusal !== null) return { refusal };
     bytes += utf8Bytes(segment) + 1;
   }
@@ -85,16 +68,16 @@ function checked(segments: readonly string[], platform: string): ParsedPath {
 /** A relative path as the API and the CLI write it: names separated by `/`,
  * no leading or trailing separator; the empty string is the Documents folder
  * itself. Nothing is decoded: the caller passes the decoded value. */
-export function parseRelativePath(input: string, platform: string): ParsedPath {
+export function parseRelativePath(input: string): ParsedPath {
   if (input === "") return { segments: Object.freeze([]) };
-  return checked(input.split("/"), platform);
+  return checked(input.split("/"));
 }
 
 /** The path of a Files URL after its `/files` prefix (`""`, `"/"` or
  * `"/a/b%20c"`), each segment percent-decoded once. A trailing `/` is
  * ignored; an encoded separator (`%2f`, `%5c`) or a dot segment that
  * survived the URL parser decodes into a refused name. */
-export function parseUrlPath(raw: string, platform: string): ParsedPath {
+export function parseUrlPath(raw: string): ParsedPath {
   if (raw === "" || raw === "/") return { segments: Object.freeze([]) };
   if (!raw.startsWith("/")) return { refusal: "path-invalid" };
   const trimmed = raw.endsWith("/") ? raw.slice(1, -1) : raw.slice(1);
@@ -106,7 +89,7 @@ export function parseUrlPath(raw: string, platform: string): ParsedPath {
       return { refusal: "path-invalid" };
     }
   }
-  return checked(segments, platform);
+  return checked(segments);
 }
 
 // RFC 3986 unreserved characters stay; everything else is percent-encoded,
@@ -194,7 +177,7 @@ const maxKeptExtension = 32;
  * name is never served; an over-long name loses the end of its stem but
  * keeps its extension, with room left for ` (1000)` of `uploadNames`.
  * Nothing usable left: `download`. */
-export function downloadName(suggested: string, platform: string): string {
+export function downloadName(suggested: string): string {
   const last = suggested.normalize("NFC").split(/[/\\]/).pop() ?? "";
   let name = "";
   for (const character of last) {
@@ -219,9 +202,7 @@ export function downloadName(suggested: string, platform: string): string {
       stem.pop();
     name = stem.join("").trimEnd() + extension;
   }
-  return name !== "" && segmentRefusal(name, platform) === null
-    ? name
-    : "download";
+  return name !== "" && segmentRefusal(name) === null ? name : "download";
 }
 
 // Content types by extension for what an office team downloads. Active

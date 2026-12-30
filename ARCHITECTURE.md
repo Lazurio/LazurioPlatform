@@ -14,7 +14,9 @@ section below says so where it applies.
 ## Outcome and invariants
 
 Provide a stable, maintainable product for hundreds of users building their own
-Organizations, on local or hosted environments, including Buddy.
+Organizations in Environments, including Buddy. An Environment is a Linux virtual machine
+on a server; Lazurio is never installed on a person's computer
+([0266](docs/decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio)).
 Removing architectural debt is the purpose; converting JavaScript syntax alone is
 insufficient. **Lazurio Platform** is the chosen public source-available product and
 codebase. Its reviewed source produces Lazurio releases; a source checkout is never the
@@ -93,8 +95,7 @@ The current increment is **foundation + Folder handover pilot, not Environment
 installation**.
 Organization materialization, tools/sign-ins, the first real GitHub Release through the
 product update path and gateway
-integration remain separate qualification gates. Organization conversion remains an
-experimental preview until consumer/rollout qualification. The existing Core schema
+integration remain separate qualification gates. The existing Core schema
 is already authoritative; see [contract convergence](docs/organization-contract.md)
 and [module adoption](docs/module-adoption.md).
 The [tool and sign-in proposal](docs/environment-tools.md) separates explicit local
@@ -172,7 +173,7 @@ for Linux (systemd user services; status and stop also work from the CLI without
 Launchpad, start and preparation do not);
 boundary 4's synchronization of existing repositories is implemented (the
 Launchpad's sweep and `lazurio organization sync`, decision F9's amendment of
-2026-10-24) and boundary 7's typed requests are accepted direction, not implemented; see [module adoption](docs/module-adoption.md#application-lifetime--implemented-for-linux-session-scoped-on-macos),
+2026-10-24) and boundary 7's typed requests are accepted direction, not implemented; see [module adoption](docs/module-adoption.md#application-lifetime),
 [content synchronization](docs/content-sync.md) and
 [workspace presets](docs/workspace-presets.md).
 
@@ -198,14 +199,13 @@ installed executable, not a separate implementation of installation/profile logi
 | 4 | Git access, membership, publication permission | GitHub | Live checks for online mutations through the workspace's provider identity; offline state is not fresh authority |
 | 4 | Planning and delivery status | Owning Organization Mission Control | Links to code and knowledge; no product-local task ledger |
 | 5 | Module-specific preparation, dependencies and database setup | Owning module under its Organization's standard | Explicit module preparation through the shared core; read-only status never provisions or repairs |
-| 5 | Running app processes | Linux with a reachable user service manager: systemd, as transient user services (implemented). macOS and everywhere else: the session-scoped guarded process group of the Launchpad. One `ApplicationRunner` seam, selected explicitly | One owner per application, identity and state queried from that owner (`InvocationID`, control group), never from saved PIDs; a Launchpad exit never stops a service-owned application and a Launchpad crash never blocks operating it (coordination by a kernel lock that dies with its holder; the retained transactional lock covers dependency preparation only); bounded preparation subprocesses stay with the guarded-process owner; reboot persistence is a separate explicit setting, not built |
+| 5 | Running app processes | With a reachable user service manager: systemd, as transient user services (implemented). Without one: the session-scoped guarded process group of the Launchpad. One `ApplicationRunner` seam, selected explicitly | One owner per application, identity and state queried from that owner (`InvocationID`, control group), never from saved PIDs; a Launchpad exit never stops a service-owned application and a Launchpad crash never blocks operating it (coordination by a kernel lock that dies with its holder; the retained transactional lock covers dependency preparation only); bounded preparation subprocesses stay with the guarded-process owner; reboot persistence is a separate explicit setting, not built |
 | 6 | Machine identity, gateway and admission | The hosting engine | Read-only handover; Launchpad revalidates the browser session at the gateway's configured auth endpoint (accepted direction) |
 | 7 | Service-user identity and managed requests | Lazurio Account and Dashboard, optional | Typed requests with an expected local revision; conflict on concurrent local change |
 | — | Secrets and provider recovery | Existing credential/provider custody | Reference/operation proof only; no secret material in manifests or logs |
 
 Installed executable location uses OS-standard per-user data/install conventions;
-the target Lazurio Folder remains `<home>/Lazurio`. The release activation mechanism
-must work on native Windows without assuming executable overwrite or POSIX symlinks.
+the target Lazurio Folder remains `<home>/Lazurio`.
 Detailed physical layout is an installer-slice decision, constrained by these owners.
 
 Platform developers use a separate source checkout. The canonical repository was renamed
@@ -224,7 +224,7 @@ Program selection and Lazurio Folder selection are independent; source edits
 are never live.
 
 Local operation exclusion has one owner-bound persistent lock inode. The
-development APFS/ext4 adapter holds native kernel exclusion through the pinned
+development ext4 adapter holds native kernel exclusion through the pinned
 runtime, so process death releases exclusion without deleting evidence or guessing
 from a PID. CLI, Launchpad and installation retain their existing owner boundaries.
 Dependency operations retain the earlier blocking protocol until surviving-writer
@@ -282,16 +282,16 @@ state. Existing databases must not be replaced with empty or test data to make a
 pass. Module scripts remain authorized code execution, not a sandbox or a self-certified
 proof of success; observable readiness and functional qualification are still required.
 
-Application lifetime — implemented for Linux: long-running module applications are
+Application lifetime: long-running module applications are
 owned by the OS service manager (transient systemd user services generated from
 validated declarations), so Start survives a Launchpad restart — demonstrated for a
 graceful and a killed Launchpad. Survival across a product activation is the purpose
 and is not yet exercised. Bounded preparation
-subprocesses keep the guarded-process ownership; macOS keeps session-scoped
-applications; no Lazurio supervisor is built. Reboot persistence, lingering and
-launchd are not built. This changes the session semantics of upstream decision 0137
+subprocesses keep the guarded-process ownership; without a user service manager
+applications stay session-scoped; no Lazurio supervisor is built. Reboot persistence
+and lingering are not built. This changes the session semantics of upstream decision 0137
 and the upstream amendment is still open; see
-[module adoption](docs/module-adoption.md#application-lifetime--implemented-for-linux-session-scoped-on-macos).
+[module adoption](docs/module-adoption.md#application-lifetime).
 
 The shared core owns scope checks, sequencing, cancellation, coordination of process
 ownership and consistent results. Conflicting preparation/install/start/update operations share the
@@ -310,17 +310,17 @@ exception as a permanent new-runtime compatibility mechanism.
 
 Qualify one representative application first, then a second application with a separate
 Repository DB so that a simple web app does not hide dependency complexity. For each,
-run the complete journey through both interfaces on an isolated local Mac copy, then
-on clean local macOS and Linux VMs, without waiting for CI. Use nonproduction test data
+run the complete journey through both interfaces
+on clean local Linux VMs, without waiting for CI. Use nonproduction test data
 and no live customer checkouts or personal credentials. The DB case covers both successful
 explicit preparation from the missing-DB state and failed preparation without false
 readiness. Reset test environments to a known clean state for repeatable runs.
 
-Add further modules only after both candidates pass these host and VM journeys. Record
+Add further modules only after both candidates pass these journeys. Record
 other differences without automatically expanding implementation scope; address current
 milestone blockers first. Record exact source/artifact revisions, scenario outcomes and
 evidence rather than declaring support from a plan or compilation. These are acceptance
-requirements, not a claim of completed tests. Windows, other supported architectures,
+requirements, not a claim of completed tests. Other supported architectures,
 signed distribution and release qualification remain subsequent required gates.
 
 ### Deliberately open implementation details
@@ -412,14 +412,13 @@ open and outside this public architecture.
 
 ## Environment composition
 
-Confirmed launch minimum: compose Windows local human use, macOS local human use,
-remote human use on a virtual Machine, and Buddy on a virtual Machine from one shared
-Folder foundation, not four separately maintained templates. Compose the execution
-Machine's detected OS (Windows/Linux/macOS), local versus remote use, purpose and
-language. A Windows client accessing Linux configures the Linux execution environment.
+Compose a person's work, a Team's work and Buddy, each in an Environment on a Linux
+virtual machine, from one shared Folder foundation, not from separately maintained
+templates. A person's computer, whatever its system, is a client that reaches the
+Environment and never carries one ([0266](docs/decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio)).
 Remote use is an access context, not a permission grant or a relocation operation.
 
-Each of the four launch journeys must support Czech and English for generated agent
+Each of these must support Czech and English for generated agent
 instructions and Lazurio UI. Language changes do not rename Folder paths or translate
 Organization/Personalspace content. All variants preserve the same logical Folder layout
 and existing working paths during migration; absolute home paths may differ by OS.
@@ -429,7 +428,7 @@ or promise every possible combination. It does not grant access to private Perso
 
 | Axis | Meaning | Does not mean |
 | --- | --- | --- |
-| Platform | Detected OS, architecture, supported ABI and capabilities | Linux is Buddy; Windows is nontechnical |
+| Platform | Detected OS, architecture, supported ABI and capabilities | Linux is Buddy |
 | Purpose | Human work, Buddy acting for a user, or automated work in an Environment (decision 0156) | Organization role or permission |
 | Expertise | Domain methods and task competence, e.g. senior marketing specialist | Proven quality from a senior label |
 | Collaboration / proactivity | Responsive drafts or proactive coordination within mandate | A persistent runtime, automatic access, merge or release authority |
@@ -480,15 +479,20 @@ hosting envelope must cover files, process control, credentials, network and
 recovery; a parent operator remains a higher compromise domain. No Machine registry
 or alternate ACL is added by this proposal.
 
-## Coordinator collaboration contract
+## Collaboration contract
 
 The default behavior understands the requested outcome, identifies authority and
 scope, decides what to do locally and what to delegate, supplies sufficient bounded
 context, follows progress, independently verifies returned artifacts and completes
 the task or names a concrete blocker. Delegation is not completion.
 
+This is one rule in the generated `AGENTS.md`, not a profile choice: a Chat finishes
+its own task, may use subagents and verifies their result, and starts no new Chats
+unless the user asks for it there. A person or Buddy starts them and, where one runs,
+the Chat Coordinator.
+
 The working profile is defined per Machine, not globally per user. One
-user may use a developer/coordinator profile on one Machine and an everyday
+user may use a developer profile on one Machine and an everyday
 assistant profile on another. OS does not choose behavior. CLI/UI changes affect
 only the selected local installation; there is no automatic sync, global override
 engine or central Machine registry. Explicit profile import/copy may be considered
@@ -593,50 +597,13 @@ Marketplace is primarily comparison and selection; personalization uses the same
 Machine-local settings/generation path. [Measurement](docs/profile-evidence.md) keeps
 controlled benchmarks separate from optional field evidence. [Hosted assistance](docs/hosted-assistance.md)
 defines advice, draft execution and publication without a second Organization authority.
-Neither future capability exists in the proof. Commercial strategy stays with its owning
+Commercial strategy stays with its owning
 Organization; this public source contains the complete generic technical boundaries.
 
-## Maker's first use
+## First use
 
-Accepted entry journey: obtain the small CLI utility, select a community-tested
-profile, create a Lazurio Environment and use an existing Codex or Claude Code installation
-with the maker's own model access. First value is transferring a versioned working
-method/persona into an agent already in use. An Organization, hosted environment or
-platform credits are not prerequisites. Empty Organization discovery is a valid
-initial state, not an onboarding failure. The CLI profile selection and generation
-use the same settings owner; a full marketplace backend is not needed for this path.
-Exact packaging and profile acquisition UI remain proposals. A profile transfers
-instructions, not proven competence or identical capabilities across harnesses.
-Codex and Claude Code are the initial supported consumers; others are future extensions.
-
-First work may use the user's own files or personal repositories in their own
-Personalspace. No Organization or Open Connector is required; external integrations
-are optional through supported tools and the applicable access boundary. Company
-repositories still belong to their Organization; another user's Personalspace
-is never an onboarding fixture or import source.
-
-## Technical founder: local preparation before GitHub
-
-Both local entries are first-version priorities. The founder can prepare a useful local
-organization/project with modules and Git history before creating or connecting a GitHub
-account. [F6](docs/decisions.md#f6--two-priority-local-entry-journeys) explicitly proposes
-how this accepted requirement changes the current Organization=GitHub model: owner-local
-project preparation is distinct from a provider-bound Organization, with no invented
-membership, roles or second ACL. The exact schema and canonical amendment remain pending;
-this foundation does not implement either state or mutate existing installations.
-
-Discovery starts by identifying the selected local scope. Maker Personalspace and
-owner-local project work do not require a provider login. Connected Organization work
-uses the live provider probe described above. CLI, Launchpad and Doctor share the same
-binding-aware manifest/lifecycle contract: absent GitHub in an intentionally local project
-is not a readiness failure, while a connected target with missing access remains denied.
-Module local use validates ownership, license, manifest and required capabilities; remote
-operations additionally require actual provider rights. A template cannot silently attach
-a remote, enable hosting, grant access or start a paid service.
-
-Explicit later binding inventories all affected local repos and work, previews exact
-remote destinations/visibility and preserves history and files. Nonempty remote conflicts,
-wrong accounts, revocation and partial completion have recovery gates in F6 and acceptance.
-There is one project data owner throughout; connecting GitHub neither unlocks local code
-nor deploys an app. Continued local use is allowed; team collaboration remains under the
-connected provider contract rather than local role emulation.
+A person's first use starts in their Environment
+([0201](docs/decision-register.md#0201--environment-onboarding-the-basics-first-ai-first-cli-sign-in-in-the-environment-browser-and-a-lasting-lazurio-sign-in)).
+The two local entry journeys on a person's own computer, a maker's profile and a founder's
+preparation without GitHub, ended with [0266](docs/decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio);
+[F6](docs/decisions.md#f6--two-priority-local-entry-journeys) keeps them as history.

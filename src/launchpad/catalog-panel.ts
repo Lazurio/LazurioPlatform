@@ -35,8 +35,6 @@ import {
   type AppsSharedSection,
   type AppsTab,
   type AppsTile,
-  applicationOrganization,
-  applicationSection,
   appsHeading,
   appsHomeParts,
   appsScope,
@@ -52,6 +50,7 @@ import {
   moduleName,
   moduleStone,
   type NewModuleOffer,
+  ownerApplications,
   type PersonalStart,
   type SharedApplicationTile,
   type ShareHere,
@@ -86,6 +85,7 @@ import {
 } from "./catalog-view";
 import type { PublicEntry } from "./chat";
 import type { PromptLink } from "./chat-view";
+import { element, svg } from "./elements";
 import { favoritesKey, parseFavorites, toggleFavorite } from "./favorites";
 import type { SetupAction, SetupLine } from "./first-run";
 import type { MessageKey } from "./messages";
@@ -335,25 +335,6 @@ export function createCatalogPanel(
   // (lifecycleShown).
   let refusedOpen: RefusedOpen | null = null;
 
-  const element = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className?: string,
-    content?: string,
-  ): HTMLElementTagNameMap[K] => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (content !== undefined) node.textContent = content;
-    return node;
-  };
-  const svg = (name: string, className = "icon") => {
-    const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    node.setAttribute("class", className);
-    node.setAttribute("aria-hidden", "true");
-    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    use.setAttribute("href", `#i-${name}`);
-    node.append(use);
-    return node;
-  };
   const routeLink = (href: string, className: string, content?: string) => {
     const link = element("a", className, content);
     link.href = href;
@@ -1405,28 +1386,18 @@ export function createCatalogPanel(
     emptyShown = false;
     const setup = options.setupLine();
     if (setup !== null) parts.push(setupLineNode(setup));
-    // Before the first checkout the hosted shell still names its owner
-    // first. Never choose an Organization from the viewer's account list.
-    const here = options.here();
-    const ownerSlug =
-      here?.kind === "work" || here?.kind === "team"
-        ? here.organizations[0]
-        : undefined;
-    if (group === null && ownerSlug && account) {
-      const own = applicationSection(
-        {
-          slug: applicationOrganization(ownerSlug, options.dashboard),
-          list: account.applications,
-        },
-        [],
+    if (group === null) {
+      const own = ownerApplications(
+        options.here(),
+        account?.applications ?? null,
+        options.dashboard,
         copy,
       );
-      if (own) return [...parts, section(own, null, false, null)];
-    }
-    if (group === null)
+      if (own) return [...parts, section(own.section, null, false, null)];
       return setup === null
         ? [element("p", "callout", copy.catalogEmpty)]
         : parts;
+    }
     if (
       !group.organization.executable &&
       group.organization.reason !== undefined

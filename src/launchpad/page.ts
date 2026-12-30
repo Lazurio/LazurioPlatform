@@ -184,16 +184,30 @@ export const pageRoutes = {
   ...guideVideoRoutes,
 };
 
+/** Routes an inner listener serves beside the page's own. */
+export type PageRoutes = Readonly<
+  Record<
+    string,
+    (
+      request: Request & Readonly<{ params: Readonly<Record<string, string>> }>,
+    ) => Response | Promise<Response>
+  >
+>;
+
 // A private unix socket under a fresh private temporary directory: no ambient
 // HTTP proxy of the process environment (HTTP_PROXY, ALL_PROXY) can stand in
 // for it, and nothing else on the Machine can reach it by port.
-async function pageSocket(prefix: string, version?: string) {
+async function pageSocket(
+  prefix: string,
+  version?: string,
+  more: PageRoutes = {},
+) {
   const directory = await mkdtemp(join(tmpdir(), prefix));
   const socket = join(directory, "page.sock");
   const server = Bun.serve({
     unix: socket,
     development: false,
-    routes: pageRoutes,
+    routes: { ...pageRoutes, ...more },
     fetch: (request) =>
       version !== undefined &&
       new URL(request.url).pathname === "/health" &&
@@ -229,9 +243,10 @@ export async function privatePage<T>(
 
 /** The inner listener of a Launchpad whose page is served only after an
  * admission: the caller proxies a GET to it once the request is admitted, so
- * nothing answers an unadmitted browser — not even the shell. */
-export async function serveShell() {
-  const page = await pageSocket("lazurio-shell-");
+ * nothing answers an unadmitted browser — not even the shell. `more` is what
+ * only that Launchpad has: the screens of the Platform's web (web.ts). */
+export async function serveShell(more: PageRoutes = {}) {
+  const page = await pageSocket("lazurio-shell-", undefined, more);
   return {
     /** The page or an asset for `path` (with its query), as the browser
      * asked for it. */

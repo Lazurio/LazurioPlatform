@@ -19,8 +19,8 @@ Before you file:
 
 ## Environment
 
-- Kind: your computer (macOS, Windows, Linux) or a Remote Environment
-- OS and architecture:
+- Kind of Environment (Personal, Work, Team or Autonomous):
+- Linux distribution and architecture:
 - Lazurio version (`lazurio update status --json`: running, active and latest):
 - Folder template revision (first lines of the generated `AGENTS.md`):
 - Other relevant tool versions (Git, `gh`, Bun):

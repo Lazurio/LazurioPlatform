@@ -157,7 +157,7 @@ where the [Team entry check](environment-access.md#identity-network-and-entry-ar
 removes the linked-account condition for assignment and entry to Work,
 Autonomous, Team and Sensitive Environments. It remains for Personal
 Environments. The exception for Personal Environments outside all
-Conglomerates' tailnets (entry with a Lazurio account alone) is still planned. The onboarding description in [0207](decision-register.md#0207--people-see-three-kinds-of-environment-buddy-names-the-personal-product)
+Conglomerates' tailnets (entry with a Lazurio account alone) is still planned. The onboarding description in [0207](decision-register.md#0207--environment-kinds-and-the-personal-product-buddy)
 reflects the earlier requirement.
 
 **First task in Chat.** An admitted member can [start a task under 0201](decision-register.md#0201--environment-onboarding-the-basics-first-ai-first-cli-sign-in-in-the-environment-browser-and-a-lasting-lazurio-sign-in)

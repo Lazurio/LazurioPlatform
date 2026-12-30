@@ -60,6 +60,12 @@ slot). They are noted for every app that is read, a tool of the Environment
 (`"application": false`) included. They do not lower the verdict, and none
 found is no proof: whether the data stay in `<module>-data` is the review's.
 
+**A warning** (`warnings` in the JSON, `warn` in the text) says that the Bun
+the App pins is not the Environment's Bun, on which it runs here (decision
+0267): what was tried here is then not what the production version runs on. It
+names the two values to set and does not lower the verdict. Where there is no
+`~/.local/bin/bun`, as in CI, there is nothing to compare with.
+
 ## Before people see it
 
 None of the three parts says whether a person finds their way in the

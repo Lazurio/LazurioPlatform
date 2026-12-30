@@ -30,21 +30,11 @@ export type LockAttempt = (
 
 let library: ReturnType<typeof load> | undefined;
 function load() {
-  if (process.platform !== "darwin" && process.platform !== "linux")
+  if (process.platform !== "linux")
     throw new Error("Unqualified lock platform");
   const flock = { args: ["i32", "i32"], returns: "i32" } as const;
-  // Address of the calling thread's errno; the symbol differs per libc.
+  // Address of the calling thread's errno.
   const errno = { args: [], returns: "ptr" } as const;
-  if (process.platform === "darwin") {
-    const native = dlopen("/usr/lib/libSystem.B.dylib", {
-      flock,
-      __error: errno,
-    });
-    return {
-      flock: native.symbols.flock,
-      errnoAddress: native.symbols.__error,
-    };
-  }
   const native = dlopen("libc.so.6", { flock, __errno_location: errno });
   return {
     flock: native.symbols.flock,
@@ -52,12 +42,9 @@ function load() {
   };
 }
 
-// EINVAL, ENOLCK and ENOTSUP/EOPNOTSUPP of the two qualified platforms: errno
-// values that mean "this filesystem cannot flock", never "someone holds it".
-const unsupportedErrno: Readonly<Record<string, readonly number[]>> = {
-  darwin: [22, 77, 45, 102],
-  linux: [22, 37, 95],
-};
+// EINVAL, ENOLCK and ENOTSUP: errno values that mean "this filesystem cannot
+// flock", never "someone holds it".
+const unsupportedErrno: readonly number[] = [22, 37, 95];
 
 // One non-blocking exclusive `flock`. Every failure that is not provably
 // "unsupported" stays `contended`: a misread errno can at worst become a
@@ -67,16 +54,11 @@ export const tryLockDescriptor: LockAttempt = (descriptor) => {
   if (library.flock(descriptor, 2 | 4) === 0) return "locked";
   const address = library.errnoAddress() as Pointer | null;
   const errno = address === null ? 0 : read.i32(address, 0);
-  return (unsupportedErrno[process.platform] ?? []).includes(errno)
-    ? "unsupported"
-    : "contended";
+  return unsupportedErrno.includes(errno) ? "unsupported" : "contended";
 };
 
-function closeOnExec() {
-  if (process.platform === "darwin") return 0x01000000;
-  if (process.platform === "linux") return 0x80000;
-  throw new Error("Unqualified lock platform");
-}
+// O_CLOEXEC, which node:fs constants do not carry.
+const closeOnExec = 0x80000;
 
 // The descriptor IS the lock. A handle that became unreachable would be closed by
 // garbage collection and silently release it, so held handles stay rooted here.
@@ -119,7 +101,7 @@ export async function acquireFileLock(
       ? constants.O_RDONLY | constants.O_NONBLOCK
       : constants.O_RDWR | constants.O_CREAT) |
     constants.O_NOFOLLOW |
-    closeOnExec();
+    closeOnExec;
   const deadline = now() + options.timeoutMs;
   for (;;) {
     const handle = await open(path, flags, 0o600);

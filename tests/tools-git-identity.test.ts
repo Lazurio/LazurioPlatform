@@ -18,7 +18,7 @@ import { runChild } from "./fixtures/run-child";
 // configuration under a temporary home (its system configuration is
 // `$HOME/system.gitconfig`, never the runner's).
 
-const usable = process.platform !== "win32" && realGit !== null;
+const usable = realGit !== null;
 
 const noreply = "583231+octocat@users.noreply.github.com";
 

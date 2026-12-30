@@ -164,6 +164,9 @@ describe("Buddy GEN4's turn, as his T3 Code says it", () => {
       "0.1.11-lazurio.1",
       "0.2.0-lazurio.1",
       "1.0.0-lazurio.1",
+      // From 1.0.0 on Lazurio Chat has a number of its own.
+      "1.0.0",
+      "1.0.1",
     ]) {
       const stand = t3({ signal: noThread, runtime: server(version) });
       expect(await ask(stand)).toBe("idle");

@@ -1,4 +1,4 @@
-import { mkdir, readFile, readlink, realpath } from "node:fs/promises";
+import { mkdir, readFile, readlink, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { writeDurableFile } from "../update/durable-file";
 import { layout } from "../update/layout";
@@ -18,8 +18,27 @@ import { browserBounds } from "./contract/pure";
 import { isGithubLogin } from "./people/cookies";
 import {
   browserExtensionDigest,
+  browserExtensionDirectory,
+  browserExtensionIdOf,
   writeBrowserExtension,
+  writtenExtensionVersion,
 } from "./people/extension";
+import {
+  packagedExtensionDigest,
+  packagedExtensionId,
+  writePackagedExtension,
+  writtenPackageVersion,
+} from "./people/extension-package";
+import {
+  type BrowserBuild,
+  browserProfileDirectory,
+  lockBrowser,
+  profileCopies,
+  profileCopyDays,
+  removeOldProfileCopies,
+} from "./profile";
+
+export { type BrowserBuild, browserProfileDirectory };
 
 /** The Environment browser of a Remote Environment (root decision 0191,
  * decisions F38 and F39): one virtual screen, one Chromium with one
@@ -53,13 +72,6 @@ const displaySocket = "/tmp/.X11-unix/X1";
  * it reaches every sign-in of the Environment. The contract's
  * (`browserBounds.devtoolsPort`, F50 C14). */
 export const browserCdpPort = browserBounds.devtoolsPort;
-
-/** The persistent profile, outside the Folder (which refuses foreign
- * entries) and outside the install base (product, not the person's state):
- * the Environment's sign-ins (0191 point 1). Wiping it is the hand-over's
- * step when a Work Environment passes to another person (0191 point 10). */
-export const browserProfileDirectory = (home: string) =>
-  join(home, ".local", "share", "lazurio-browser", "profile");
 
 /** The virtual screen; no window grows past it. */
 export const browserScreenSize = Object.freeze({ width: 1920, height: 1080 });
@@ -134,17 +146,21 @@ export function browserResolverRule(local: BrowserLocalEntry): string {
   return `MAP *.${local.base} ${target},MAP ${local.base} ${target}`;
 }
 
-/** The browser's flags: `browserFlags`, and with the loopback entry its
- * resolver rule. Without it they are exactly `browserFlags`. */
+/** The browser's flags: `browserFlags`, for the ordinary Chrome without those
+ * that load an unpacked extension, and with the loopback entry its resolver
+ * rule. */
 export function browserLaunchFlags(
   local?: BrowserLocalEntry,
+  build: BrowserBuild = "testing",
 ): readonly string[] {
-  return local === undefined
-    ? browserFlags
-    : Object.freeze([
-        ...browserFlags,
-        `--host-resolver-rules=${browserResolverRule(local)}`,
-      ]);
+  return Object.freeze([
+    ...browserFlags.filter(
+      (flag) => build === "testing" || !unpackedExtensionFlags.includes(flag),
+    ),
+    ...(local === undefined
+      ? []
+      : [`--host-resolver-rules=${browserResolverRule(local)}`]),
+  ]);
 }
 
 /** One flag as a word of the unit's `sh -c '…'`: as it is, or in double
@@ -163,6 +179,41 @@ const chromeCandidates = [
   "%h/.agent-browser/browsers/chrome-*/chrome",
   "%h/.agent-browser/browsers/chrome-*/chrome-linux64/chrome",
 ];
+
+/** The ordinary Chrome of Google's package `google-chrome-stable`: the program
+ * itself, not its wrapper `google-chrome`, so Chrome is the unit's main
+ * process. The package brings its own AppArmor profile for this path. */
+export const ordinaryChrome = "/opt/google/chrome/chrome";
+
+/** First line of the browser's unit for the ordinary Chrome, and so the one
+ * place that says which build an Environment runs. On purpose it is not
+ * `unitMarker`: a Lazurio from before this build takes the unit for someone
+ * else's and leaves it alone. After a return to such a version it would
+ * otherwise start its older Chrome for Testing over this profile, which
+ * deletes data the newer Chrome wrote and signs its Google accounts out
+ * (measured, #978). */
+const ordinaryChromeMarker =
+  "# Written by `lazurio install` for the ordinary Chrome; rewritten by it, so edit a drop-in instead.";
+
+/** Which build a browser unit runs; null for a unit someone else wrote. */
+export const browserBuildOf = (unit: string): BrowserBuild | null =>
+  unit.startsWith(ordinaryChromeMarker)
+    ? "chrome"
+    : unit.startsWith(unitMarker)
+      ? "testing"
+      : null;
+
+/** How the ordinary Chrome stops. A stop of the unit signals every process at
+ * once, and Chrome then loses what it kept in memory: the cookies and the
+ * storage of about the last 30 s. So only the main process is asked, and the
+ * stop waits, 8 s at most, while the others write and end on their own
+ * (measured on 159, #978: nothing lost in 5 of 5 stops, 0.2 s each). */
+const ordinaryChromeStop = [
+  '[ -z "$$MAINPID" ] || kill -TERM "$$MAINPID"',
+  "g=/sys/fs/cgroup$$(cut -d: -f3 /proc/self/cgroup)/cgroup.procs",
+  "i=0",
+  'while [ $$i -lt 80 ] && grep -qs ^chrome $$(sed "s,.*,/proc/&/comm," "$$g"); do i=$$((i+1)); sleep 0.1; done',
+].join("; ");
 
 /** Where Chrome keeps the last session of the profile's one user (`Default`),
  * in the unit's `%h` form: the tabs it reopens when it starts. */
@@ -244,6 +295,35 @@ const browserMemoryBudget = Object.freeze([
   "OOMScoreAdjust=250",
 ]);
 
+/** What keeps Chrome in its unit, so the budget above holds. At its start
+ * Chrome asks the user manager for a scope of its own
+ * (`app-org.chromium.Chromium-<pid>.scope`, the ordinary Chrome
+ * `app-com.google.Chrome-<pid>.scope`) and moves there: Chrome for Testing
+ * 156 its main process, 159 every process (measured, #978). The unit's memory
+ * limit, the memory pressure the view reads and the memory Přehled shows do
+ * not reach that scope. These drop-ins for the scopes' prefixes make the
+ * manager refuse them: Chrome logs the refusal and stays in the unit. A
+ * browser that an agent starts for itself asks for the same name, so it stays
+ * in the agent's own group and under the agents' limit. */
+const browserScopeDropIns = [
+  "app-org.chromium.Chromium-.scope.d",
+  "app-com.google.Chrome-.scope.d",
+].map((directory) => join(directory, "50-lazurio.conf"));
+const browserScopeRefusal = [
+  unitMarker,
+  "[Unit]",
+  "RefuseManualStart=yes",
+  "",
+].join("\n");
+
+/** What loads the extension into Chrome for Testing. The ordinary Chrome
+ * ignores `--load-extension`: it gets the same extension packed, by a managed
+ * policy (`people/extension-package.ts`). */
+const unpackedExtensionFlags: readonly string[] = [
+  "--load-extension=%h/.local/share/lazurio-browser/extension",
+  "--disable-features=DisableLoadExtensionCommandLineSwitch",
+];
+
 /** Chrome's flags, one per line of the docs (decisions F38 and F39):
  * - the persistent profile and loopback DevTools;
  * - no first-run or default-browser questions, nobody answers them;
@@ -257,12 +337,14 @@ const browserMemoryBudget = Object.freeze([
  * - permission prompts are denied, never shown where nobody sees them;
  * - the Lazurio extension (a window per tab, passkeys declined), with the
  *   feature that turns `--load-extension` off in branded builds disabled;
- * - WebMCP: a page may register its tools (`document.modelContext` in Chrome
- *   156) and an agent lists and calls them over DevTools (`agent-browser
- *   webmcp list|invoke`). Chrome for Testing has both only behind these two
- *   features, which agent-browser turns on only for a Chrome it starts
- *   itself, never for this one on port 9222. A tool runs in its page with
- *   that page's session, so it gives an agent speed, not rights. */
+ * - WebMCP: a page may register its tools (`document.modelContext`) and an
+ *   agent lists and calls them over DevTools (`agent-browser webmcp
+ *   list|invoke`). Chrome has both only behind these features, which
+ *   agent-browser turns on only for a Chrome it starts itself, never for this
+ *   one on port 9222. The page's part is `WebMCPTesting` up to Chrome 156 and
+ *   `WebMCP` from 157 on; Chrome ignores the name it does not have (measured
+ *   on 156, 157, 158 and 159, #978). A tool runs in its page with that page's
+ *   session, so it gives an agent speed, not rights. */
 export const browserFlags = Object.freeze([
   "--user-data-dir=%h/.local/share/lazurio-browser/profile",
   `--remote-debugging-port=${browserCdpPort}`,
@@ -277,9 +359,8 @@ export const browserFlags = Object.freeze([
   // contract's page area in its window (`browserBounds`, F50 C14).
   `--window-size=${browserBounds.window.width},${browserBounds.window.height}`,
   "--deny-permission-prompts",
-  "--load-extension=%h/.local/share/lazurio-browser/extension",
-  "--disable-features=DisableLoadExtensionCommandLineSwitch",
-  "--enable-features=WebMCPTesting,DevToolsWebMCPSupport",
+  ...unpackedExtensionFlags,
+  "--enable-features=WebMCP,WebMCPTesting,DevToolsWebMCPSupport",
 ]);
 
 /** The screen: Xvfb on `:1`, no TCP. `Type=simple` and a start that waits
@@ -332,13 +413,14 @@ export function browserLocaleText(locale: BrowserLocale | null): string {
   ].join("\n");
 }
 
-/** The browser: the newest Chrome for Testing, headed on the screen, `exec`
- * so Chrome is the unit's main process. Bound to the screen; restarted
- * whenever it ends (a person closing the last window included), except when
- * there is no Chrome to run. The extension's digest is part of the text, so
- * a new extension is a changed unit, which restarts the browser. Its text
- * names no size of the Environment: each start computes the browser's memory
- * limit (`browserMemoryBudget`), so a resize changes no unit.
+/** The browser: the newest Chrome for Testing or the ordinary Chrome
+ * (`BrowserBuild`), headed on the screen, `exec` so Chrome is the unit's main
+ * process. Bound to the screen; restarted whenever it ends (a person closing
+ * the last window included), except when there is no Chrome to run. The
+ * extension's digest is part of the text, so a new extension is a changed
+ * unit, which restarts the browser. Its text names no size of the
+ * Environment: each start computes the browser's memory limit
+ * (`browserMemoryBudget`), so a resize changes no unit.
  *
  * It starts without the tabs of the last session (root decision 0195 point
  * 4). Chrome for Testing reopens them by itself on Linux: after a clean exit,
@@ -350,16 +432,22 @@ export function browserLocaleText(locale: BrowserLocale | null): string {
  * the Environment's sign-ins, stays. Optional (`-`): should the removal ever
  * fail, a browser with old tabs is better than none. Threads open their
  * windows again with `lazurio browser window`. */
-export function renderBrowserUnit(local?: BrowserLocalEntry): string {
+export function renderBrowserUnit(
+  local?: BrowserLocalEntry,
+  build: BrowserBuild = "testing",
+): string {
+  const ordinary = build === "chrome";
   const command = [
-    `b=$$(ls -d ${chromeCandidates.join(" ")} 2>/dev/null | sort -V | tail -n 1)`,
+    ordinary
+      ? `b=${ordinaryChrome}`
+      : `b=$$(ls -d ${chromeCandidates.join(" ")} 2>/dev/null | sort -V | tail -n 1)`,
     '[ -x "$$b" ] || exit 78',
     // The language from the environment file (`browserLocaleFile`), English
     // without one; `$$` keeps the expansion for the shell.
-    `exec "$$b" ${browserLaunchFlags(local).map(shellWord).join(" ")} --lang="$\${LAZURIO_BROWSER_LANG:-en-US}" --accept-lang="$\${LAZURIO_BROWSER_ACCEPT_LANG:-en-US,en}" about:blank`,
+    `exec "$$b" ${browserLaunchFlags(local, build).map(shellWord).join(" ")} --lang="$\${LAZURIO_BROWSER_LANG:-en-US}" --accept-lang="$\${LAZURIO_BROWSER_ACCEPT_LANG:-en-US,en}" about:blank`,
   ].join("; ");
   return [
-    unitMarker,
+    ordinary ? ordinaryChromeMarker : unitMarker,
     "[Unit]",
     "Description=Lazurio Environment browser: one Chromium shared by the Environment's agents",
     `BindsTo=${displayUnit}`,
@@ -368,10 +456,13 @@ export function renderBrowserUnit(local?: BrowserLocalEntry): string {
     "[Service]",
     "Type=simple",
     `Environment=DISPLAY=${browserDisplay}`,
-    `Environment=LAZURIO_BROWSER_EXTENSION=${browserExtensionDigest}`,
+    // What the package's wrapper tells Chrome: its release channel.
+    ...(ordinary ? ["Environment=CHROME_VERSION_EXTRA=stable"] : []),
+    `Environment=LAZURIO_BROWSER_EXTENSION=${ordinary ? packagedExtensionDigest : browserExtensionDigest}`,
     `EnvironmentFile=-%h/${browserLocaleFile}`,
     `ExecStartPre=-/bin/rm -rf ${browserSessionsDirectory}`,
     `ExecStart=/bin/sh -c '${command}'`,
+    ...(ordinary ? [`ExecStop=-/bin/sh -c '${ordinaryChromeStop}'`] : []),
     "Restart=always",
     "RestartSec=3",
     "RestartPreventExitStatus=78",
@@ -427,10 +518,11 @@ export function renderBrowserViewUnit(
 export function renderBrowserUnits(
   entry: BrowserEntry,
   selector: string,
+  build: BrowserBuild = "testing",
 ): Readonly<Record<BrowserUnit, string>> {
   return Object.freeze({
     [displayUnit]: renderDisplayUnit(),
-    [browserUnit]: renderBrowserUnit(entry.local),
+    [browserUnit]: renderBrowserUnit(entry.local, build),
     [browserViewUnit]: renderBrowserViewUnit(entry, selector),
   });
 }
@@ -447,55 +539,110 @@ export type EnvironmentBrowser =
   | Readonly<{ state: "skipped-not-declared" }>
   /** A unit of one of these names the installer did not write. */
   | Readonly<{ state: "foreign-unit"; unit: BrowserUnit; next: string }>
-  | Readonly<{
-      state: "failed";
-      step: "unit" | "reload" | "enable" | "start";
-      next: string;
-    }>;
+  | Readonly<{ state: "failed"; step: BrowserUnitsStep; next: string }>;
+
+/** Where the installer stopped; `lock` when another command works with the
+ * browser (`lockBrowser`) and did not end in time. */
+type BrowserUnitsStep = "lock" | "unit" | "reload" | "enable" | "start";
 
 const foreignNext = (unit: BrowserUnit) =>
   `A unit ${unit} that lazurio install did not write is left unchanged, so the Environment browser is not set up. To have lazurio install manage it, remove that file and run the same install again.`;
 const failedNext = `The Environment browser is not set up to start with this Environment; the Launchpad is not affected. Read systemctl --user status ${browserUnits.join(" ")}, then run the same install again.`;
+const busyNext =
+  "Another command is changing the Environment browser now, so this one left it alone. Run the same install again when that command ends.";
 
 export const environmentBrowserFailed = (
-  step: "unit" | "reload" | "enable" | "start",
+  step: BrowserUnitsStep,
 ): EnvironmentBrowser =>
-  Object.freeze({ state: "failed", step, next: failedNext });
+  Object.freeze({
+    state: "failed",
+    step,
+    next: step === "lock" ? busyNext : failedNext,
+  });
 
-/** Write what differs, reread the manager once, enable and start all three.
- * `start` of an active unit changes nothing, so the screen keeps running
- * across every install and update. The view is restarted when its own text
- * changed (a new installation path, port or origin): a viewer reconnects.
- * The browser is restarted when its own text changed (F39 point 10): its
- * windows close, agents open theirs again, the profile keeps its sign-ins. */
+type BrowserUnitsInput = Readonly<{
+  directory: string;
+  entry: BrowserEntry;
+  /** This installation's `lazurio`, which the view unit runs. */
+  selector: string;
+  run: ProcessRunner;
+  env: Readonly<Record<string, string | undefined>>;
+  /** The Folder's language (F39's addendum of 2026-12-04); null when it
+   * cannot be read, and then the browser speaks English. */
+  locale?: BrowserLocale | null;
+}>;
+
+/** How long the installer waits for a command that works with the browser.
+ * Another installer ends in seconds; a change of the build takes minutes,
+ * writes the units itself and starts the browser. */
+const installLockMs = 30_000;
+
+/** The Environment browser on the build its unit says (`browserBuildOf`),
+ * Chrome for Testing where there is no unit yet. Only `lazurio browser build`
+ * changes the build. */
 export async function installEnvironmentBrowser(
-  input: Readonly<{
-    directory: string;
-    hosted: boolean;
-    entry: BrowserEntry | undefined;
-    /** This installation's `lazurio`, which the view unit runs. */
-    selector: string;
-    run: ProcessRunner;
-    env: Readonly<Record<string, string | undefined>>;
-    /** The Folder's language (F39's addendum of 2026-12-04); null when it
-     * cannot be read, and then the browser speaks English. */
-    locale?: BrowserLocale | null;
-  }>,
+  input: Omit<BrowserUnitsInput, "entry"> &
+    Readonly<{
+      hosted: boolean;
+      entry: BrowserEntry | undefined;
+      lockTimeoutMs?: number;
+    }>,
 ): Promise<EnvironmentBrowser> {
+  const { entry } = input;
   if (!input.hosted) return Object.freeze({ state: "skipped-not-hosted" });
-  if (input.entry === undefined)
+  if (entry === undefined)
     return Object.freeze({ state: "skipped-not-declared" });
+  const home = input.env.HOME;
+  if (home === undefined || !home.startsWith("/"))
+    return environmentBrowserFailed("unit");
+  const lock = await lockBrowser(
+    home,
+    input.lockTimeoutMs ?? installLockMs,
+  ).catch(() => null);
+  if (lock === null) return environmentBrowserFailed("lock");
+  try {
+    await removeOldProfileCopies(home).catch(() => {});
+    const unit = await readFile(
+      join(input.directory, browserUnit),
+      "utf8",
+    ).catch(() => "");
+    return await convergeBrowserUnits(
+      { ...input, entry },
+      browserBuildOf(unit) ?? "testing",
+    );
+  } finally {
+    await lock.release();
+  }
+}
+
+/** Under the lock: write what differs, reread the manager once, enable and
+ * start all three. `start` of an active unit changes nothing, so the screen
+ * keeps running across every install and update. The view is restarted when
+ * its own text changed (a new installation path, port or origin): a viewer
+ * reconnects. The browser is restarted when its own text changed (F39 point
+ * 10): its windows close, agents open theirs again, the profile keeps its
+ * sign-ins. */
+export async function convergeBrowserUnits(
+  input: BrowserUnitsInput,
+  build: BrowserBuild,
+): Promise<EnvironmentBrowser> {
   const failed = environmentBrowserFailed;
   const command = { run: input.run, env: input.env };
-  const texts = renderBrowserUnits(input.entry, input.selector);
+  const texts = renderBrowserUnits(input.entry, input.selector, build);
   const changed: BrowserUnit[] = [];
+  let reload = false;
   try {
     const home = input.env.HOME;
     if (home === undefined || !home.startsWith("/")) return failed("unit");
-    await writeBrowserExtension(home);
+    await (build === "chrome"
+      ? writePackagedExtension(home)
+      : writeBrowserExtension(home));
     // The language goes into its own file, never into a unit's text: a
     // changed language rewrites only this file and restarts nothing.
-    await writeBrowserLocale(home, input.locale ?? null);
+    await writeWhenDifferent(
+      join(home, browserLocaleFile),
+      browserLocaleText(input.locale ?? null),
+    );
     for (const unit of browserUnits) {
       const existing = await readFile(
         join(input.directory, unit),
@@ -504,7 +651,12 @@ export async function installEnvironmentBrowser(
         if (error?.code === "ENOENT") return undefined;
         throw error;
       });
-      if (existing !== undefined && !existing.startsWith(unitMarker))
+      if (
+        existing !== undefined &&
+        !(unit === browserUnit
+          ? browserBuildOf(existing) !== null
+          : existing.startsWith(unitMarker))
+      )
         return Object.freeze({
           state: "foreign-unit",
           unit,
@@ -514,11 +666,22 @@ export async function installEnvironmentBrowser(
     }
     for (const unit of changed)
       await writeDurableFile(input.directory, unit, Buffer.from(texts[unit]));
+    for (const dropIn of browserScopeDropIns)
+      if (
+        await writeWhenDifferent(
+          join(input.directory, dropIn),
+          browserScopeRefusal,
+        )
+      )
+        reload = true;
+    reload ||= changed.length > 0;
   } catch {
     return failed("unit");
   }
-  if (changed.length > 0 && !(await systemctl(command, "daemon-reload")))
+  if (reload && !(await systemctl(command, "daemon-reload")))
     return failed("reload");
+  // `enable` makes systemd read the units again, so one that a cut-off command
+  // wrote and did not reload counts from here too (measured on systemd 255).
   if (!(await systemctl(command, "enable", ...browserUnits)))
     return failed("enable");
   for (const unit of [browserUnit, browserViewUnit] as const)
@@ -532,17 +695,48 @@ export async function installEnvironmentBrowser(
   return Object.freeze({ state: "enabled" });
 }
 
-/** Writes the browser's environment file when its text differs. */
-async function writeBrowserLocale(
+/** The build this Environment's browser unit runs. */
+export async function environmentBrowserBuild(
+  env: Readonly<Record<string, string | undefined>>,
+  read = (path: string) => readFile(path, "utf8"),
+): Promise<BrowserBuild> {
+  const directory = userUnitDirectory(env);
+  const unit =
+    directory === undefined
+      ? ""
+      : await read(join(directory, browserUnit)).catch(() => "");
+  return browserBuildOf(unit) ?? "testing";
+}
+
+/** The Lazurio extension a build should run: its id in that browser and the
+ * version Lazurio wrote next to the profile; null when that cannot be read. */
+export async function environmentExtension(
   home: string,
-  locale: BrowserLocale | null,
-): Promise<void> {
-  const path = join(home, browserLocaleFile);
-  const text = browserLocaleText(locale);
+  build: BrowserBuild,
+): Promise<Readonly<{ id: string; version: string | null }>> {
+  if (build === "chrome")
+    return Object.freeze({
+      id: packagedExtensionId,
+      version: await writtenPackageVersion(home),
+    });
+  const directory = browserExtensionDirectory(home);
+  return Object.freeze({
+    id: browserExtensionIdOf(await realpath(directory).catch(() => directory)),
+    version: await writtenExtensionVersion(home),
+  });
+}
+
+/** Writes a small text file, and its directory, when its text differs;
+ * whether it wrote. */
+async function writeWhenDifferent(
+  path: string,
+  text: string,
+): Promise<boolean> {
   const existing = await readFile(path, "utf8").catch(() => undefined);
-  if (existing === text) return;
+  if (existing === text) return false;
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   await writeDurableFile(dirname(path), basename(path), Buffer.from(text));
+  return true;
 }
 
 /** Like the entry units (F29): on a supervised base, for the declared
@@ -698,7 +892,7 @@ export async function restartStaleBrowserView(
 export type EnvironmentBrowserObservation = Readonly<{
   outcome: "ok" | "warn" | "skipped";
   reason?: string;
-  context?: Readonly<Record<string, string>>;
+  context?: Readonly<Record<string, string | number>>;
 }>;
 
 export const environmentBrowserReasons = [
@@ -712,14 +906,25 @@ export const environmentBrowserReasons = [
   "browser-policy-missing",
   "browser-policy-unreadable",
   "browser-policy-incomplete",
+  "browser-outside-unit",
+  "browser-restart-due",
+  "browser-updates-missing",
+  "browser-profile-copy-left",
 ] as const;
 
-/** Where Chrome for Testing, the Environment browser, reads its managed
- * policy on Linux (Machines `default-browser.ts` BROWSER_POLICY_PATH): the
- * policy that keeps the pages of a person's Lazurio account out of it (#504),
- * which Machines writes while the running browser maps the local entry. */
+/** Where Chrome for Testing reads its managed policy on Linux (Machines
+ * `default-browser.ts` BROWSER_POLICY_PATH): the policy that keeps the pages of
+ * a person's Lazurio account out of the Environment browser (#504), which
+ * Machines writes while the running browser maps the local entry. */
 export const browserPolicyPath =
   "/etc/opt/chrome_for_testing/policies/managed/lazurio-environment-browser.json";
+
+/** The same policy where the ordinary Chrome reads it. */
+export const ordinaryChromePolicyPath =
+  "/etc/opt/chrome/policies/managed/lazurio-environment-browser.json";
+
+export const browserPolicyPathOf = (build: BrowserBuild) =>
+  build === "chrome" ? ordinaryChromePolicyPath : browserPolicyPath;
 
 /** The pages a policy for a browser that maps `base` to the local entry must
  * block (Machines `environmentBrowserPolicy`): the Lazurio account pages
@@ -934,15 +1139,18 @@ export function browserPolicyGaps(
 const resolverRuleArgument =
   /(?:^|[\s\0])--host-resolver-rules=MAP \*\.([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?) 127\.0\.0\.1:\d{1,5},/;
 
-/** The base the running Environment browser maps to the local entry, read
- * from its main process's command line (`browserResolverRule`), in Chrome's
- * own spelling or as NUL-separated arguments; null where it maps none, and
- * where its process or command line cannot be read. */
-async function mappedBase(
+/** The version in DevTools' `Browser` ("Chrome/159.0.8154.112"), or null. */
+export const browserVersionOf = (browser: unknown): string | null =>
+  (typeof browser === "string"
+    ? /^Chrome\/(\d+(?:\.\d+){3})$/.exec(browser)?.[1]
+    : undefined) ?? null;
+
+/** The running Environment browser's main process, or null where the manager
+ * names none. */
+export async function browserMainPid(
   run: ProcessRunner,
   env: Readonly<Record<string, string | undefined>>,
-  read: (path: string) => Promise<string>,
-): Promise<string | null> {
+): Promise<number | null> {
   const shown = await run(
     [
       "systemctl",
@@ -958,14 +1166,22 @@ async function mappedBase(
   if (shown === null || shown === "timeout" || shown.exitCode !== 0)
     return null;
   const pid = Number.parseInt(shown.stdout.trim(), 10);
-  if (!Number.isInteger(pid) || pid < 2 || String(pid) !== shown.stdout.trim())
-    return null;
-  const command = await read(`/proc/${pid}/cmdline`).catch(() => null);
-  if (command === null) return null;
-  return resolverRuleArgument.exec(command)?.[1] ?? null;
+  return Number.isInteger(pid) &&
+    pid >= 2 &&
+    String(pid) === shown.stdout.trim()
+    ? pid
+    : null;
 }
 
 const probeTimeoutMs = 3_000;
+
+/** A running build older than this many days goes without security fixes for
+ * too long: Chrome brings a new version about every two weeks and fixes in
+ * between (#978). The browser gets a new one at its next start. */
+const oldBuildDays = 35;
+/** A copy of the profile that outlived its days (`profileCopyDays`) by as many
+ * again was forgotten: `install` and `update` remove it. */
+const forgottenCopyDays = 2 * profileCopyDays;
 
 /** Read-only: `systemctl --user show` of the three units, whether the
  * browser's DevTools and the view answer on loopback, then whether every
@@ -982,14 +1198,18 @@ export async function observeEnvironmentBrowser(
     entry: BrowserEntry | undefined;
     run: ProcessRunner;
     fetch: (url: string, init: RequestInit) => Promise<Response>;
-    /** Reads a file as text: the browser's arguments in `/proc` and its
-     * managed policy (`browserPolicyPath`); tests give their own. */
+    /** Reads a file as text: the browser's unit, its arguments in `/proc`
+     * and its managed policy (`browserPolicyPathOf`); tests give their own. */
     read?: (path: string) => Promise<string>;
+    /** When a file was last changed, in milliseconds: the running program's,
+     * also after an update replaced it, is the day it was built. */
+    modified?: (path: string) => Promise<number>;
+    now?: number;
   }>,
 ): Promise<EnvironmentBrowserObservation> {
   const skipped = (reason: string) =>
     Object.freeze({ outcome: "skipped" as const, reason });
-  const warn = (reason: string, context?: Record<string, string>) =>
+  const warn = (reason: string, context?: Record<string, string | number>) =>
     Object.freeze({
       outcome: "warn" as const,
       reason,
@@ -1029,7 +1249,8 @@ export async function observeEnvironmentBrowser(
     if (active === "failed") return warn("browser-unit-failed", { unit });
     if (active !== "active") return warn("browser-unit-inactive", { unit });
   }
-  // An answer that is ok, and the GitHub login it names, if any.
+  // An answer that is ok, the GitHub login it names and the browser's
+  // version, if any.
   const answers = async (url: string) => {
     try {
       const response = await input.fetch(url, {
@@ -1041,19 +1262,22 @@ export async function observeEnvironmentBrowser(
         return null;
       }
       const text = await response.text().catch(() => "");
-      let github: unknown;
+      let answer: { github?: unknown; Browser?: unknown } | null = null;
       try {
-        github = (JSON.parse(text) as { github?: unknown }).github;
+        answer = JSON.parse(text);
       } catch {}
-      return { github: isGithubLogin(github) ? github : null };
+      return {
+        github: isGithubLogin(answer?.github) ? answer.github : null,
+        version: browserVersionOf(answer?.Browser),
+      };
     } catch {
       return null;
     }
   };
-  if (
-    (await answers(`http://127.0.0.1:${browserCdpPort}/json/version`)) === null
-  )
-    return warn("browser-not-answering");
+  const browser = await answers(
+    `http://127.0.0.1:${browserCdpPort}/json/version`,
+  );
+  if (browser === null) return warn("browser-not-answering");
   const view = await answers(
     `http://127.0.0.1:${input.entry.listenPort}/.lazurio/health`,
   );
@@ -1063,20 +1287,28 @@ export async function observeEnvironmentBrowser(
   // every other Environment out of it, and to hand a blocked page off. One
   // that runs without the policy, or with one that misses a filter, says so.
   const read = input.read ?? ((path: string) => readFile(path, "utf8"));
-  const base = await mappedBase(input.run, input.env, read);
+  const build = await environmentBrowserBuild(input.env, read);
+  const policyPath = browserPolicyPathOf(build);
+  const pid = await browserMainPid(input.run, input.env);
+  const ofBrowser = async (file: string) =>
+    pid === null ? null : read(`/proc/${pid}/${file}`).catch(() => null);
+  // The base the browser maps to the local entry (`browserResolverRule`), in
+  // Chrome's own spelling or as NUL-separated arguments.
+  const base =
+    resolverRuleArgument.exec((await ofBrowser("cmdline")) ?? "")?.[1] ?? null;
   if (base !== null) {
-    const policy = await read(browserPolicyPath).catch((error: unknown) =>
+    const policy = await read(policyPath).catch((error: unknown) =>
       (error as { code?: unknown }).code === "ENOENT" ? null : undefined,
     );
     const gaps =
       policy === undefined ? "unreadable" : browserPolicyGaps(policy, base);
     if (gaps === "missing")
-      return warn("browser-policy-missing", { path: browserPolicyPath });
+      return warn("browser-policy-missing", { path: policyPath });
     if (gaps === "unreadable")
-      return warn("browser-policy-unreadable", { path: browserPolicyPath });
+      return warn("browser-policy-unreadable", { path: policyPath });
     if (gaps.length > 0)
       return warn("browser-policy-incomplete", {
-        path: browserPolicyPath,
+        path: policyPath,
         missing: gaps.join(", "),
       });
   }
@@ -1086,6 +1318,42 @@ export async function observeEnvironmentBrowser(
   const unreadable = await unreadableHolderFiles(input.env);
   if (unreadable.length > 0)
     return warn("browser-holder-unreadable", { files: unreadable.join(", ") });
+  // The browser runs outside its unit, so its memory limit does not hold it
+  // (`browserScopeDropIn`): it started before the drop-in was there, or its
+  // Chrome found another way out.
+  const group = await ofBrowser("cgroup");
+  if (group !== null && !group.trimEnd().split("/").includes(browserUnit))
+    return warn("browser-outside-unit", { unit: browserUnit });
+  const now = input.now ?? Date.now();
+  // The system updates the ordinary Chrome on disk, never the running one
+  // (#978). Chrome for Testing is not asked: nothing here updates it, and
+  // `lazurio browser build` replaces it.
+  if (build === "chrome" && pid !== null) {
+    const modified =
+      input.modified ?? (async (path: string) => (await stat(path)).mtimeMs);
+    const built = await modified(`/proc/${pid}/exe`).catch(() => null);
+    const days =
+      built === null ? 0 : Math.floor((now - built) / (24 * 3_600_000));
+    if (built !== null && days > oldBuildDays) {
+      const installed = await modified(ordinaryChrome).catch(() => built);
+      return warn(
+        installed > built ? "browser-restart-due" : "browser-updates-missing",
+        {
+          days,
+          ...(browser.version === null ? {} : { toolVersion: browser.version }),
+        },
+      );
+    }
+  }
+  const { HOME: home } = input.env;
+  const forgotten =
+    home === undefined
+      ? undefined
+      : (await profileCopies(home, now)).find(
+          (copy) => copy.days >= forgottenCopyDays,
+        );
+  if (forgotten !== undefined)
+    return warn("browser-profile-copy-left", { days: forgotten.days });
   // Whom the browser's kept github.com sign-in names (#504): signed in to
   // GitHub as this login, a public name. None in a public Environment,
   // whose view removes that sign-in.

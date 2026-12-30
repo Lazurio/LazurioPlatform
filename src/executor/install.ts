@@ -545,9 +545,9 @@ async function placePinned(
   pin: ExecutorPin,
   target: ExecutorTarget,
 ): Promise<void> {
-  const npm = await resolveOnPath("npm", input.path, input.platform);
+  const npm = await resolveOnPath("npm", input.path);
   if (npm === undefined) throw new StageError("preflight", "npm-missing");
-  if ((await resolveOnPath("node", input.path, input.platform)) === undefined)
+  if ((await resolveOnPath("node", input.path)) === undefined)
     throw new StageError("preflight", "node-missing");
   try {
     await mkdir(input.root, { recursive: true, mode: 0o700 });

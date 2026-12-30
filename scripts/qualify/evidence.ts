@@ -20,8 +20,8 @@ import { streamRedacted } from "./redact";
  *   evidence.ts check --manifest <manifest.json> <evidence file…>
  *
  * `run` runs the command, appends its line and exits with the command's
- * status. `check` refuses unless every journey a target requires is `ok`
- * exactly once on every required target, for exactly the bytes and the source commit the
+ * status. `check` refuses unless every journey is `ok` exactly once
+ * on every qualified target, for exactly the bytes and the source commit the
  * candidate's manifest names.
  */
 export const qualificationSchema = "lazurio.qualification.v1";
@@ -30,18 +30,12 @@ export const qualificationSchema = "lazurio.qualification.v1";
  * release, J3 the pre-switch probe refusing, J4 Recovery mode and `lazurio
  * recover`, J5 the migration from a layout with rollback, J6 a kill at every
  * activation step, J7 the device kit's remote lines over a non-interactive
- * SSH session of a hosted account (Linux only, see `journeysOf`). */
+ * SSH session of a hosted account. */
 export const journeys = ["J1", "J2", "J3", "J4", "J5", "J6", "J7"] as const;
 export type Journey = (typeof journeys)[number];
 
-/** The targets qualified on runners of their own: `ubuntu-24.04`, `macos-15`. */
-export const qualifiedTargets = ["linux-x64", "darwin-arm64"] as const;
-
-/** The journeys a target requires. J7 checks what the agent on a person's
- * computer runs in a hosted Environment, which is Linux: it is required on
- * linux-x64 and not run on macOS (#1415). */
-export const journeysOf = (target: string): readonly Journey[] =>
-  target === "linux-x64" ? journeys : journeys.filter((j) => j !== "J7");
+/** The targets qualified on runners of their own: `ubuntu-24.04`. */
+export const qualifiedTargets = ["linux-x64"] as const;
 
 /** `executable`: the journey ran the candidate's release executable.
  * `source`: it ran the candidate's source at its commit (a behavioural suite
@@ -157,7 +151,7 @@ export function qualificationFindings(
     seen.set(cell, line);
   }
   for (const target of targets)
-    for (const journey of journeysOf(target)) {
+    for (const journey of journeys) {
       const line = seen.get(`${target} ${journey}`);
       if (line === undefined) findings.push(`${target} ${journey}: missing`);
       else if (line.outcome !== "ok")
@@ -265,7 +259,7 @@ async function check(args: string[]): Promise<number> {
     return 1;
   }
   console.log(
-    `v${manifest.version} is qualified: ${qualifiedTargets.map((target) => `${journeysOf(target).join(" ")} ok on ${target}`).join(", ")}.`,
+    `v${manifest.version} is qualified: ${qualifiedTargets.map((target) => `${journeys.join(" ")} ok on ${target}`).join(", ")}.`,
   );
   return 0;
 }

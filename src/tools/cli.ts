@@ -584,7 +584,6 @@ async function runFolderToolsCommand(
     const status = await toolsStatus({
       path: context.env.PATH,
       home: context.env.HOME,
-      platform: context.platform,
       run: runTool,
       catalog,
     });

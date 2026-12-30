@@ -18,15 +18,9 @@ import {
 
 test("a name is refused when empty, a dot segment, hidden, a separator, a control character or too long", () => {
   for (const name of ["", ".", ".."])
-    expect([name, segmentRefusal(name, "linux")]).toEqual([
-      name,
-      "path-invalid",
-    ]);
+    expect([name, segmentRefusal(name)]).toEqual([name, "path-invalid"]);
   for (const name of [".ssh", ".git", ".lazurio-upload-0123456789abcdef.part"])
-    expect([name, segmentRefusal(name, "linux")]).toEqual([
-      name,
-      "path-hidden",
-    ]);
+    expect([name, segmentRefusal(name)]).toEqual([name, "path-hidden"]);
   for (const name of [
     "a/b",
     "a\\b",
@@ -40,10 +34,7 @@ test("a name is refused when empty, a dot segment, hidden, a separator, a contro
     // 128 two-byte characters are 256 UTF-8 bytes.
     "é".repeat(128),
   ])
-    expect([name, segmentRefusal(name, "linux")]).toEqual([
-      name,
-      "path-invalid",
-    ]);
+    expect([name, segmentRefusal(name)]).toEqual([name, "path-invalid"]);
   for (const name of [
     "Zpráva pro klienta.docx",
     "report (2).pptx",
@@ -53,28 +44,12 @@ test("a name is refused when empty, a dot segment, hidden, a separator, a contro
     "trailing.",
     "NUL.txt",
   ])
-    expect([name, segmentRefusal(name, "linux")]).toEqual([name, null]);
-  // Windows refuses its own reserved characters and device names.
-  for (const name of [
-    "a:b",
-    "what?",
-    "trailing.",
-    "trailing ",
-    "NUL.txt",
-    "con",
-    "COM1.log",
-    "lpt¹",
-  ])
-    expect([name, segmentRefusal(name, "win32")]).toEqual([
-      name,
-      "path-invalid",
-    ]);
-  expect(segmentRefusal("console.log", "win32")).toBeNull();
+    expect([name, segmentRefusal(name)]).toEqual([name, null]);
 });
 
 test("a relative path is names separated by /; the empty path is the Documents folder", () => {
-  expect(parseRelativePath("", "linux")).toEqual({ segments: [] });
-  expect(parseRelativePath("Úkol/Zpráva.docx", "linux")).toEqual({
+  expect(parseRelativePath("")).toEqual({ segments: [] });
+  expect(parseRelativePath("Úkol/Zpráva.docx")).toEqual({
     segments: ["Úkol", "Zpráva.docx"],
   });
   for (const path of [
@@ -86,33 +61,32 @@ test("a relative path is names separated by /; the empty path is the Documents f
     "./a",
     "a\\..\\b",
   ])
-    expect([path, parseRelativePath(path, "linux")]).toEqual([
+    expect([path, parseRelativePath(path)]).toEqual([
       path,
       { refusal: "path-invalid" },
     ]);
-  expect(parseRelativePath("task/.secret/x", "linux")).toEqual({
+  expect(parseRelativePath("task/.secret/x")).toEqual({
     refusal: "path-hidden",
   });
   expect(
-    parseRelativePath(Array.from({ length: 65 }, () => "a").join("/"), "linux"),
+    parseRelativePath(Array.from({ length: 65 }, () => "a").join("/")),
   ).toEqual({ refusal: "path-invalid" });
   expect(
     parseRelativePath(
       Array.from({ length: 20 }, () => "x".repeat(250)).join("/"),
-      "linux",
     ),
   ).toEqual({ refusal: "path-invalid" });
 });
 
 test("a Files URL path is percent-decoded once per segment; encoded separators and dot segments stay refused", () => {
-  expect(parseUrlPath("", "linux")).toEqual({ segments: [] });
-  expect(parseUrlPath("/", "linux")).toEqual({ segments: [] });
-  expect(parseUrlPath("/%C3%9Akol/Zpr%C3%A1va.docx", "linux")).toEqual({
+  expect(parseUrlPath("")).toEqual({ segments: [] });
+  expect(parseUrlPath("/")).toEqual({ segments: [] });
+  expect(parseUrlPath("/%C3%9Akol/Zpr%C3%A1va.docx")).toEqual({
     segments: ["Úkol", "Zpráva.docx"],
   });
-  expect(parseUrlPath("/task/", "linux")).toEqual({ segments: ["task"] });
+  expect(parseUrlPath("/task/")).toEqual({ segments: ["task"] });
   // A double encoding decodes once: a literal name, not a traversal.
-  expect(parseUrlPath("/%252e%252e", "linux")).toEqual({
+  expect(parseUrlPath("/%252e%252e")).toEqual({
     segments: ["%2e%2e"],
   });
   for (const raw of [
@@ -126,11 +100,11 @@ test("a Files URL path is percent-decoded once per segment; encoded separators a
     "/bad%E0%A4%A",
     "no-leading-slash",
   ])
-    expect([raw, parseUrlPath(raw, "linux")]).toEqual([
+    expect([raw, parseUrlPath(raw)]).toEqual([
       raw,
       { refusal: "path-invalid" },
     ]);
-  expect(parseUrlPath("/%2essh/id_rsa", "linux")).toEqual({
+  expect(parseUrlPath("/%2essh/id_rsa")).toEqual({
     refusal: "path-hidden",
   });
 });
@@ -142,7 +116,7 @@ test("the URL of a path encodes every name, and decodes back to it", () => {
   expect(path).toBe(
     "/files/%C3%9Akol%2042/Zpr%C3%A1va%20%28final%29%21.docx/100%25%20done%2A%27.txt",
   );
-  expect(parseUrlPath(path.slice("/files".length), "linux")).toEqual({
+  expect(parseUrlPath(path.slice("/files".length))).toEqual({
     segments,
   });
 });

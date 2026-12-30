@@ -301,6 +301,7 @@ export function createApplicationLifecycle(adapters: {
       kind: "status" as const,
       ...ownership(),
       state: state.phase,
+      executable: state.executable,
       ...(state.service ? { service: state.service } : {}),
       ...(current ? {} : { declarationChanged: true }),
       // Each endpoint is a snapshot, not a cross-listener atomic transaction.

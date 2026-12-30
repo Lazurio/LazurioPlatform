@@ -16,59 +16,43 @@ import {
 import { runChild } from "./fixtures/run-child";
 
 // Acceptance matrix from docs/release-cycle.md. Keep this independent of the
-// gate implementation: dropping a required journey or target must break a test.
-// J7, the device kit over a non-interactive SSH session of a hosted account,
-// is required on Linux only (#1415).
-const requiredTargets = ["linux-x64", "darwin-arm64"] as const;
-const requiredJourneys = {
-  "linux-x64": ["J1", "J2", "J3", "J4", "J5", "J6", "J7"],
-  "darwin-arm64": ["J1", "J2", "J3", "J4", "J5", "J6"],
-} as const;
-type RequiredJourney = (typeof requiredJourneys)["linux-x64"][number];
+// gate implementation: dropping a required journey must break a test.
+const requiredJourneys = ["J1", "J2", "J3", "J4", "J5", "J6", "J7"] as const;
+type RequiredJourney = (typeof requiredJourneys)[number];
 
 const commit = "0123456789abcdef0123456789abcdef01234567";
-const bytes = {
-  "linux-x64": new TextEncoder().encode("linux executable"),
-  "darwin-arm64": new TextEncoder().encode("darwin executable"),
-} as const;
+const bytes = new TextEncoder().encode("linux executable");
 const manifestBytes = renderManifest({
   version: "1.2.0-rc.1",
   sourceCommit: commit,
   minimumUpdaterVersion: "1.0.0",
   repository: "Lazurio/LazurioPlatform",
-  targets: Object.fromEntries(
-    Object.entries(bytes).map(([target, content]) => [
-      target,
-      { sha256: sha256Hex(content), size: content.byteLength },
-    ]),
-  ),
+  targets: {
+    "linux-x64": { sha256: sha256Hex(bytes), size: bytes.byteLength },
+  },
 });
 const manifest = parseManifest(manifestBytes);
 const line = (
-  target: keyof typeof bytes,
   journey: RequiredJourney,
   change: Partial<Record<keyof QualificationLine, unknown>> = {},
 ) => ({
   schema: "lazurio.qualification.v1",
   tag: "v1.2.0-rc.1",
   commit,
-  target,
-  runner: target === "linux-x64" ? "ubuntu-24.04" : "macos-15",
+  target: "linux-x64",
+  runner: "ubuntu-24.04",
   journey,
   proof: journey === "J6" ? "source" : "executable",
   outcome: "ok",
   durationMs: 1234,
-  sha256: sha256Hex(bytes[target]),
+  sha256: sha256Hex(bytes),
   ...change,
 });
-const everyLine = () =>
-  requiredTargets.flatMap((target) =>
-    requiredJourneys[target].map((journey) => line(target, journey)),
-  );
+const everyLine = () => requiredJourneys.map((journey) => line(journey));
 const jsonl = (lines: readonly object[]) =>
   `${lines.map((entry) => JSON.stringify(entry)).join("\n")}\n`;
 
-test("every journey ok once on every target, for the manifest's bytes and commit: qualified", () => {
+test("every journey ok once, for the manifest's bytes and commit: qualified", () => {
   expect(
     qualificationFindings(manifest, parseEvidence(jsonl(everyLine()))),
   ).toEqual([]);
@@ -82,59 +66,41 @@ test("every journey ok once on every target, for the manifest's bytes and commit
   ).toEqual([]);
 });
 
-for (const target of requiredTargets) {
-  for (const journey of requiredJourneys[target]) {
-    test(`${target} ${journey} is individually required, successful and unique`, () => {
-      const others = everyLine().filter(
-        (entry) => entry.target !== target || entry.journey !== journey,
-      );
-      expect(
-        qualificationFindings(manifest, parseEvidence(jsonl(others))),
-      ).toEqual([`${target} ${journey}: missing`]);
-      expect(
-        qualificationFindings(
-          manifest,
-          parseEvidence(
-            jsonl([...others, line(target, journey, { outcome: "failed" })]),
-          ),
-        ),
-      ).toEqual([`${target} ${journey}: failed`]);
-      expect(
-        qualificationFindings(
-          manifest,
-          parseEvidence(jsonl([...everyLine(), line(target, journey)])),
-        ),
-      ).toEqual([`${target} ${journey}: recorded twice`]);
-    });
-  }
+for (const journey of requiredJourneys) {
+  test(`linux-x64 ${journey} is individually required, successful and unique`, () => {
+    const others = everyLine().filter((entry) => entry.journey !== journey);
+    expect(
+      qualificationFindings(manifest, parseEvidence(jsonl(others))),
+    ).toEqual([`linux-x64 ${journey}: missing`]);
+    expect(
+      qualificationFindings(
+        manifest,
+        parseEvidence(jsonl([...others, line(journey, { outcome: "failed" })])),
+      ),
+    ).toEqual([`linux-x64 ${journey}: failed`]);
+    expect(
+      qualificationFindings(
+        manifest,
+        parseEvidence(jsonl([...everyLine(), line(journey)])),
+      ),
+    ).toEqual([`linux-x64 ${journey}: recorded twice`]);
+  });
 }
-
-test("J7 is not required on macOS, and a macOS line of it changes nothing", () => {
-  expect(
-    qualificationFindings(manifest, parseEvidence(jsonl(everyLine()))),
-  ).toEqual([]);
-  expect(
-    qualificationFindings(
-      manifest,
-      parseEvidence(jsonl([...everyLine(), line("darwin-arm64", "J7")])),
-    ),
-  ).toEqual([]);
-});
 
 test("evidence of another candidate, commit or executable refuses", () => {
   const lines = everyLine();
-  lines[0] = line("linux-x64", "J1", { tag: "v1.2.0-rc.2" });
-  lines[1] = line("linux-x64", "J2", { commit: "f".repeat(40) });
-  lines[8] = line("darwin-arm64", "J2", { sha256: "0".repeat(64) });
+  lines[0] = line("J1", { tag: "v1.2.0-rc.2" });
+  lines[1] = line("J2", { commit: "f".repeat(40) });
+  lines[2] = line("J3", { sha256: "0".repeat(64) });
   expect(qualificationFindings(manifest, parseEvidence(jsonl(lines)))).toEqual([
     "linux-x64 J1: evidence of v1.2.0-rc.2",
     "linux-x64 J2: ran at another commit",
-    "darwin-arm64 J2: another executable than the release's",
+    "linux-x64 J3: another executable than the release's",
   ]);
 });
 
 test("a line is exactly the schema", () => {
-  const valid = line("linux-x64", "J1");
+  const valid = line("J1");
   expect(parseLine(JSON.stringify(valid))).toEqual(valid as QualificationLine);
   for (const invalid of [
     { ...valid, schema: "lazurio.qualification.v2" },
@@ -172,7 +138,7 @@ afterAll(async () => directory && rm(directory, { recursive: true }));
 test("the CLI: run records the command's outcome and exits with it; check reads the files", async () => {
   directory = await mkdtemp(join(tmpdir(), "qualification-"));
   await writeFile(join(directory, "manifest.json"), manifestBytes);
-  await writeFile(join(directory, "lazurio-linux-x64"), bytes["linux-x64"]);
+  await writeFile(join(directory, "lazurio-linux-x64"), bytes);
   const out = join(directory, "evidence.jsonl");
   const run = async (journey: string, command: string[]) =>
     (
@@ -224,10 +190,10 @@ test("the CLI: run records the command's outcome and exits with it; check reads 
       detail,
     ]),
   ).toEqual([
-    ["J1", "ok", sha256Hex(bytes["linux-x64"]), undefined],
-    ["J2", "failed", sha256Hex(bytes["linux-x64"]), "exit"],
-    ["J3", "failed", sha256Hex(bytes["linux-x64"]), "launchpad-not-up"],
-    ["J4", "failed", sha256Hex(bytes["linux-x64"]), "exit"],
+    ["J1", "ok", sha256Hex(bytes), undefined],
+    ["J2", "failed", sha256Hex(bytes), "exit"],
+    ["J3", "failed", sha256Hex(bytes), "launchpad-not-up"],
+    ["J4", "failed", sha256Hex(bytes), "exit"],
   ]);
   const check = await runChild([
     process.execPath,
@@ -254,6 +220,6 @@ test("the CLI: run records the command's outcome and exits with it; check reads 
   ]);
   expect([passed.exitCode, passed.stdout.trim()]).toEqual([
     0,
-    "v1.2.0-rc.1 is qualified: J1 J2 J3 J4 J5 J6 J7 ok on linux-x64, J1 J2 J3 J4 J5 J6 ok on darwin-arm64.",
+    "v1.2.0-rc.1 is qualified: J1 J2 J3 J4 J5 J6 J7 ok on linux-x64.",
   ]);
 });

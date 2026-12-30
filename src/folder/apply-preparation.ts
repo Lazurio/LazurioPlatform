@@ -16,7 +16,6 @@ import {
   stagedName,
 } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
-import { executionOs } from "./platform";
 import { renderOutputs } from "./preview";
 import {
   inspectStateLayout,
@@ -189,8 +188,6 @@ async function inspectProgress(folder: string, archivedRevision?: number) {
     marker,
     stagedContents,
   );
-  if (preferences.profile.os !== executionOs(process.platform))
-    throw new Error("Transaction execution OS mismatch");
   // A generated output is compared by its digest: the one the previous
   // manifest records before the replacement (after a template upgrade this
   // product cannot render those bytes again), the planned one after it. An

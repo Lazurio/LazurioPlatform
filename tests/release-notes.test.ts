@@ -7,6 +7,7 @@ import {
   candidateForVersion,
   finalReleaseNotesPlan,
   formatFinalReleaseNotes,
+  previousCandidateRelease,
   previousFinalRelease,
   readCanaryFiles,
 } from "../scripts/release-notes";
@@ -302,6 +303,7 @@ test("release.yml generates final release notes from the qualified candidate bef
   // only the prerelease branch uses `--generate-notes`.
   expect(run).not.toMatch(/flags=\([^)]*--generate-notes/);
   expect(run).toContain("flags+=(--prerelease --generate-notes)");
+  expect(run).toContain('flags+=(--notes-start-tag "$start")');
   // Already-published refusal runs first; notes generation completes before any
   // existing draft release is deleted.
   expect(run.indexOf("is already published")).toBeLessThan(
@@ -310,4 +312,53 @@ test("release.yml generates final release notes from the qualified candidate bef
   expect(run.indexOf("scripts/release-notes.ts format")).toBeLessThan(
     run.indexOf("gh release delete"),
   );
+});
+
+test("a prerelease's notes start at the previous candidate, never at a Ring 0 preview", async () => {
+  const releases = [
+    release("v0.1.43-preview.2", { prerelease: true }),
+    release("v0.1.43-preview.1", { prerelease: true }),
+    release("v0.1.42"),
+    release("v0.1.42-rc.10", { prerelease: true }),
+    release("v0.1.42-rc.9", { prerelease: true }),
+    release("v0.1.43-rc.1", { prerelease: true, draft: true }),
+  ];
+  for (const version of ["0.1.43-preview.3", "0.1.43-rc.1", "0.1.43-rc.2"])
+    expect(previousCandidateRelease(version, releases)).toBe("v0.1.42-rc.10");
+  expect(previousCandidateRelease("0.1.42-rc.10", releases)).toBe(
+    "v0.1.42-rc.9",
+  );
+  expect(previousCandidateRelease("0.1.42-rc.1", releases)).toBeUndefined();
+  expect(
+    await runCli(["start", "--version", "0.1.43-rc.1"], jsonl(releases)),
+  ).toMatchObject({ code: 0, stdout: "v0.1.42-rc.10\n" });
+  expect(await runCli(["start", "--version", "0.1.43-rc.1"], "")).toMatchObject(
+    { code: 0, stdout: "" },
+  );
+  expect(
+    (await runCli(["start", "--version", "0.1.43-rc.1"], "not json")).code,
+  ).not.toBe(0);
+});
+
+test("published Ring 0 previews change nothing in a final release's notes", () => {
+  const plan = (releases: readonly ListedRelease[]) =>
+    finalReleaseNotesPlan({
+      version: "0.1.43",
+      candidate: "v0.1.43-rc.1",
+      candidateCommit: "a".repeat(12),
+      releases,
+      canaryFiles: ["v0.1.42-rc.3.json", "v0.1.43-rc.1.json"],
+    });
+  const releases = [
+    release("v0.1.42"),
+    release("v0.1.42-rc.3", { prerelease: true }),
+    release("v0.1.43-rc.1", { prerelease: true }),
+  ];
+  expect(
+    plan([
+      release("v0.1.43-preview.1", { prerelease: true }),
+      release("v0.1.44-preview.1", { prerelease: true }),
+      ...releases,
+    ]),
+  ).toEqual(plan(releases));
 });

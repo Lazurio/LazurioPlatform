@@ -52,11 +52,6 @@ export type PressureReading = Readonly<{
   available: number | null;
 }>;
 
-export const noReading: PressureReading = Object.freeze({
-  some: null,
-  available: null,
-});
-
 /** Under pressure now, given whether it was at the last reading: it starts
  * at either start limit and ends only once every signal read is past its
  * stop limit. A signal that could not be read counts for neither. */

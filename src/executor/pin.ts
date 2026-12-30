@@ -52,8 +52,7 @@ export const executorPin: ExecutorPin = Object.freeze({
 });
 
 /** The glibc builds of Linux only: Remote Environments are Debian or Ubuntu
- * guests. macOS follows once `executor install`'s launchd service is
- * verified (decision F44); a musl system fails the version check and keeps
+ * guests (decision F44); a musl system fails the version check and keeps
  * nothing. */
 export function executorTarget(
   platform: string,

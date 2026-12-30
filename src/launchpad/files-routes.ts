@@ -35,7 +35,8 @@ import { selectRange } from "./http-conditions";
 // - `GET|HEAD /files/<path>` and `/downloads/<path>` behind a gateway: a
 //   regular file is its download; anything else is the page (served by the
 //   caller).
-// - `GET /api/files/list?path=<dir>`: the folder's visible entries.
+// - `GET /api/files/list?path=<dir>`: the folder's visible entries; with
+//   `&contents=1` also how many files and folders each folder in it holds.
 // - `GET|HEAD /api/files/download?path=<file>`: the download, also locally.
 // - `GET /api/files/zip?path=<dir>`: the folder as a streamed ZIP.
 // - `POST /api/files/upload?path=<dir>&name=<name>`: the raw body as a new
@@ -231,11 +232,11 @@ export function createFilesRoutes(
     const place = filesPlaceOf(values?.place);
     if (values === null || values.name === undefined || place === null)
       return refusal("query-invalid");
-    const parsed = parseRelativePath(values.path ?? "", host.platform);
+    const parsed = parseRelativePath(values.path ?? "");
     if ("refusal" in parsed) return refusal(parsed.refusal);
     // The name is checked before a byte is read.
     const name = values.name.normalize("NFC");
-    const nameRefusal = segmentRefusal(name, host.platform);
+    const nameRefusal = segmentRefusal(name);
     if (nameRefusal !== null) return refusal(nameRefusal);
     // The declared length is what proves the file arrived whole.
     const declared = request.headers.get("content-length");
@@ -252,7 +253,6 @@ export function createFilesRoutes(
     server.timeout(request, transferIdleSeconds);
     const result = await uploadDocument(
       host,
-      found.documents,
       found.entry,
       name,
       request.body,
@@ -281,7 +281,7 @@ export function createFilesRoutes(
     ): Promise<Response | Readonly<{ status: 200 | 404 }>> {
       const at = placeOfPath(url.pathname);
       if (at === null) return { status: 404 };
-      const parsed = parseUrlPath(at.rest, host.platform);
+      const parsed = parseUrlPath(at.rest);
       if ("refusal" in parsed) return { status: 404 };
       if (parsed.segments.length === 0) return { status: 200 };
       const found = await locate(parsed.segments, false, at.place);
@@ -317,10 +317,20 @@ export function createFilesRoutes(
         !(request.method === "HEAD" && route === "download")
       )
         return json({ error: "method-not-allowed" }, 405);
-      const values = query(url, ["path", "place"]);
+      const values = query(url, [
+        "path",
+        "place",
+        ...(route === "list" ? ["contents"] : []),
+      ]);
       const place = filesPlaceOf(values?.place);
-      if (values === null || place === null) return refusal("query-invalid");
-      const parsed = parseRelativePath(values.path ?? "", host.platform);
+      const contents = values?.contents;
+      if (
+        values === null ||
+        place === null ||
+        (contents !== undefined && contents !== "1")
+      )
+        return refusal("query-invalid");
+      const parsed = parseRelativePath(values.path ?? "");
       if ("refusal" in parsed) return refusal(parsed.refusal);
       // Listing creates the place's folder when it is missing; nothing
       // else does.
@@ -343,7 +353,9 @@ export function createFilesRoutes(
         );
       return json({
         path: parsed.segments.join("/"),
-        entries: await listDocuments(documents, entry),
+        entries: await listDocuments(documents, entry, {
+          contents: contents !== undefined,
+        }),
       });
     },
     /** Waits until every upload under way has finished or cleaned up. */

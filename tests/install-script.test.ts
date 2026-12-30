@@ -38,14 +38,12 @@ const systemTool = (tool: string) =>
   ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
     .map((directory) => join(directory, tool))
     .find((candidate) => existsSync(candidate));
-const hasSha256sum = systemTool("sha256sum") !== undefined;
-const hasShasum = systemTool("shasum") !== undefined;
 let root: string;
 afterEach(async () => rm(root, { recursive: true, force: true }));
 
 type Options = Readonly<{
   downloader?: "curl" | "wget" | "none";
-  digest?: "sha256sum" | "shasum" | "none";
+  digest?: "none";
   gh?: "accepts" | "refuses" | "signed-out";
   /** `uname -s` and `uname -m`; the real ones by default. */
   uname?: readonly [string, string];
@@ -68,9 +66,6 @@ async function scene(options: Options = {}) {
   // tools install.sh (and the fake downloaders) use. No system directory is
   // on it, so a `gh`, `curl` or `wget` the Machine happens to have — a hosted
   // CI runner has them all — is absent unless a test puts its own shim here.
-  // Shims, not links: a wrapper such as macOS's `shasum` finds its real
-  // program next to the path it was run by.
-  const digest = options.digest ?? (hasSha256sum ? "sha256sum" : "shasum");
   for (const tool of [
     "cut",
     "mktemp",
@@ -80,7 +75,7 @@ async function scene(options: Options = {}) {
     "chmod",
     "cp",
     "sed",
-    ...(digest === "none" ? [] : [digest]),
+    ...(options.digest === "none" ? [] : ["sha256sum"]),
     ...(options.uname ? [] : ["uname"]),
     ...(options.uid === undefined ? ["id"] : []),
   ]) {
@@ -407,16 +402,6 @@ test.skipIf(!supported)(
   },
 );
 
-test.skipIf(!supported || !hasShasum)("shasum alone is enough", async () => {
-  const { run } = await scene({ digest: "shasum" });
-  const result = await run();
-  expect({ code: result.code, stderr: result.stderr }).toEqual({
-    code: 0,
-    stderr: "",
-  });
-  expect(await ran()).toStartWith("install --verify-release ");
-});
-
 test.skipIf(!supported)(
   "a redirect that leaves HTTPS stops the script before anything runs, and nothing is installed",
   async () => {
@@ -501,17 +486,9 @@ test.skipIf(!supported)(
   },
 );
 
-test.skipIf(!supported || !hasSha256sum)(
-  "sha256sum alone is enough",
-  async () => {
-    const { run } = await scene({ digest: "sha256sum" });
-    expect((await run()).code).toBe(0);
-    expect(await ran()).toStartWith("install --verify-release ");
-  },
-);
-
 test("an unsupported platform, root, and missing tools are refused in one plain sentence before any download", async () => {
   for (const [uname, platform] of [
+    [["Darwin", "arm64"], "Darwin arm64"],
     [["Darwin", "x86_64"], "Darwin x86_64"],
     [["MINGW64_NT-10.0-22631", "x86_64"], "MINGW64_NT-10.0-22631 x86_64"],
     [["FreeBSD", "amd64"], "FreeBSD amd64"],
@@ -521,7 +498,7 @@ test("an unsupported platform, root, and missing tools are refused in one plain 
     expect(await run()).toEqual({
       code: 1,
       stdout: "",
-      stderr: `install.sh: Lazurio supports Linux on x64 and arm64, and macOS on Apple silicon (arm64). This computer is ${platform}. Windows and Intel Macs are not supported yet; nothing was installed.\n`,
+      stderr: `install.sh: Lazurio supports only Linux on x64 and arm64. This computer is ${platform}; nothing was installed.\n`,
     });
     expect(existsSync(join(root, "curl.log"))).toBe(false);
     await rm(root, { recursive: true, force: true });
@@ -538,7 +515,7 @@ test("an unsupported platform, root, and missing tools are refused in one plain 
     ],
     [
       { uname: linux, digest: "none" },
-      "Lazurio needs sha256sum or shasum to check the download, and neither is installed. Install one of them and run this again.",
+      "Lazurio needs sha256sum to check the download, and it is not installed. Install it and run this again.",
     ],
   ] as const) {
     const { run } = await scene(options);

@@ -1,5 +1,6 @@
 import type { NewModuleOffer } from "./apps-view";
 import type { NewModuleOutcome, NewModulePrompt } from "./catalog-panel";
+import { element } from "./elements";
 import { createGuideVideo, type GuideVideoLocale } from "./guide-video";
 import type { MessageKey } from "./messages";
 import {
@@ -33,17 +34,6 @@ const said: Readonly<Record<NewModuleOutcome, MessageKey>> = {
   copied: "appsNewModuleCopied",
   failed: "appsNewModuleCopyFailed",
   "needs-ai": "appsNewModuleNeedsAi",
-};
-
-const element = <K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = "",
-  text?: string,
-): HTMLElementTagNameMap[K] => {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
 };
 
 export function createNewModuleDialog(

@@ -19,7 +19,6 @@ const current = parseFolderPreferences({
     purpose: "human",
     locale: "en",
     detail: "concise",
-    coordination: "direct",
   },
 });
 async function fixture(preferences = current) {
@@ -357,15 +356,6 @@ test("stale, incomplete, incompatible and custom state blocks before inventory",
       inspect,
     ),
   ).toEqual({ kind: "blocked", reason: "incomplete-state" });
-  expect(
-    await planProfileChange(
-      current,
-      manifest,
-      7,
-      { profile: { ...changed.profile, os: "windows" } },
-      inspect,
-    ),
-  ).toEqual({ kind: "blocked", reason: "execution-os-change" });
 });
 
 test("drift and exhausted revisions never yield new writable state", async () => {

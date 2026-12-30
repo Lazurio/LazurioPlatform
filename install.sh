@@ -6,8 +6,9 @@
 #   LAZURIO_VERSION=v1.2.3-rc.1 sh install.sh     # one exact tag instead of the latest release
 #
 # Installs the Lazurio Platform (the `lazurio` CLI and the Launchpad, one
-# program) for the current user. Needs only curl, and sha256sum or shasum. Never uses sudo and never edits a shell profile. Afterwards Lazurio
-# updates itself with `lazurio update`.
+# program) for the current user on Linux. Needs only curl and sha256sum. Never
+# uses sudo and never edits a shell profile. Afterwards Lazurio updates itself
+# with `lazurio update`.
 #
 # THE TRUST CHAIN, PLAINLY. This script comes over HTTPS from lazurio.ai (or
 # GitHub). The release files come over HTTPS from GitHub Releases. Before
@@ -31,16 +32,7 @@ main() {
   case "$(uname -s)-$(uname -m)" in
     Linux-x86_64 | Linux-amd64) TARGET=linux-x64 ;;
     Linux-aarch64 | Linux-arm64) TARGET=linux-arm64 ;;
-    Darwin-arm64) TARGET=darwin-arm64 ;;
-    # A shell under Rosetta reports x86_64 on an Apple silicon Mac.
-    Darwin-x86_64)
-      if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" = 1 ]; then
-        TARGET=darwin-arm64
-      else
-        unsupported
-      fi
-      ;;
-    *) unsupported ;;
+    *) fail "Lazurio supports only Linux on x64 and arm64. This computer is $(uname -s) $(uname -m); nothing was installed." ;;
   esac
   [ "$(id -u)" != 0 ] ||
     fail "Lazurio installs for one user and never needs sudo. Run this again as the user who will use Lazurio, without sudo."
@@ -51,13 +43,8 @@ main() {
   # (docs/update.md "First installation").
   command -v curl >/dev/null 2>&1 ||
     fail "Lazurio needs curl to download itself over HTTPS, and curl is not installed. Install it with your system's package manager (for example: sudo apt install curl on Ubuntu or Debian, sudo dnf install curl on Fedora), then run this again."
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256() { sha256sum "$1" | cut -d' ' -f1; }
-  elif command -v shasum >/dev/null 2>&1; then
-    sha256() { shasum -a 256 "$1" | cut -d' ' -f1; }
-  else
-    fail "Lazurio needs sha256sum or shasum to check the download, and neither is installed. Install one of them and run this again."
-  fi
+  command -v sha256sum >/dev/null 2>&1 ||
+    fail "Lazurio needs sha256sum to check the download, and it is not installed. Install it and run this again."
 
   # A private directory (0700) for the downloads, removed whatever happens.
   # Named by its physical path: the executable accepts only a canonical one.
@@ -94,7 +81,7 @@ main() {
     fail "the manifest of $TAG names another version; nothing was installed."
   [ "${#EXPECTED}" -eq 64 ] ||
     fail "release $TAG has no executable for $TARGET; nothing was installed."
-  [ "$(sha256 "$WORK/$FILE")" = "$EXPECTED" ] ||
+  [ "$(sha256sum "$WORK/$FILE" | cut -d' ' -f1)" = "$EXPECTED" ] ||
     fail "the downloaded $FILE does not match the SHA-256 in the manifest of $TAG, so it was not run; nothing was installed."
   printf 'Checked: %s matches the SHA-256 in the manifest of %s.\n' "$FILE" "$TAG"
 
@@ -127,10 +114,6 @@ main() {
 fail() {
   printf 'install.sh: %s\n' "$*" >&2
   exit 1
-}
-
-unsupported() {
-  fail "Lazurio supports Linux on x64 and arm64, and macOS on Apple silicon (arm64). This computer is $(uname -s) $(uname -m). Windows and Intel Macs are not supported yet; nothing was installed."
 }
 
 # One HTTPS download that follows GitHub's redirect into its asset storage;

@@ -5,10 +5,9 @@ import { planToolsChange } from "./change-profile";
 import { inspectOutput } from "./inventory";
 import { withFolderOperationLock, withFolderReadLock } from "./lock";
 import { inspectOwnedDirectory } from "./owned-directory";
-import { executionOs } from "./platform";
 import { githubIdentity } from "./presets";
 import { readFolderState } from "./read-state";
-import { sharedEnvironment, toolEnvironmentOf } from "./render";
+import { sharedEnvironment } from "./render";
 import { enabledTools, folderOrganizationSettings, toolNotes } from "./state";
 
 // The read-only twin of `updateTools`, as `inspectProfileChange` is of
@@ -24,8 +23,6 @@ export async function inspectToolsChange(
   const stateDirectory = join(folder, ".lazurio");
   return withFolderOperationLock(stateDirectory, async (assertHeld) => {
     const state = await readFolderState(stateDirectory);
-    if (state.preferences.profile.os !== executionOs(process.platform))
-      throw new Error("Stored profile does not match execution Machine");
     const result = await planToolsChange(
       state.preferences,
       state.manifest,
@@ -87,10 +84,7 @@ export async function readFolderTools(folder: string) {
         offered: activatableTools().some(
           (entry) =>
             entry.name === selection.name &&
-            toolOffered(
-              entry,
-              toolEnvironmentOf(preferences.preset.name, preferences.profile),
-            ),
+            toolOffered(entry, { preset: preferences.preset.name }),
         ),
       })),
       governed: Object.freeze(governed),
