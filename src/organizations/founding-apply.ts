@@ -654,8 +654,9 @@ const placeholders = (
   [/replace-with-org-slug/g, runtimeOwner(login)],
 ];
 
-/** Fills in the Organization in the declarations below `directory`; prose
- * that only tells of a placeholder stays. */
+/** Fills in the Organization in the declarations below `directory`. Prose that
+ * only tells of a placeholder stays, and so do the starts a release carries in
+ * `templates/`: they are the template's, changed only by its next release. */
 async function nameOrganization(directory: string, login: string) {
   const files = new Bun.Glob("**/*.{json,yaml}").scan({
     cwd: directory,
@@ -663,7 +664,7 @@ async function nameOrganization(directory: string, login: string) {
     followSymlinks: false,
   });
   for await (const path of files) {
-    if (path.startsWith(".git/")) continue;
+    if (path.startsWith(".git/") || path.startsWith("templates/")) continue;
     const file = join(directory, path);
     const text = await readFile(file, "utf8");
     const named = placeholders(login).reduce(

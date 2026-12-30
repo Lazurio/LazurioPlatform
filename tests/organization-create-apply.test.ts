@@ -182,6 +182,15 @@ async function expectFounded(
       "REPLACE-WITH-ORG-NAME",
     );
   }
+  // The start of the data that the release carries stays the template's.
+  expect(
+    await show(
+      login,
+      "mission-control",
+      "show",
+      "main:templates/data-repo/repository-db.yaml",
+    ),
+  ).toContain("REPLACE_WITH_ORGANIZATION");
   expect(
     await show(
       login,
