@@ -525,7 +525,10 @@ test("a copy of the profile goes after its days, and what a cut-off change left 
     1,
   );
   await fill();
-  const now = Date.now();
+  // The copies' time has fractions of a millisecond, `Date.now()` has none. One
+  // more is surely after them: else a copy of the same millisecond is newer
+  // than `now`, and three days later two whole days old.
+  const now = Date.now() + 1;
   expect(await profileCopies(home, now + 3 * day)).toEqual([
     { path: paths.testing, days: 3 },
     { path: paths.chrome, days: 3 },
