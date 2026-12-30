@@ -739,6 +739,7 @@ test("the command takes only what it understands", async () => {
     ["Acme-Example", "--plan"],
     ["Acme-Example", "--plan", "--name", "A\nB"],
     ["Acme-Example", "--plan", "--name", "[A]"],
+    ["Acme-Example", "--plan", "--name", "A\u2028B"],
     ["Acme-Example", "--plan", "--name", "A", "--ports", "x"],
     ["Acme-Example", "--plan", "--name", "A", "--template-version", "latest"],
     ["Acme-Example", "--plan", "--name", "A", "--folder", "here"],

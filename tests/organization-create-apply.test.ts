@@ -603,23 +603,37 @@ test("the command confirms by the digest the plan printed", async () => {
 });
 
 test("the printed command keeps a named Folder and names no other", async () => {
-  const { login, host, digest } = await begin();
-  const own = join(world.root, "Folder of Acme's people");
-  await mkdir(join(own, "organizations"), { recursive: true });
+  const { login, host } = await begin();
   const run = async (args: string[], context: Partial<CliContext> = {}) =>
     runOrganizationCreateCommand(args, context as CliContext, host);
-  const plan = [login, "--name", "Acme Example", "--plan"];
+  const plan = [login, "--name", "Acme\\Example's $HOME", "--plan"];
   const line = ({ text }: { text: string }) =>
     text.split("\n").find((each) => each.includes("--apply --confirm")) ?? "";
-  const printed = line(await run([...plan, "--folder", own]));
-  // As a shell reads the line, without its first three words.
-  const shell = await runChild(["sh", "-c", `printf '%s\\n' ${printed}`], {
-    env: { PATH: Bun.env.PATH ?? "/usr/bin:/bin" },
-  });
-  const words = shell.stdout.trimEnd().split("\n").slice(3);
-  expect(words.slice(-2)).toEqual(["--folder", own]);
-  // No default Folder is known here, so only the named one lets it run.
-  expect((await run(words)).code).toBe(0);
+  // Everything a shell or the terminal's own escapes could read otherwise.
+  for (const name of [
+    "Folder of Acme's people",
+    "Acme\\Ops\\\\new\\n",
+    '"$(id)" `id` $HOME * ; & | # ~ %s',
+    "Výroba – 会社",
+  ]) {
+    const own = join(world.root, name);
+    await mkdir(join(own, "organizations"), { recursive: true });
+    const printed = line(await run([...plan, "--folder", own]));
+    // As a shell reads the line, without its first three words.
+    const shell = await runChild(["sh", "-c", `printf '%s\\n' ${printed}`], {
+      env: { PATH: Bun.env.PATH ?? "/usr/bin:/bin", HOME: "/nobody" },
+    });
+    const words = shell.stdout.trimEnd().split("\n").slice(3);
+    expect(words.slice(-2)).toEqual(["--folder", own]);
+    expect(words[words.indexOf("--name") + 1]).toBe(plan[2] as string);
+    // No default Folder is known here, so only the named one lets it run.
+    expect((await run(words)).code).toBe(0);
+  }
+  // What a terminal would act on is no Folder, so no command names it.
+  for (const character of ["\n", "\u001b[2J", "\u007f", "\u202e", "\u2028"])
+    await expect(
+      run([...plan, "--folder", join(world.root, `a${character}b`)]),
+    ).rejects.toThrow("--folder is an absolute path without control");
   // A Folder nobody named is not in it.
   const standard = line(
     await run(plan, {
@@ -628,7 +642,7 @@ test("the printed command keeps a named Folder and names no other", async () => 
       hostedFolder: async () => folder,
     }),
   );
-  expect(standard).toContain(digest);
+  expect(standard).toContain("--template-version 0.9.0");
   expect(standard).not.toContain("--folder");
 });
 

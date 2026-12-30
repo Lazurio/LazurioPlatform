@@ -58,6 +58,10 @@ type Stopped = Readonly<{
   message: string;
 }>;
 
+/** Whether a terminal may be given `text` as it is, so that the printed command
+ * needs no escapes a shell would read as something else (`shown`). */
+const printable = (text: string) => !/[\p{C}\p{Zl}\p{Zp}]/u.test(text);
+
 function parse(args: string[]) {
   let parsed: ReturnType<typeof parseCreate>;
   try {
@@ -94,7 +98,8 @@ function parse(args: string[]) {
   if (
     name === undefined ||
     name.trim() !== name ||
-    !/^[^\p{C}[\]<>]{1,100}$/u.test(name)
+    !/^[^[\]<>]{1,100}$/u.test(name) ||
+    !printable(name)
   )
     throw usage(
       "--name is the Organization's name: one line of at most 100 characters, without brackets.",
@@ -108,9 +113,11 @@ function parse(args: string[]) {
     throw usage("--template-version is a version such as 1.2.3.");
   if (
     values.folder !== undefined &&
-    (!isAbsolute(values.folder) || resolve(values.folder) !== values.folder)
+    (!isAbsolute(values.folder) ||
+      resolve(values.folder) !== values.folder ||
+      !printable(values.folder))
   )
-    throw usage("--folder is an absolute path.");
+    throw usage("--folder is an absolute path without control characters.");
   return {
     request: {
       login,
@@ -150,7 +157,8 @@ const steps = (title: string, entries: readonly string[]) =>
     : ["", title, ...entries.map((entry, at) => `  ${at + 1}. ${entry}`)];
 
 /** The command that carries the shown plan out, with every choice named, and
- * the Folder where the person named one. */
+ * the Folder where the person named one. For a shell to read, so it is printed
+ * as it is; what goes into it is `printable`. */
 function applyCommand(
   { digest, plan }: FoundingAnswer,
   folder: string | undefined,
@@ -218,14 +226,16 @@ export function renderFounding(
     ...steps("A person writes:", answer.personSteps),
     "",
     `Digest: ${answer.digest}`,
-    ...(answer.status === "waiting"
-      ? []
-      : [
-          "Only an Owner decides to create this. Once they have read and confirmed it:",
-          `  ${applyCommand(answer, folder)}`,
-        ]),
   ]
     .map((line) => shown(line))
+    .concat(
+      answer.status === "waiting"
+        ? []
+        : [
+            "Only an Owner decides to create this. Once they have read and confirmed it:",
+            `  ${applyCommand(answer, folder)}`,
+          ],
+    )
     .join("\n");
 }
 
