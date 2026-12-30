@@ -178,6 +178,8 @@ async function openHost(executable: string) {
     flatten: true,
   })) as { sessionId: string };
   const network = { reaches: true };
+  type Reply = (reaches: boolean) => Promise<unknown>;
+  let onProbe: ((reply: Reply) => void) | undefined;
   cdp.onEvent((event) => {
     if (event.method !== "Fetch.requestPaused" || event.sessionId !== sessionId)
       return;
@@ -185,9 +187,10 @@ async function openHost(executable: string) {
       requestId: string;
       request: { url: string };
     };
-    const picture = new URL(request.url).pathname === "/assets/avatar.webp";
-    void (
-      network.reaches
+    const url = new URL(request.url);
+    const picture = url.pathname === "/assets/avatar.webp";
+    const reply: Reply = (reaches) =>
+      reaches
         ? cdp.send(
             "Fetch.fulfillRequest",
             {
@@ -209,8 +212,15 @@ async function openHost(executable: string) {
             "Fetch.failRequest",
             { requestId, errorReason: "AddressUnreachable" },
             sessionId,
-          )
-    ).catch(() => undefined);
+          );
+    // Only the fresh check for this open waits. The launcher picture and
+    // the frame still get their usual answers.
+    if (picture && url.searchParams.has("lazurio-reach") && onProbe) {
+      onProbe(reply);
+      onProbe = undefined;
+    } else {
+      void reply(network.reaches).catch(() => undefined);
+    }
   });
   await cdp.send(
     "Fetch.enable",
@@ -230,6 +240,11 @@ async function openHost(executable: string) {
   const page = {
     network,
     run,
+    pauseNextProbe() {
+      const probe = Promise.withResolvers<Reply>();
+      onProbe = probe.resolve;
+      return probe.promise;
+    },
     /** Waits until `expression` is true on the page. */
     async until(expression: string) {
       const started = Date.now();
@@ -266,6 +281,7 @@ async function openHost(executable: string) {
     /** The page anew, with Buddy available. */
     async fresh() {
       network.reaches = true;
+      onProbe = undefined;
       await cdp.send(
         "Page.navigate",
         { url: `http://127.0.0.1:${server.port}/` },
@@ -318,9 +334,10 @@ test.skipIf(skipped)(
   "the page opens the window as a click does and closes it without moving the focus; the text inside stays",
   async () => {
     await page.withBuddy();
-    await page.run("host.buddy.open = true");
-    // His origin is asked first: not open yet.
-    expect(await page.run("host.buddy.open")).toBe(false);
+    // A fast answer can arrive between two evaluations.
+    expect(await page.run("host.buddy.open = true; host.buddy.open")).toBe(
+      false,
+    );
     await page.until("host.buddy.open");
     expect(await page.run("host.layout()")).toBe("panel");
     expect(await page.run("host.focused()")).toBe("iframe");
@@ -351,6 +368,44 @@ test.skipIf(skipped)(
   },
   30_000,
 );
+
+for (const reaches of [true, false]) {
+  test.skipIf(skipped)(
+    `opening waits for the reachability probe to ${reaches ? "succeed" : "fail"}`,
+    async () => {
+      await page.withBuddy();
+      const probe = page.pauseNextProbe();
+      await page.run("host.buddy.open = true");
+      const reply = await probe;
+      try {
+        expect(
+          await page.run(
+            "[host.buddy.open, host.layout(), host.events.length]",
+          ),
+        ).toEqual([false, "none", 0]);
+      } finally {
+        await reply(reaches);
+      }
+
+      if (reaches) {
+        await page.until("host.buddy.open");
+        expect(await page.run("[host.layout(), host.focused()]")).toEqual([
+          "panel",
+          "iframe",
+        ]);
+        expect(await page.events()).toEqual([true]);
+      } else {
+        await page.until("host.launcher().getBoundingClientRect().width === 0");
+        expect(await page.run("[host.buddy.open, host.layout()]")).toEqual([
+          false,
+          "none",
+        ]);
+        expect(await page.events()).toEqual([]);
+      }
+    },
+    30_000,
+  );
+}
 
 test.skipIf(skipped)(
   "the event follows the person's click, Escape and the frame's own controls, never the way between the panel and full screen",
