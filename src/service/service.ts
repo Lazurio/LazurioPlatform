@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import {
   lstat,
   mkdir,
@@ -155,22 +156,91 @@ const readText = (path: string) =>
     throw error;
   });
 
-type Installed = Readonly<{ name: string; origin: Origin }>;
+/** An installation under way. It is written before the first change and goes
+ * after the service manager runs the result, so whatever stops in between is
+ * known and the next install or restore finishes it. */
+type Pending = Readonly<{
+  name: string;
+  /** What is being installed. */
+  origin: Origin;
+  /** The commit whose copy was in place before, if any. */
+  previous: string | null;
+  /** The names beside the copies that this installation may use. They are
+   * random and chosen here, so nothing else can be taken for them. */
+  staged: string;
+  old: string;
+}>;
+
+const pendingSchema = "lazurio.service-pending.v1";
+const pendingFile = (name: string) => `.pending-${name}.json`;
+const artifact = /^\.(?:new|old)-[0-9a-f]{32}$/;
+
+async function readPending(
+  host: ServiceHost,
+  name: string,
+): Promise<Pending | null> {
+  const text = await readText(join(host.data, pendingFile(name)));
+  if (text === null) return null;
+  const value = JSON.parse(text) as Pending & { schema?: unknown };
+  if (
+    value.schema !== pendingSchema ||
+    value.name !== name ||
+    !artifact.test(value.staged) ||
+    !artifact.test(value.old) ||
+    typeof value.origin?.folder !== "string"
+  )
+    throw new Error("The record of an unfinished installation is damaged");
+  return value;
+}
+
+async function writePending(
+  host: ServiceHost,
+  value: Omit<Pending, "staged" | "old">,
+): Promise<Pending> {
+  const pending: Pending = {
+    ...value,
+    staged: `.new-${randomBytes(16).toString("hex")}`,
+    old: `.old-${randomBytes(16).toString("hex")}`,
+  };
+  await writeDurableFile(
+    host.data,
+    pendingFile(value.name),
+    new TextEncoder().encode(
+      `${JSON.stringify({ schema: pendingSchema, ...pending })}\n`,
+    ),
+  );
+  return pending;
+}
+
+const endPending = (host: ServiceHost, name: string) =>
+  rm(join(host.data, pendingFile(name)), { force: true });
+
+type Installed = Readonly<{
+  name: string;
+  /** What the unit records; without a unit, what was being installed. */
+  origin: Origin;
+  pending: Pending | null;
+}>;
+
+const filesIn = (directory: string) =>
+  readdir(directory).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
 
 async function installedHere(host: ServiceHost): Promise<readonly Installed[]> {
-  const files = await readdir(host.units).catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return [];
-      throw error;
-    },
-  );
+  const names = new Set<string>();
+  for (const file of await filesIn(host.units))
+    names.add(nameOfUnit(file) ?? "");
+  for (const file of await filesIn(host.data))
+    names.add(/^\.pending-(.+)\.json$/.exec(file)?.[1] ?? "");
   const found: Installed[] = [];
-  for (const file of files.sort()) {
-    const name = nameOfUnit(file);
-    if (name === undefined || !isServiceName(name)) continue;
-    const text = await readText(join(host.units, file));
-    const origin = text === null ? null : originOf(text);
-    if (origin?.folder === host.folder) found.push({ name, origin });
+  for (const name of [...names].filter(isServiceName).sort()) {
+    const text = await readText(join(host.units, serviceUnit(name)));
+    const recorded = await readPending(host, name);
+    const pending = recorded?.origin.folder === host.folder ? recorded : null;
+    const origin = text === null ? pending?.origin : originOf(text);
+    if (origin?.folder === host.folder) found.push({ name, origin, pending });
   }
   return found;
 }
@@ -198,6 +268,18 @@ async function recordedEntries(
     entries = await read();
   }
   return entries === "unsupported" ? null : entries;
+}
+
+async function declarationAt(
+  host: ServiceHost,
+  { checkout, commit, path }: Origin,
+): Promise<Service | null> {
+  const declared = await git(host, join(host.folder, checkout), [
+    "cat-file",
+    "blob",
+    `${commit}:${path}/${serviceFile}`,
+  ]);
+  return declared.ok ? parseService(declared.stdout) : null;
 }
 
 /** Which folder of which repository the person names. It need not be in the
@@ -264,23 +346,25 @@ async function published(
     : { branch, commit };
 }
 
-/** Puts a staged copy in its place. The old one goes only after it. */
-async function place(services: string, name: string, staged: string) {
-  const copy = join(services, name);
-  const old = join(services, `.old-${name}`);
-  await removeCopy(old);
-  if (await exists(copy)) await rename(copy, old);
-  await rename(staged, copy);
-  await removeCopy(old);
-}
-
-/** What an interrupted run left beside the copies. */
-async function sweep(services: string) {
-  for (const name of await readdir(services))
-    if (/^\.(new|old)-/.test(name))
-      if (name.endsWith(".tar"))
-        await rm(join(services, name), { force: true });
-      else await removeCopy(join(services, name));
+/** Takes away what an unfinished installation left beside the copies: only
+ * what its record names. The copy it had put aside goes only when it is
+ * still what was installed. */
+async function clearPending(
+  host: ServiceHost,
+  services: string,
+  { origin, previous, staged, old }: Pending,
+): Promise<void> {
+  await rm(join(services, `${staged}.tar`), { force: true });
+  await removeCopy(join(services, staged));
+  const aside = join(services, old);
+  if (previous === null || !(await exists(aside))) return;
+  const entries = await recordedEntries(
+    host,
+    { ...origin, commit: previous },
+    false,
+  );
+  if (entries !== null && (await copyState(aside, entries)) === "same")
+    await removeCopy(aside);
 }
 
 /** Runs the installed service from now on: its timer, or itself. */
@@ -332,13 +416,15 @@ export async function installService(
   );
   if (entries === null) return blocked("not-published");
   if (entries === "unsupported") return blocked("content-unsupported");
-  const declared = await git(host, source.checkout, [
-    "cat-file",
-    "blob",
-    `${head.commit}:${source.path}/${serviceFile}`,
-  ]);
-  if (!declared.ok) return blocked("not-published", serviceFile);
-  const service = parseService(declared.stdout);
+  if (!entries.some((one) => one.path === serviceFile))
+    return blocked("not-published", serviceFile);
+  const origin: Origin = {
+    folder: host.folder,
+    checkout: relative(host.folder, source.checkout),
+    path: source.path,
+    ...head,
+  };
+  const service = await declarationAt(host, origin);
   if (service === null) return blocked("declaration-invalid");
   const program = ownProgram(service);
   if (
@@ -356,102 +442,160 @@ export async function installService(
     if (!read.ok) return blocked("schedule-invalid", service.schedule);
   }
   const { name } = service;
-  const origin: Origin = {
-    folder: host.folder,
-    checkout: relative(host.folder, source.checkout),
-    path: source.path,
-    ...head,
-  };
 
   return locked(host, async (): Promise<InstallResult> => {
-    const unit = join(host.units, serviceUnit(name));
-    const timer = join(host.units, timerUnit(name));
-    const known = await readText(unit);
+    const known = await readText(join(host.units, serviceUnit(name)));
     const before = known === null ? null : originOf(known);
+    const pending = await readPending(host, name);
+    const others = (one: Origin | null) =>
+      one?.folder !== origin.folder ||
+      one.checkout !== origin.checkout ||
+      one.path !== origin.path;
     if (
-      (known !== null &&
-        (before?.folder !== origin.folder ||
-          before.checkout !== origin.checkout ||
-          before.path !== origin.path)) ||
-      (known === null && (await exists(timer)))
+      (known !== null && others(before)) ||
+      (pending !== null && others(pending.origin)) ||
+      (known === null &&
+        pending === null &&
+        (await exists(join(host.units, timerUnit(name)))))
     )
       return blocked("name-taken", name);
-    const services = await openServices(host.folder, true);
-    if (services === null || services === "absent")
-      return blocked("services-not-ours");
-    await sweep(services);
-    const copy = join(services, name);
-    const data = join(host.data, name);
-    const wanted = await copyState(copy, entries);
-    if (wanted === "changed") {
-      // Somebody may have repaired the installed copy by hand; that belongs
-      // in the repository and is not thrown away here.
-      const recorded =
-        before === null ? null : await recordedEntries(host, before, false);
-      if (recorded === null || (await copyState(copy, recorded)) !== "same")
-        return blocked(before === null ? "name-taken" : "copy-changed", copy);
-    }
-    const text = serviceUnitText(service, { copy, data, origin });
-    const timerText =
-      service.schedule === undefined ? null : timerUnitText(service);
-    const timerBefore = await readText(timer);
-    const same =
-      wanted === "same" && known === text && timerBefore === timerText;
-    if (wanted !== "same") {
-      const staged = await stageCopy(
-        host,
-        { ...source, commit: head.commit },
-        entries,
-        services,
-      );
-      if (staged === null) return blocked("content-unsupported");
-      await place(services, name, staged);
-    }
-    await mkdir(data, { recursive: true, mode: 0o700 });
-    if (!same) {
-      // One that changes from a timer to a running program, or back, must
-      // not leave its other unit behind.
-      if (timerBefore !== null && timerText === null) {
-        await manager(host, "disable", "--now", "--quiet", timerUnit(name));
-        await rm(timer, { force: true });
-      }
-      if (known !== null && timerBefore === null && timerText !== null)
-        await manager(host, "disable", "--now", "--quiet", serviceUnit(name));
-      await mkdir(host.units, { recursive: true });
-      await writeUnit(host, serviceUnit(name), text);
-      if (timerText !== null) await writeUnit(host, timerUnit(name), timerText);
-      const reloaded = await manager(host, "daemon-reload");
-      if (!reloaded.ok) return blocked("manager-failed", reloaded.detail);
-    }
-    if (!same || !(await isActive(host, name, timerText !== null))) {
-      const failure = await start(host, service);
-      if (failure !== null) return blocked("manager-failed", failure);
-    }
+    const applied = await apply(host, { service, entries, origin, pending });
+    if (applied.kind === "blocked")
+      return applied.reason === "copy-changed" &&
+        before === null &&
+        pending === null
+        ? blocked("name-taken", applied.detail)
+        : applied;
     return {
       kind: "service-installed",
       name,
-      copy,
-      data,
+      copy: applied.copy,
+      data: join(host.data, name),
       commit: head.commit,
       state:
         before === null
           ? "installed"
-          : wanted === "same" || before.commit === head.commit
+          : applied.kept || before.commit === head.commit
             ? "current"
             : "updated",
     };
   });
 }
 
-const isActive = async (host: ServiceHost, name: string, timed: boolean) =>
-  (
-    await manager(
+type Applied =
+  | Blocked
+  | Readonly<{
+      kind: "applied";
+      copy: string;
+      /** The files were in place already. */
+      kept: boolean;
+      changed: boolean;
+    }>;
+
+/** Makes the copy, the units and the service manager agree with `origin`.
+ * Whatever an earlier run left half done, this ends in the same state. */
+async function apply(
+  host: ServiceHost,
+  {
+    service,
+    entries,
+    origin,
+    pending,
+  }: Readonly<{
+    service: Service;
+    entries: readonly Entry[];
+    origin: Origin;
+    pending: Pending | null;
+  }>,
+): Promise<Applied> {
+  const { name } = service;
+  const services = await openServices(host.folder, true);
+  if (services === null || services === "absent")
+    return blocked("services-not-ours");
+  const copy = join(services, name);
+  const data = join(host.data, name);
+  const timer = join(host.units, timerUnit(name));
+  const known = await readText(join(host.units, serviceUnit(name)));
+  const recorded = known === null ? null : originOf(known);
+  const timerBefore = await readText(timer);
+
+  const wanted = await copyState(copy, entries);
+  let previous: string | null = null;
+  if (wanted === "changed") {
+    // Somebody may have repaired the installed copy by hand; that belongs in
+    // the repository and is not thrown away here.
+    for (const commit of new Set([
+      recorded?.commit,
+      pending?.origin.commit,
+      pending?.previous,
+    ])) {
+      if (typeof commit !== "string" || previous !== null) continue;
+      const files = await recordedEntries(host, { ...origin, commit }, false);
+      if (files !== null && (await copyState(copy, files)) === "same")
+        previous = commit;
+    }
+    if (previous === null) return blocked("copy-changed", copy);
+  }
+
+  const text = serviceUnitText(service, { copy, data, origin });
+  const timerText =
+    service.schedule === undefined ? null : timerUnitText(service);
+  if (
+    pending === null &&
+    wanted === "same" &&
+    known === text &&
+    timerBefore === timerText
+  )
+    return { kind: "applied", copy, kept: true, changed: false };
+
+  if (pending !== null) await clearPending(host, services, pending);
+  const { staged, old } = await writePending(host, { name, origin, previous });
+  if (wanted !== "same") {
+    const made = await stageCopy(
       host,
-      "is-active",
-      "--quiet",
-      timed ? timerUnit(name) : serviceUnit(name),
-    )
-  ).ok;
+      {
+        checkout: join(host.folder, origin.checkout),
+        commit: origin.commit,
+        path: origin.path,
+      },
+      entries,
+      join(services, staged),
+    );
+    if (!made) {
+      await rm(join(services, `${staged}.tar`), { force: true });
+      await removeCopy(join(services, staged));
+      // Nothing changed yet; an earlier unfinished run stays recorded.
+      if (pending === null) await endPending(host, name);
+      return blocked("content-unsupported");
+    }
+    if (previous !== null) await rename(copy, join(services, old));
+    await rename(join(services, staged), copy);
+    await removeCopy(join(services, old));
+  }
+  await mkdir(data, { recursive: true, mode: 0o700 });
+  // One that changes from a timer to a running program, or back, must not
+  // leave its other unit behind.
+  const other =
+    timerBefore !== null && timerText === null
+      ? timerUnit(name)
+      : known !== null && timerBefore === null && timerText !== null
+        ? serviceUnit(name)
+        : null;
+  if (other !== null) {
+    const stopped = await manager(host, "disable", "--now", "--quiet", other);
+    if (!stopped.ok) return blocked("manager-failed", stopped.detail);
+  }
+  await mkdir(host.units, { recursive: true });
+  await writeUnit(host, serviceUnit(name), text);
+  if (timerText === null) await rm(timer, { force: true });
+  else await writeUnit(host, timerUnit(name), timerText);
+  const reloaded = await manager(host, "daemon-reload");
+  if (!reloaded.ok) return blocked("manager-failed", reloaded.detail);
+  const failure = await start(host, service);
+  if (failure !== null) return blocked("manager-failed", failure);
+  await endPending(host, name);
+  return { kind: "applied", copy, kept: wanted === "same", changed: true };
+}
 
 export type RemoveResult =
   | Blocked
@@ -482,20 +626,35 @@ export async function removeService(
         );
         if (!stopped.ok) return blocked("manager-failed", stopped.detail);
       }
-    const entries = await recordedEntries(host, found.origin, true);
     const copy = join(host.folder, servicesName, name);
     const services = await openServices(host.folder, false);
     // Without the source nobody can say that the copy holds nothing new.
-    const ours =
-      services !== null &&
-      services !== "absent" &&
-      entries !== null &&
-      (await copyState(copy, entries)) === "same";
-    if (ours) await removeCopy(copy);
+    if (services !== null && services !== "absent") {
+      if (found.pending !== null)
+        await clearPending(host, services, found.pending);
+      const commits = [
+        found.origin.commit,
+        found.pending?.origin.commit,
+        found.pending?.previous,
+      ];
+      for (const commit of new Set(commits)) {
+        if (typeof commit !== "string") continue;
+        const files = await recordedEntries(
+          host,
+          { ...found.origin, commit },
+          true,
+        );
+        if (files !== null && (await copyState(copy, files)) === "same") {
+          await removeCopy(copy);
+          break;
+        }
+      }
+    }
     for (const unit of units) await rm(join(host.units, unit), { force: true });
     await manager(host, "daemon-reload");
     // A failed last run would keep the removed unit in systemd's lists.
     await manager(host, "reset-failed", serviceUnit(name));
+    await endPending(host, name);
     return {
       kind: "service-removed",
       name,
@@ -511,54 +670,51 @@ export type Restored = Readonly<{
 }>;
 
 /** Every installed copy that is gone comes back from the repository at the
- * commit it was installed at. Nothing is updated and nothing changed by hand
- * is overwritten. */
+ * commit it was installed at, and an installation that stopped half way is
+ * finished. Nothing is updated and nothing changed by hand is overwritten. */
 export async function restoreServices(
   host: ServiceHost,
 ): Promise<
   Blocked | Readonly<{ kind: "services-restored"; services: Restored[] }>
 > {
   return locked(host, async () => {
-    const answers: Restored[] = [];
-    const installed = await installedHere(host);
-    const services =
-      installed.length === 0 ? "" : await openServices(host.folder, true);
-    if (services === null || services === "absent")
-      return blocked("services-not-ours");
-    if (services !== "") await sweep(services);
-    for (const { name, origin } of installed) {
-      const entries = await recordedEntries(host, origin, true);
-      const state =
-        entries === null
-          ? null
-          : await copyState(join(services, name), entries);
-      if (entries === null || state === null)
-        answers.push({ name, state: "source-missing" });
-      else if (state !== "missing")
-        answers.push({ name, state: state === "same" ? "present" : "changed" });
-      else {
-        const staged = await stageCopy(
-          host,
-          {
-            checkout: join(host.folder, origin.checkout),
-            commit: origin.commit,
-            path: origin.path,
-          },
-          entries,
-          services,
-        );
-        if (staged === null) {
-          answers.push({ name, state: "failed" });
+    const services: Restored[] = [];
+    for (const { name, origin, pending } of await installedHere(host)) {
+      const wanted = pending?.origin ?? origin;
+      const entries = await recordedEntries(host, wanted, true);
+      const declared =
+        entries === null ? null : await declarationAt(host, wanted);
+      if (entries === null || declared?.name !== name) {
+        services.push({ name, state: "source-missing" });
+        continue;
+      }
+      if (pending === null) {
+        const copy = join(host.folder, servicesName, name);
+        const state = await copyState(copy, entries);
+        if (state !== "missing") {
+          services.push({
+            name,
+            state: state === "same" ? "present" : "changed",
+          });
           continue;
         }
-        await place(services, name, staged);
-        const timed = await exists(join(host.units, timerUnit(name)));
-        // One that keeps running has failed or holds the deleted files.
-        const failure = timed ? null : await start(host, { name });
-        answers.push({ name, state: failure === null ? "restored" : "failed" });
       }
+      const applied = await apply(host, {
+        service: declared,
+        entries,
+        origin: wanted,
+        pending,
+      });
+      if (applied.kind === "applied")
+        services.push({ name, state: "restored" });
+      else if (applied.reason === "services-not-ours") return applied;
+      else
+        services.push({
+          name,
+          state: applied.reason === "copy-changed" ? "changed" : "failed",
+        });
     }
-    return { kind: "services-restored" as const, services: answers };
+    return { kind: "services-restored" as const, services };
   });
 }
 
@@ -567,6 +723,8 @@ export type Listed = Readonly<{
   source: string;
   commit: string;
   copy: "same" | "missing" | "changed" | "source-missing";
+  /** Its installation stopped half way; install or restore finishes it. */
+  unfinished: boolean;
   /** The checkout already knows a newer published version. */
   newer: boolean;
   schedule: string | null;
@@ -606,7 +764,7 @@ async function shown(
 /** Reads only, and asks nobody but this machine. */
 export async function listServices(host: ServiceHost): Promise<Listed[]> {
   return Promise.all(
-    (await installedHere(host)).map(async ({ name, origin }) => {
+    (await installedHere(host)).map(async ({ name, origin, pending }) => {
       const checkout = join(host.folder, origin.checkout);
       const timerText = await readText(join(host.units, timerUnit(name)));
       const [entries, installed, newest, service, timer] = await Promise.all([
@@ -647,6 +805,7 @@ export async function listServices(host: ServiceHost): Promise<Listed[]> {
           entries === null
             ? "source-missing"
             : await copyState(join(host.folder, servicesName, name), entries),
+        unfinished: pending !== null,
         newer: newest !== null && installed !== null && newest !== installed,
         schedule:
           timerText === null

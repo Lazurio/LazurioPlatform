@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import {
+  chmod,
   mkdir,
   readdir,
   readFile,
@@ -164,6 +165,7 @@ test("installs what is published, starts its timer and lists it", async () => {
       source: "organizations/Contoso_GEN4/forecast/services/disk-report",
       commit: head,
       copy: "same",
+      unfinished: false,
       newer: false,
       schedule: "*-*-* 14:00:00 UTC",
       state: "waiting",
@@ -340,14 +342,124 @@ test("names, places and content that are not a service's are refused", async () 
   expect(await readdir(s.units)).toEqual([]);
 });
 
-test("a run that systemd refused is finished by the next one, and GitHub that does not answer changes nothing", async () => {
+test("an update that stopped after the copy was replaced is finished, also when the source moved on", async () => {
+  for (const finish of ["install", "restore"] as const) {
+    const s = await services();
+    await s.publish();
+    await s.install();
+    const script = join(s.copy, "report.sh");
+    const unit = join(s.units, "lazurio-service-disk-report.service");
+    await s.publish(declaration, "#!/bin/sh\necho two\n");
+    const two = await s.git(s.checkout, "rev-parse", "HEAD");
+    // The units cannot be written: the run ends between the two.
+    await chmod(s.units, 0o500);
+    expect((await s.install()).stderr).toBe("Service failed");
+    await chmod(s.units, 0o700);
+    expect(await readFile(script, "utf8")).toContain("two");
+    expect(originOf(await readFile(unit, "utf8"))?.commit).not.toBe(two);
+    expect((await s.command("list")).services[0].unfinished).toBe(true);
+
+    await s.publish(declaration, "#!/bin/sh\necho three\n");
+    s.calls.length = 0;
+    if (finish === "install") expect((await s.install()).state).toBe("updated");
+    else
+      expect((await s.command("restore")).services).toEqual([
+        { name: "disk-report", state: "restored" },
+      ]);
+    // Install brings the newest; restore ends what was asked for.
+    expect(await readFile(script, "utf8")).toContain(
+      finish === "install" ? "three" : "two",
+    );
+    expect(s.calls).toContain("daemon-reload");
+    expect(s.calls.at(-1)).toBe("restart lazurio-service-disk-report.timer");
+    const listed = (await s.command("list")).services[0];
+    expect(listed).toMatchObject({ copy: "same", unfinished: false });
+    expect(originOf(await readFile(unit, "utf8"))?.commit).toBe(listed.commit);
+    expect((await readdir(join(s.folder, "services"))).sort()).toEqual([
+      ".lazurio-services.json",
+      "disk-report",
+    ]);
+  }
+});
+
+test("whatever systemd refused is asked again, though the files are written and the old unit still runs", async () => {
+  for (const refused of ["daemon-reload", "enable", "restart"]) {
+    const s = await services();
+    await s.publish();
+    await s.install();
+    await s.publish({ ...declaration, schedule: "*-*-* 15:00:00 UTC" });
+    s.refuse(refused);
+    expect((await s.install()).reason).toBe("manager-failed");
+    expect((await s.command("list")).services[0].unfinished).toBe(true);
+    s.refuse(undefined);
+    s.calls.length = 0;
+    expect((await s.install()).kind).toBe("service-installed");
+    expect(s.calls).toEqual([
+      "daemon-reload",
+      "enable lazurio-service-disk-report.timer",
+      "restart lazurio-service-disk-report.timer",
+    ]);
+    expect((await s.command("list")).services[0].unfinished).toBe(false);
+  }
+});
+
+test("a first installation that stopped is finished or removed, and only its own leftovers go", async () => {
   const s = await services();
   await s.publish();
-  s.refuse("restart");
-  expect((await s.install()).reason).toBe("manager-failed");
-  s.refuse(undefined);
-  expect((await s.install()).kind).toBe("service-installed");
-  expect([...s.active]).toEqual(["lazurio-service-disk-report.timer"]);
+  await mkdir(s.units, { recursive: true });
+  await chmod(s.units, 0o500);
+  expect((await s.install()).stderr).toBe("Service failed");
+  await chmod(s.units, 0o700);
+  expect((await s.command("list")).services[0]).toMatchObject({
+    name: "disk-report",
+    unfinished: true,
+    state: "stopped",
+  });
+  // The record names what it may leave; the same shape of name is not enough.
+  const places = join(s.folder, "services");
+  const record = JSON.parse(
+    await readFile(join(s.data, ".pending-disk-report.json"), "utf8"),
+  );
+  const mine = [
+    `.new-${"a".repeat(32)}`,
+    `.old-${"b".repeat(32)}`,
+    ".new-notes",
+    ".old-report.tar",
+  ];
+  for (const name of [record.staged, ...mine]) {
+    await mkdir(join(places, name));
+    await writeFile(join(places, name, "note.txt"), "mine");
+  }
+  await writeFile(join(places, `${record.staged}.tar`), "half");
+  expect((await s.command("restore")).services[0].state).toBe("restored");
+  expect((await readdir(places)).sort()).toEqual(
+    [".lazurio-services.json", "disk-report", ...mine].sort(),
+  );
+  for (const name of mine)
+    expect(await readFile(join(places, name, "note.txt"), "utf8")).toBe("mine");
+
+  // What was put aside goes only while it is still what was installed.
+  await s.publish(declaration, "#!/bin/sh\necho two\n");
+  await chmod(s.units, 0o500);
+  await s.install();
+  await chmod(s.units, 0o700);
+  const { old } = JSON.parse(
+    await readFile(join(s.data, ".pending-disk-report.json"), "utf8"),
+  );
+  await mkdir(join(places, old));
+  await writeFile(join(places, old, "report.sh"), "somebody's");
+  expect((await s.command("remove", "disk-report")).keptCopy).toBeUndefined();
+  expect(await readFile(join(places, old, "report.sh"), "utf8")).toBe(
+    "somebody's",
+  );
+  expect((await s.command("list")).services).toEqual([]);
+  expect(await readdir(s.units)).toEqual([]);
+});
+
+test("GitHub that does not answer changes nothing", async () => {
+  const s = await services();
+  await s.publish();
+  await s.install();
   await s.git(s.checkout, "remote", "set-url", "origin", join(s.home, "none"));
   s.calls.length = 0;
   expect((await s.install()).reason).toBe("remote-unavailable");

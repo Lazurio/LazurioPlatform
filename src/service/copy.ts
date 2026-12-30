@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmod, lstat, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { chmod, lstat, mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { ask, git, type WorkshopRun } from "../workshop/git";
 
@@ -107,36 +107,31 @@ export async function removeCopy(directory: string): Promise<void> {
   await rm(directory, { recursive: true, force: true });
 }
 
-/** The folder at `commit`, written beside its place in `services` and
+/** The folder at `commit`, written to `staged`, which does not exist yet, and
  * read-only: a service that keeps its data in its own folder fails on its
- * first run instead of losing them at the next installation. Null when Git
- * did not give the committed bytes. */
+ * first run instead of losing them at the next installation. False when Git
+ * did not give the committed bytes; what was written then stays for the
+ * caller, who knows that it is his. */
 export async function stageCopy(
   host: WorkshopRun,
   source: Readonly<{ checkout: string; commit: string; path: string }>,
   entries: readonly Entry[],
-  services: string,
-): Promise<string | null> {
-  const staged = await mkdtemp(join(services, ".new-"));
+  staged: string,
+): Promise<boolean> {
   const archive = `${staged}.tar`;
-  let whole = false;
-  try {
-    const packed = await git(host, source.checkout, [
-      "archive",
-      "--format=tar",
-      `--output=${archive}`,
-      `${source.commit}:${source.path}`,
-    ]);
-    if (!packed.ok) return null;
-    const unpacked = await ask(host, ["tar", "-xf", archive, "-C", staged]);
-    if (!unpacked.ok) return null;
-    // Attributes and line-ending settings can change what Git writes out.
-    if ((await copyState(staged, entries)) !== "same") return null;
-    await setModes(staged, false);
-    whole = true;
-    return staged;
-  } finally {
-    await rm(archive, { force: true });
-    if (!whole) await removeCopy(staged);
-  }
+  await mkdir(staged, { mode: 0o700 });
+  const packed = await git(host, source.checkout, [
+    "archive",
+    "--format=tar",
+    `--output=${archive}`,
+    `${source.commit}:${source.path}`,
+  ]);
+  if (!packed.ok) return false;
+  const unpacked = await ask(host, ["tar", "-xf", archive, "-C", staged]);
+  if (!unpacked.ok) return false;
+  await rm(archive, { force: true });
+  // Attributes and line-ending settings can change what Git writes out.
+  if ((await copyState(staged, entries)) !== "same") return false;
+  await setModes(staged, false);
+  return true;
 }

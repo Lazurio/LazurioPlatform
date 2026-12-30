@@ -47,7 +47,8 @@ service list [--folder <absolute Folder>] [--json]
   What is installed, where it came from, whether it runs, how its last run
   ended and whether its copy still matches the repository. Read only.
 service restore [--folder <absolute Folder>] [--json]
-  Brings back installed copies that are gone, at the version they had.
+  Brings back installed copies that are gone, at the version they had, and
+  finishes an installation that stopped half way.
 service remove <name> [--folder <absolute Folder>] [--json]
   Stops it and removes it. Its data stay, and so does a copy changed by hand.
   Exit status: 0 done, 2 refused or usage, 1 failure.`;
@@ -125,6 +126,7 @@ const words = {
     last: "last",
     next: "next",
     newer: "a newer version is published",
+    unfinished: "its installation did not finish, run lazurio service restore",
     state: {
       running: "running",
       waiting: "waiting",
@@ -157,6 +159,7 @@ const words = {
     last: "naposledy",
     next: "příště",
     newer: "je publikovaná novější verze",
+    unfinished: "instalace nedoběhla, spusť lazurio service restore",
     state: {
       running: "běží",
       waiting: "čeká",
@@ -198,6 +201,7 @@ function listText(services: readonly Listed[], locale: Locale): string {
           ? []
           : [`${text.next} ${minute(one.nextRun)}`]),
         ...(one.copy === "same" ? [] : [text.copy[one.copy]]),
+        ...(one.unfinished ? [text.unfinished] : []),
         ...(one.newer ? [text.newer] : []),
       ].join("; "),
     ]),

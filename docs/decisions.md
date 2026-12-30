@@ -26432,7 +26432,12 @@ name the command yet, and nothing is moved to it by this decision.
    commands out of the Organization's settings).
 6. **A copy changed by hand is never overwritten or deleted.** `install` and `restore` name it and
    `remove` leaves it.
-7. **It runs as the person**, with their rights, as an agent does in the Environment (0172). The
+7. **An installation is recorded before its first change** and the record goes only after systemd
+   runs the result. A run that stopped in between, or that systemd refused, is therefore known:
+   `list` says so, `install` and `restore` finish it, with a reload and a restart, even when the
+   source moved on in the meantime. The record also names the two temporary folders the
+   installation may use beside the copies. Only those are ever cleared.
+8. **It runs as the person**, with their rights, as an agent does in the Environment (0172). The
    limits of a declaration protect the machine from a program that grew; they are not a sandbox.
 
 | Alternative | Trade-off / disposition |
@@ -26447,7 +26452,8 @@ name the command yet, and nothing is moved to it by this decision.
 installed bytes and rights, nothing local installed, a newer version only when asked, restored
 after the whole folder was deleted, at the version it had, a hand-made change kept through
 install, restore and remove, data kept, a timer turned into a running program and back, somebody
-else's unit and folder left alone, a run that systemd refused finished by the next one, GitHub not
-answering. On a real systemd user manager (Linux x64, 2026-12-29): a timed, a running and a failing
+else's unit and folder left alone, an update stopped between the copy and the units and one refused
+by systemd at each step finished by the next command, other people's files with similar names kept,
+GitHub not answering. On a real systemd user manager (Linux x64, 2026-12-29): a timed, a running and a failing
 service installed, listed, their copies deleted and restored, and removed; `%` and `$` in arguments
 arrived as written. Not verified: a service in an installed release, and another architecture.
