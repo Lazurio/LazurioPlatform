@@ -36,9 +36,10 @@ Changing a version is not here yet (LZD-0082, task 204).
    of its own as this end, and closes it when it is done. `setpriv --pdeathsig`
    ends SSH with the command however that ends.
 4. Every request is signed with the second key. Komodo decides it by the live
-   rights of the Environment's person on GitHub, which the host reads every 10
-   seconds. An Application they do not maintain is in no answer. While GitHub
-   does not answer the host, nobody has a right there.
+   rights of the Environment's person on GitHub, which the host reads. An
+   Application they do not maintain is in no answer. How soon a right comes and
+   goes, and what happens while GitHub does not answer the host, is the host's
+   part (Machines `docs/production-applications.md`).
 
 Whoever works in the Environment has its person's rights there; the product
 owner accepted that. A Team's or an Autonomous Environment is not named.
