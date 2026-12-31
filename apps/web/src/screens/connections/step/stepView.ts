@@ -209,7 +209,7 @@ export function readProgress(value: unknown): Progress | null {
 export type Begun = Readonly<{ session: string; app: string }> &
   /** The person signs in at `url`, in this very tab. */
   (
-    | Readonly<{ kind: "leave"; url: string }>
+    | Readonly<{ kind: "leave"; url: string; setup?: string }>
     /** The person signs in in the Environment browser, shown here. */
     | Readonly<{ kind: "view"; view: string }>
     /** Lazurio App takes the sign-in over at this address and the page stays. */
@@ -248,7 +248,13 @@ export function readStarted(value: unknown): Started {
       answer.handOver.startsWith("/api/integrations/app-return?")
     )
       return { ...begun, kind: "app", handOver: answer.handOver };
-    if (https(answer.url)) return { ...begun, kind: "leave", url: answer.url };
+    if (https(answer.url))
+      return {
+        ...begun,
+        kind: "leave",
+        url: answer.url,
+        ...(typeof answer.setup === "string" ? { setup: answer.setup } : {}),
+      };
   }
   return {
     kind: "refused",

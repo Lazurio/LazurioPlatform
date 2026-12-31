@@ -302,15 +302,26 @@ the answer over its own network.
    computer has its own connection to the Organization's network.
 
 `start` needs the gateway (`bindIntegration`, below), so a Launchpad without one
-hands nothing over. For Microsoft 365 the Platform relies on the setting's
-contract that the tenant's admin registered `http://localhost/api/oauth/callback`;
-it cannot read the registration. Without it, Microsoft says so on its own page.
+hands nothing over. For Microsoft 365 the app needs
+`http://localhost/api/oauth/callback` registered for this very tenant and client,
+and the setting does not prove it: an Organization that registered its Launchpads'
+callbacks may not have it. So the Launchpad asks Microsoft
+(`microsoft365RegistersAddress`): a silent sign-in (`prompt=none`) is redirected
+with an error to a registered address only. It is asked before the hand-over, and
+a yes is kept for ten minutes, as long as a sign-in may last. Without a clear yes
+the company app signs in as before, with `setup: "microsoft-localhost"` in the
+answer, and the page says which address the administrator adds.
 A sign-in that ends for multi-factor authentication offers no retry in the shared
 Environment browser.
 
 In Lazurio App of any version the page opens a service's address directly. The
 empty window it claims in a browser would be closed by the app at once and read as
-the person giving up.
+the person giving up. Where the app does not carry a direct sign-in, an older app
+included, the page says while it waits that the browser may not get back, and
+offers Composio where it has the app and is allowed (`browserSignInText`). The
+offline guide (`src/shell/offline-page.ts`), which a browser that once opened the
+Launchpad shows at an address it cannot reach, does the same at the return's
+address instead of telling the person to turn on Tailscale.
 
 **Desktop return in the connection core (#1633).** The hand-over above selects
 this mode. For a direct catalog MCP sign-in, a new custom OAuth server or a

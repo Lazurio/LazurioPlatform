@@ -39,6 +39,7 @@ import {
   accountView,
   appsPreview,
   attentionCount,
+  browserSignInText,
   type CardAction,
   type ComposioSignInAnswer,
   type ComposioTrip,
@@ -280,6 +281,14 @@ export function createIntegrationsPanel(
     const link = element("a", className, content);
     link.href = href;
     link.dataset.route = "";
+    return link;
+  };
+  /** A page outside Lazurio, in a new tab of the person's browser. */
+  const outside = (to: NonNullable<Note["link"]>) => {
+    const link = element("a", "button", to.label);
+    link.href = to.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
     return link;
   };
   /** A notice's icon, then its text and actions, which wrap beside the
@@ -625,18 +634,50 @@ export function createIntegrationsPanel(
    * (#1633). */
   const claimWindow = () =>
     shownByApp ? null : window.open("about:blank", "_blank");
-  const waitingInBrowser = (session: string): Note => ({
-    text: options.copy().integrationsWaitingInBrowser,
-    tone: "info",
-    action: {
-      label: options.copy().integrationsCancel,
-      run: () => {
-        void options
-          .post("/api/integrations/cancel", { session })
-          .catch(() => undefined);
+  const waitingInBrowser = (
+    session: string,
+    /** A sign-in the app does not carry: of which app, and the answer. */
+    uncarried?: Readonly<{ app: string; setup: unknown }>,
+  ): Note => {
+    const direct =
+      uncarried !== undefined &&
+      overview?.apps.find((item) => item.id === uncarried.app)?.path.path !==
+        "composio";
+    const composio =
+      direct && catalogOf(uncarried.app)?.composio !== undefined
+        ? (overview?.composio.apps ?? null)
+        : null;
+    return {
+      text: direct
+        ? browserSignInText(
+            {
+              direct,
+              carries: byApp.browser !== undefined,
+              setup: uncarried.setup,
+              composio,
+            },
+            options.copy(),
+          )
+        : options.copy().integrationsWaitingInBrowser,
+      tone: "info",
+      ...(composio === null
+        ? {}
+        : {
+            link: {
+              label: options.copy().integrationsComposioApps,
+              href: composio,
+            },
+          }),
+      action: {
+        label: options.copy().integrationsCancel,
+        run: () => {
+          void options
+            .post("/api/integrations/cancel", { session })
+            .catch(() => undefined);
+        },
       },
-    },
-  });
+    };
+  };
 
   /** The answer of a connect: a window to open, the panel, done, refused. */
   async function started(
@@ -671,7 +712,7 @@ export function createIntegrationsPanel(
         if (shownByApp && !app.startsWith("application:")) {
           // The app hands the address to the computer's browser.
           window.open(value.url, "_blank", "noopener");
-          note = waitingInBrowser(session.id);
+          note = waitingInBrowser(session.id, { app, setup: value.setup });
         } else if (reserved === null)
           note = { text: copy.integrationsPopupBlocked, tone: "danger" };
         else {
@@ -684,8 +725,7 @@ export function createIntegrationsPanel(
       render();
       // The person comes back from another program to this line, and its
       // Cancel is the only way to end the wait.
-      if (shownByApp && note?.action)
-        alert.scrollIntoView({ block: "nearest" });
+      if (shownByApp && note?.action) alert.scrollIntoView({ block: "center" });
       void follow(session);
       return;
     }
@@ -2381,18 +2421,17 @@ export function createIntegrationsPanel(
     alert.replaceChildren(
       ...(note === null
         ? []
-        : noticeParts(
-            note.tone,
-            note.text,
-            action === undefined
+        : noticeParts(note.tone, note.text, [
+            ...(note.link === undefined ? [] : [outside(note.link)]),
+            ...(action === undefined
               ? []
               : [
                   button(action.label, "", () => {
                     note = null;
                     action.run();
                   }),
-                ],
-          )),
+                ]),
+          ])),
     );
     const problems: HTMLElement[] = [];
     if (applicationFailed && route.tab !== "custom")

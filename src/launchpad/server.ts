@@ -1687,6 +1687,8 @@ export async function startLaunchpad(
           ? integrationSeams.forgetMicrosoftSignIn
           : forgetMicrosoftSignInOf(entry),
       codexApps,
+      microsoft365RegistersAddress:
+        integrationSeams?.microsoft365RegistersAddress,
       bindAppReturn:
         integrationSeams?.bindAppReturn !== undefined
           ? integrationSeams.bindAppReturn

@@ -7,10 +7,12 @@ import {
   appReturnClaimMs,
   createAppReturns,
 } from "../src/launchpad/app-return";
+import { browserSignInText } from "../src/launchpad/integrations-view";
 import {
   appCarriesSignIns,
   lazurioAppTokens,
 } from "../src/launchpad/lazurio-app";
+import { messages } from "../src/launchpad/messages";
 import {
   captureConsole,
   filesContaining,
@@ -358,4 +360,25 @@ test("only an app that says it can is asked to carry a sign-in", () => {
   expect(appCarriesSignIns(app)).toBe(false);
   expect(appCarriesSignIns(`${app} LazurioIntegrationReturn/1`)).toBe(true);
   expect(appCarriesSignIns(`${app} LazurioIntegrationReturn/12`)).toBe(false);
+});
+
+test("where the app does not carry a sign-in, the page says what works instead of leaving the person at Tailscale", () => {
+  const cs = messages("cs");
+  const composio = "https://dashboard.composio.dev/example/~/connect/apps";
+  const says = (
+    options: Partial<Parameters<typeof browserSignInText>[0]> = {},
+  ) =>
+    browserSignInText(
+      { direct: true, carries: false, composio: null, ...options },
+      cs,
+    );
+  expect(says()).toContain("aktualizujte Lazurio App");
+  expect(says({ composio })).toContain("připojit i v Composiu");
+  expect(says({ carries: true })).toContain("připojení do sítě Organizace");
+  expect(says({ carries: true, setup: "microsoft-localhost" })).toContain(
+    "http://localhost/api/oauth/callback",
+  );
+  expect(says({ direct: false })).toBe(cs.integrationsWaitingInBrowser);
+  for (const options of [{}, { composio }, { carries: true }])
+    expect(says(options)).not.toMatch(/Tailscale/);
 });

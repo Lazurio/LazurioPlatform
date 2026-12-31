@@ -24,6 +24,7 @@ import {
   type ConnectHost,
   type ConnectProgress,
   type ConnectStart,
+  connectSessionMs,
   createConnectSessions,
 } from "../integrations/connect";
 import {
@@ -40,6 +41,7 @@ import { readExecutor } from "../integrations/executor-source";
 import {
   microsoft365Card,
   microsoft365Here,
+  microsoft365RegistersAddress,
 } from "../integrations/microsoft365";
 import { composioToolkitOf } from "../integrations/model";
 import type { ComposioPolicySource } from "../integrations/policy";
@@ -139,6 +141,11 @@ export type IntegrationsSeams = Readonly<{
    * Environment it began in (`app-return.ts`); null or absent where the
    * Launchpad has no gateway, and then the app carries none. */
   bindAppReturn?: BindAdmission | null | undefined;
+  /** Whether Microsoft has the company app's return address registered;
+   * Microsoft itself is asked by default. */
+  microsoft365RegistersAddress?:
+    | typeof microsoft365RegistersAddress
+    | undefined;
   /** Called after the person's choice of ChatGPT's apps changed the Folder. */
   chatgptAppsChanged?: (() => void) | undefined;
 }>;
@@ -274,11 +281,7 @@ export function createIntegrationsRoutes(
           folderOrganizationSettings(preferences),
         );
       },
-      // The setting's contract (docs/integrations.md, "Where the user signs
-      // in"): the tenant's admin registers `http://localhost/api/oauth/callback`
-      // for the company app beside whatever `callbacks` lists, and Entra
-      // ignores a localhost address's port.
-      microsoft365LoopbackRegistered: async () => true,
+      microsoft365LoopbackRegistered,
       ...(seams.forgetMicrosoftSignIn == null
         ? {}
         : { forgetMicrosoftSignIn: seams.forgetMicrosoftSignIn }),
@@ -287,6 +290,25 @@ export function createIntegrationsRoutes(
     };
   });
 
+  /** Microsoft's own answer for this tenant and client. Kept once it was yes,
+   * for as long as a sign-in may last, since it is asked before the start and
+   * again before the answer is delivered. */
+  const loopbacks = new Map<string, number>();
+  async function microsoft365LoopbackRegistered(
+    tenant: string,
+    client: string,
+    uri: string,
+  ): Promise<boolean> {
+    const key = JSON.stringify([tenant, client, uri]);
+    if ((loopbacks.get(key) ?? 0) > Date.now()) return true;
+    loopbacks.delete(key);
+    const ask =
+      input.seams().microsoft365RegistersAddress ??
+      microsoft365RegistersAddress;
+    if (!(await ask(tenant, client, uri))) return false;
+    loopbacks.set(key, Date.now() + connectSessionMs);
+    return true;
+  }
   const appReturns = createAppReturns(sessions);
   /** Whether the page asked for Lazurio App and this Launchpad can tie the
    * sign-in to the person's session. */
@@ -322,7 +344,10 @@ export function createIntegrationsRoutes(
   /** The answer of a sign-in that starts. One a step page asked for
    * (`return: "step"`, F36's addendum of 2026-12-29) comes back to that page,
    * which learns here under which app. */
-  function started(result: Readonly<{ kind: string }>, step: unknown) {
+  function started(
+    result: Readonly<{ kind: string; setup?: string }>,
+    step: unknown,
+  ) {
     const session = ownDataValue(result, "session");
     const app =
       step === "step" && typeof session === "string"
@@ -603,7 +628,14 @@ export function createIntegrationsRoutes(
         // A Composio sign-in that now waits lists its pending account.
         if (result.kind === "connected" || path.path === "composio")
           reader.forget();
-        return started(result, value.return);
+        // Microsoft does not return to Lazurio App for this company app: the
+        // page says what its administrator adds there.
+        return started(
+          inApp(value.browser) && app.id === microsoft365Card.id
+            ? { ...result, setup: "microsoft-localhost" }
+            : result,
+          value.return,
+        );
       }
       if (url.pathname === "/api/integrations/oauth/callback") {
         if (request.method !== "GET")

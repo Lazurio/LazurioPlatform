@@ -1,4 +1,13 @@
 import { viewFrameAttributes } from "@lazurio/platform/browser/contract/pure";
+import type { IntegrationsOverview } from "@lazurio/platform/integrations/model";
+import {
+  browserSignInText,
+  parseIntegrations,
+} from "@lazurio/platform/launchpad/integrations-view";
+import {
+  appCarriesSignIns,
+  lazurioAppTokens,
+} from "@lazurio/platform/launchpad/lazurio-app";
 import { useGT } from "gt-react";
 import {
   type ReactNode,
@@ -8,11 +17,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { OwnTab } from "~/components/OwnTab";
 import { StepDone, StepPage, StepWaits } from "~/components/StepPage";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
-import { sayChanged } from "~/host/launchpad";
+import { askLaunchpad, sayChanged } from "~/host/launchpad";
 import { keep, kept } from "~/host/tab";
 import { catalogOf } from "../connectionsView";
 import {
@@ -23,6 +33,7 @@ import {
   progressOf,
 } from "./attempts";
 import { ComposioSignIn } from "./ComposioSignIn";
+import { useCopy } from "./copy";
 import {
   type Begun,
   type Ending,
@@ -256,6 +267,14 @@ export function SignIn({
           <StepWaits>{gt`Opening the sign-in of ${{ name: label }}…`}</StepWaits>
         );
       case "leave":
+        if (inLazurioApp)
+          return (
+            <InBrowser
+              app={shown.app}
+              setup={shown.setup}
+              cancel={() => void cancelAttempt(shown.session)}
+            />
+          );
         return (
           <>
             <StepWaits>
@@ -365,6 +384,56 @@ export function SignIn({
     <StepPage title={title} wide={shown.kind === "view"} mark={mark}>
       {body()}
     </StepPage>
+  );
+}
+
+const inLazurioApp = lazurioAppTokens(navigator.userAgent).length > 0;
+
+/** Lazurio App opened the service in the computer's browser and does not carry
+ * this sign-in back: whether the browser finds its way depends on that
+ * computer, so the page says so and offers Composio where it has the app. */
+function InBrowser({
+  app,
+  setup,
+  cancel,
+}: Readonly<{ app: string; setup: string | undefined; cancel: () => void }>) {
+  const gt = useGT();
+  const copy = useCopy();
+  const [here, setHere] = useState<IntegrationsOverview | null>(null);
+  useEffect(() => {
+    void askLaunchpad("/api/integrations")
+      .then((response) => response.json())
+      .then((value) => setHere(parseIntegrations(value)))
+      .catch(() => undefined);
+  }, []);
+  const direct =
+    here?.apps.find((each) => each.id === app)?.path.path !== "composio";
+  const composio =
+    direct && catalogOf(app)?.composio !== undefined
+      ? (here?.composio.apps ?? null)
+      : null;
+  return (
+    <>
+      <StepWaits>
+        {browserSignInText(
+          {
+            direct,
+            carries: appCarriesSignIns(navigator.userAgent),
+            setup,
+            composio,
+          },
+          copy,
+        )}
+      </StepWaits>
+      <div className="flex flex-wrap gap-2">
+        {composio === null ? null : (
+          <OwnTab href={composio}>{copy.integrationsComposioApps}</OwnTab>
+        )}
+        <Button variant="outline" onClick={cancel}>
+          {gt`Cancel the sign-in`}
+        </Button>
+      </div>
+    </>
   );
 }
 
