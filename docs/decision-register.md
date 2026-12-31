@@ -2359,3 +2359,48 @@ Lazurio Chat is where a person works with agents, Lazurio Bots is where bots wor
 **What is not decided.** The bots that upstream T3 Code prepares are not integrated now.
 
 **What runs today.** Autonomous Environments run Lazurio MausBot, open at the Chat Coordinator where it is deployed, and receive work through the intake inside MausBot's server. The Folder's manual describes this state and changes with the release that moves an Environment. The product owner decided this on 2026-12-29 and amended it on 2026-12-30; the literal wording is in the pull requests of this decision.
+
+### 0269 — An Environment is one boundary of access: whoever is inside acts in its name
+
+- **Status:** proposed · **Applies to:** GEN4 · **Proposed:** 2026-12-31
+- **Related:** 0147, 0148, 0159, 0168, 0172, 0196, 0205, 0207, 0245, 0247, 0248, 0249, 0254, 0264
+
+A person's sign-in decides which Environments they may enter. Inside, everything runs with what belongs to the Environment: its sign-ins, its files, its vault and its agents. Lazurio does not tell apart who inside gave an instruction, and builds nothing that pretends to.
+
+**What belongs to what.**
+
+| To the Environment, the same for everybody inside | To the person, wherever they are |
+| --- | --- |
+| Chat, its threads and its agents | the Lazurio account |
+| sign-ins to GitHub, AI providers and Integrations | which Environments they may enter |
+| files, the vault, the Environment's browser | the Organization's overview |
+| settings and scheduled work | their own Buddy and their key for approving devices |
+
+1. **One boundary.** Whoever may enter an Environment works with all of it, a visitor exactly as the person it is assigned to. Lazurio does not narrow a visitor's access inside, hides nothing from them and marks no action as theirs. Whoever needs another boundary gets another Environment (0172).
+2. **Who did it is not known, and that is a named property.** When several people are inside at once, or an agent works on an instruction, Lazurio can say which Environment acted and who was inside at that time. It cannot say who of them caused it, and no record, screen or commit claims so.
+3. **Work belongs to the Environment and goes on.** What a person starts keeps running after they close the page, sign out or end a visit, under the Environment's identity and never under the session of whoever started it.
+4. **An Application knows the person.** A Module's app in an Environment (STAGING) and an Application (PROD) both identify a person by the Lazurio account signed in in that person's own browser, so that what was tried in STAGING holds in PROD. Nobody signs in to Lazurio inside the Environment's browser, so an Environment has no Lazurio account of its own. To see an app as somebody with a lesser role, the frame's label is to offer the view.
+
+**A service entry is full trust, and it is recorded.**
+
+5. **Like a technician on a remote desktop.** An Organization Admin who enters a colleague's Work Environment, or a Team or Autonomous Environment of their Organization, may install, repair and change whatever the repair needs. The three levels of 0247, reading by default, a repair from a catalog and full access confirmed by the Owner, are not built. Ordinary service is done by the Environment's own agent, with the Environment's rights; the Admin enters when that is not enough.
+6. **The record is made outside.** Every service entry is recorded by the cloud part of Lazurio, out of reach of whoever is inside, an Admin who is also an Owner included: who, where, from when to when, and what was done. It works also when the Environment does not. It is encrypted and kept apart for each Organization. Work started during a visit and still running after it is part of what the record shows.
+7. **An agreement among people.** An Admin does not approve, publish or write to people in the name of the person whose Environment it is. Nothing technical enforces this: an Organization trusts its Admin here as it trusts an administrator of its computers.
+8. **Telling the person, and their confirmation, come later.** The person is to learn that a service entry is under way. This is required only once the whole flow for it is built and tried, so that it does not hold up moving Environments to new versions.
+9. **Where no Admin enters.** An Organization Admin never enters a Personal or a Sensitive Environment. Only its own people and their agents take care of it. The operator of the server keeps it updated; the holder's emergency entry of 0205 and 0247 is unchanged.
+
+**GitHub.**
+
+10. **A person's own GitHub sign-in belongs only to their Personal Environment.** In an Organization's Environment `gh` and Git work as agents know them, but underneath they are connected through Lazurio's GitHub application, under a machine identity of that Environment and never under a person's account. First steps in such an Environment ask nobody to connect their GitHub. A service entry therefore never reaches a person's own repositories or another Organization.
+11. **What must hold before an Environment is switched.**
+    - Its machine identity reaches no more than the Organization's record gives the Environment.
+    - GitHub tells it apart from the identity that reviews its changes, since an author cannot approve their own change. An Environment that reviews keeps a machine account of its own until the application is shown to count as a reviewer.
+    - What waits for a person's decision on GitHub is found and decided under that person's own account, not under the Environment's.
+    - The limits on requests that GitHub counts for one installation are measured for the Organization's Environments together.
+    - A person's sign-in that is there already is removed only after the machine identity works.
+
+**What this amends once accepted.** 0247: the levels of a service entry, and that a Sensitive Environment's service was not settled. 0254, points 13 and 14: a person's own account in a Work or an Autonomous Environment ends as a target, and the trail names the Environment and who was inside, not an author among them. 0159: the free GitHub sign-in ends for Work Environments with the switch in point 11. 0245: its condition of a linked GitHub account for Work Environments ends as 0254 already says.
+
+**What is not decided.** How the content of a visit in the browser is recorded, who reads the record and for how long it is kept beyond 0254, how the machine identities of single Environments are told apart on GitHub, and the order in which existing Environments are switched.
+
+**What runs today.** An Admin has full entry into the Environments of their Organization (0247), recorded only by the sign-in log of the gateway. STAGING and PROD already identify the person by their Lazurio account. Team Environments already work with `gh` under Lazurio's GitHub application (0147, 0168). Work Environments use the GitHub account that a person signed in there.
