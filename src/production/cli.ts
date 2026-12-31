@@ -122,7 +122,7 @@ const meanings: Readonly<Record<Locale, Record<Reason, string>>> = {
     "ssh-failed":
       "The way to the apps host did not open. Tell the Organization Admin if it stays so.",
     "not-maintained":
-      "The person of this Environment does not maintain an Application of this name in production. lazurio app list shows theirs. The right is the role Maintain or Admin in the Application's repository on GitHub. A new one takes up to a minute to get here, and it may be missing while GitHub does not answer the apps host.",
+      "The person of this Environment does not maintain an Application of this name in production. lazurio app list shows theirs. The right is the role Maintain or Admin in the Application's repository on GitHub. A new one shows here only after the apps host has read it from GitHub, so it may be missing for a while: longer while an apply runs there or GitHub does not answer it.",
     "command-too-long": `The command is longer than a terminal takes at once (${commandBytes} bytes). Shorten it, or fetch the script inside the Application.`,
     "manager-refused": "The apps host refused the request.",
     "manager-silent":
@@ -147,7 +147,7 @@ const meanings: Readonly<Record<Locale, Record<Reason, string>>> = {
     "ssh-failed":
       "Cesta k serveru aplikací se neotevřela. Když to trvá, řekni to Adminovi Organizace.",
     "not-maintained":
-      "Aplikaci s tímto názvem v PROD člověk tohoto Prostředí nespravuje. Jeho Aplikace vypíše lazurio app list. Právo dává role Maintain nebo Admin v repozitáři Aplikace na GitHubu. Nové se projeví nejpozději za minutu, a dokud GitHub serveru aplikací neodpovídá, může chybět.",
+      "Aplikaci s tímto názvem v PROD člověk tohoto Prostředí nespravuje. Jeho Aplikace vypíše lazurio app list. Právo dává role Maintain nebo Admin v repozitáři Aplikace na GitHubu. Nové se tu ukáže, až ho server aplikací přečte z GitHubu, takže může chvíli chybět, déle při nasazování nebo když GitHub serveru neodpovídá.",
     "command-too-long": `Příkaz je delší, než terminál vezme najednou (${commandBytes} bajtů). Zkrať ho, nebo si skript stáhni uvnitř Aplikace.`,
     "manager-refused": "Server aplikací požadavek odmítl.",
     "manager-silent":
@@ -293,8 +293,8 @@ async function keyRow(context: AppContext) {
 const listText = (list: readonly ApplicationState[], locale: Locale) =>
   list.length === 0
     ? locale === "cs"
-      ? "Člověk tohoto Prostředí teď v PROD nespravuje žádnou Aplikaci. Právo dává role Maintain nebo Admin v repozitáři Aplikace na GitHubu. Nové se projeví nejpozději za minutu, a dokud GitHub serveru aplikací neodpovídá, může chybět."
-      : "The person of this Environment maintains no Application in production right now. The right is the role Maintain or Admin in the Application's repository on GitHub. A new one takes up to a minute to get here, and it may be missing while GitHub does not answer the apps host."
+      ? "Člověk tohoto Prostředí teď v PROD nespravuje žádnou Aplikaci. Právo dává role Maintain nebo Admin v repozitáři Aplikace na GitHubu. Nové se tu ukáže, až ho server aplikací přečte z GitHubu, takže může chvíli chybět, déle při nasazování nebo když GitHub serveru neodpovídá."
+      : "The person of this Environment maintains no Application in production right now. The right is the role Maintain or Admin in the Application's repository on GitHub. A new one shows here only after the apps host has read it from GitHub, so it may be missing for a while: longer while an apply runs there or GitHub does not answer it."
     : list
         .map(({ name, state, status, services }) =>
           [
