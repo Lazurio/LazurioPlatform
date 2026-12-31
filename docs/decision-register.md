@@ -1477,7 +1477,7 @@ This amendment covers application hosts reachable from the internet on ports 80 
 1. **By commands from their Work Environment.** The maintainer gives the work to an agent, and the agent uses Lazurio's commands there. The managing tool has no web page for people and no sign-in or password of its own for them.
 2. **The Environment's own key.** The Environment makes a key that never leaves it. An Organization Admin names the Environment with its public key once, in the Deployment Repo, and the host accepts that key from that Environment only. Naming it gives a way to the host's managing tool and no right to any Application.
 3. **The right follows the person.** Which Applications the Environment reaches is read on the host from the live rights of the person it is assigned to in the repositories of those Applications, and it ends with them as point 5 says.
-4. **Whoever works in that Environment has the same right.** The product owner accepted that. For now neither a Team Environment nor an Autonomous Environment (0207) is named.
+4. **Whoever works in that Environment has the same right.** The product owner accepted that. For now a Team Environment (0207) is not named.
 
 ### 0240 — Devices: a computer or phone has an operating system, an owner and two capabilities; nothing connects into a personal device
 
