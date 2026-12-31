@@ -26,11 +26,11 @@ in the order: the tool from Settings → Tools, then Executor, then Composio.
 Agents never connect one themselves:
 the sign-in is the user's consent, so they send the link to its card.
 
-The [decision register](decision-register.md) describes the next steps for
-Applications of the Environment's own Organization (0162 and 0249, revised
-2026-12-17, not yet deployed). Integrations will offer eligible Applications
-with the destination already filled in. The tile in Apps opens the Application.
-The first version uses the current sign-in flow. “Remove from Integrations”
+The first version of Application cards is implemented in [#1648](https://github.com/Lazurio/LazurioPlatform/pull/1648)
+and included in v0.1.41. It follows 0162 and 0249 in the
+[decision register](decision-register.md). Integrations offers eligible Applications
+of the Environment's own Organization with the destination already filled in.
+The tile in Apps opens the Application. The first version uses the current sign-in flow. “Remove from Integrations”
 removes the selected local connection for everyone in the Environment.
 It leaves the saved sign-in in place. Agents may still have access through
 another connection. The next step adds short-lived access and verifies that
@@ -97,6 +97,49 @@ offer, an unavailable account and an ambiguous gateway refusal cannot prove
 that the connected person lost their final role. Automatic cleanup on
 verified loss still needs that distinction (#1647). Saved sign-in and
 renewal remain a separate limitation (#1642).
+
+#### Diagnosing an absent or unverified Application card
+
+Keep the offer, sign-in support and working connection separate:
+
+| Observation | What to verify |
+| --- | --- |
+| No card | The installed Lazurio version; a private, non-sensitive hosted Organization Environment; its owner binding and account relay; the current viewer's `applications` offer for that same Organization. |
+| Card says unsupported | The account's optional MCP hint and the gateway probe described below. An absent offer and an unsupported offered Application are different results. |
+| Card cannot establish state | Executor availability, an overlapping connection change or a failed account/gateway read. Unknown is no evidence that activation is missing. |
+| Sign-in returns but the connection stays unverified | The selected connection's `get_app_context`, including the expected Module, `deployment: "production"`, `channel: "mcp"`, an application role and a valid account subject and username. OAuth completion alone is insufficient. |
+
+The account producer currently derives the offer from Auth's application directory:
+the Application's address, `opensInProduction` and the viewer's effective
+application role. The production switch is still the deployed mechanism; the
+manifest-based replacement in 0249 is a later step. Repository access or an
+Organization Owner role alone does not establish an application role. A failed
+directory read can omit the offer too. Verify the reason before proposing any
+access change. A local Module and a new entry in `src/integrations/catalog.json`
+are not prerequisites for these cards.
+
+Auth's directory currently supplies `mcp: null`, which the Dashboard omits from
+the account document. Since v0.1.42 ([#1789](https://github.com/Lazurio/LazurioPlatform/pull/1789)),
+a missing hint permits the existing gateway probe; only an explicit `false`
+rules it out. A successful probe requires `POST <origin>/mcp` to answer `401`
+with a Bearer `resource_metadata` challenge, and that same-origin metadata to
+answer `200`, identify exactly `<origin>/mcp` and name an authorization server.
+The gateway can also answer this challenge for an Application without MCP
+(Machines#1382), so it proves neither the backend nor a usable connection.
+
+Read the viewer-specific offer through the page's account relay. The shared
+`lazurio integrations list --json` overview does not contain this offer list;
+its omission cannot prove that the person has no card. Likewise,
+`relay-absent` from `lazurio apps shared` or `lazurio apps open` refers to the
+agent-entry `environmentRelaySocket`, not to the browser's account relay used
+by Integrations. It does not diagnose the card or its MCP OAuth flow.
+
+Accept a connection with the person's own sign-in in their trusted browser,
+then verify the selected account's context and one small permitted read against
+the Application's interface. Record the version, outcome and remaining gaps
+without credentials or business records. Do not copy a sign-in to another
+Environment, grant a role to make the check pass or use a write as a connection
+test. Removing a local connection remains a separate explicit confirmation.
 
 ## Where things live
 
