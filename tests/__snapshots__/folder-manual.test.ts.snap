@@ -1703,7 +1703,7 @@ As the Organization Admin's agent, handle this request yourself within their liv
 
 ### Roles in an Application
 An authorized person manages roles in the Organization overview. Open the verified page and explain the steps. Never substitute your token or call Auth directly. Without authorization prepare an Admin request.
-Verify deployed role management, public Auth routes, directory, scope, membership, Application host client and running Application. Check authority at the start of this chapter. The \`admin\` route requires supported sign-in and live verification. Under \`owner\` Auth rechecks GitHub ownership.
+Verify deployed role management, public Auth routes, directory, scope, membership, Application host client and running Application. Check authority at the start of this chapter. The \`admin\` route requires supported sign-in and live verification. Under \`owner\` Auth rechecks GitHub ownership, and Lazurio itself must also hold the person as an Owner. The answer “You can't make this change” means that it does not: another Owner whose change passes makes it, otherwise hand it to Lazurio.
 The Organization Admin manages all modules and alone confirms a new record from \`modules.manifest.json\` with its numeric repository ID. A record does not prove deployment. Module Maintainers and Contributors can manage roles only for their own recorded module with deployed \`module_role_observer_*\` and live grant (\`gh api repos/<org>/<repo> --jq .permissions\`). Membership, Module Reader or Application Admin alone is insufficient.
 In the Organization overview open Modules → Application roles. Send the person the direct link \`https://dashboard.lazurio.ai/orgs/<organization>/applications/<module>\`, the Organization in lower case as in the overview's address. They open it in their own browser. Verify registration and module \`id\` in \`lazurio.module.json\`. The person selects the correct active member with a Lazurio account and Application User or Application Admin. Whole Organization requires explicit instruction and never replaces a Team. Report unsupported grants.
 After sign-in and confirmation read back the effective role and source. Higher roles prevail. Reload on \`generation\` or \`incarnation\` conflict. Check inherited access even after removal. Verify a fresh session and actual denial once tokens and connections expire (up to five minutes, MCP until token expiry). Diagnostic \`environment-full\` requires a separate Organization Admin grant. Record outcome or blocker in the request without tokens.
@@ -1716,7 +1716,7 @@ The Organization answers for running its Applications in PROD. When an Applicati
 1. Find out what exactly people see and whether it concerns one person, one Application or all of them. Find the symptom in the table What people see below. When it is only about access, stay off the host. The Environment browser cannot sign in to an Application, so ask the person about the screen. What can be told without signing in is shown by:
 
 \`\`\`sh
-curl -sSL -o /dev/null -w '%{http_code} %{url_effective}\\n' https://<the Application's address>/
+curl -sSL -b '' -o /dev/null -w '%{http_code} %{url_effective}\\n' https://<the Application's address>/
 \`\`\`
 
    \`200\` on a sign-in page means that the gateway and the sign-in answer; it says nothing about the Application itself. \`400\` at \`auth.lazurio.ai\` is a missing module record, \`503\` a closed entry.
@@ -1880,7 +1880,7 @@ Jako agent Admina Organizace tuto žádost vyřiď sám v jeho živých právech
 
 ### Role v Aplikaci
 Role nastavuje oprávněný člověk v Přehledu Organizace. Otevři ověřenou stránku a vysvětli kroky. Nikdy nepoužívej vlastní token ani přímé volání Auth. Bez oprávnění připrav žádost Adminovi.
-Ověř nasazenou správu rolí, veřejné cesty Auth, adresář, scope, členství, klienta Hostitele aplikací a skutečně běžící Aplikaci. Ověř autoritu podle začátku této kapitoly. Cesta \`admin\` čeká na podporované přihlášení a živé ověření. U \`owner\` Auth znovu ověřuje Vlastníka na GitHubu.
+Ověř nasazenou správu rolí, veřejné cesty Auth, adresář, scope, členství, klienta Hostitele aplikací a skutečně běžící Aplikaci. Ověř autoritu podle začátku této kapitoly. Cesta \`admin\` čeká na podporované přihlášení a živé ověření. U \`owner\` Auth znovu ověřuje Vlastníka na GitHubu a zároveň ho musí jako Vlastníka vést samo Lazurio. Odpověď „Tuto změnu udělat nemůžete“ znamená, že ho tak nevede: změnu udělá jiný Vlastník, kterému projde, jinak ji předej Lazuriu.
 Admin Organizace spravuje všechny moduly. Jen on poprvé potvrdí záznam z \`modules.manifest.json\` s číselným ID repozitáře. Záznam nedokládá nasazení. Správce nebo Přispěvatel modulu smí spravovat role jen vlastního už evidovaného modulu s nasazeným \`module_role_observer_*\` a živým grantem (\`gh api repos/<org>/<repo> --jq .permissions\`). Členství, Čtenář ani Admin aplikace nestačí.
 V Přehledu Organizace otevři Moduly → Role v aplikaci. Člověku pošli přímý odkaz \`https://dashboard.lazurio.ai/orgs/<Organizace>/applications/<modul>\`, Organizaci piš malými písmeny podle adresy Přehledu. Otevře ho ve vlastním prohlížeči. Ověř Organizaci z registrace a modul podle \`id\` v \`lazurio.module.json\`. Člověk vybere správného aktivního člena s Lazurio účtem a roli Uživatel aplikace nebo Admin aplikace. Celou Organizaci jen na výslovný pokyn, nikdy místo Teamu. Nepodporovaný grant přiznej.
 Po přihlášení a potvrzení ověř účinnou roli i její zdroj. Vyšší role vyhrává. Při konfliktu \`generation\` nebo \`incarnation\` znovu načti stav. I po odebrání prověř zděděný přístup. Ověř novou relaci a skutečné odmítnutí po doběhnutí tokenů a spojení (až 5 minut, u MCP do konce platnosti tokenu). Diagnostický \`environment-full\` vyžaduje samostatný grant Admina Organizace. Výsledek nebo překážku zapiš do žádosti bez tokenů.
@@ -1893,7 +1893,7 @@ Za běh svých Aplikací v PROD odpovídá Organizace. Když Aplikace nejede, p�
 1. Zjisti, co přesně lidé vidí a jestli se to týká jednoho člověka, jedné Aplikace, nebo všech. Najdi příznak v tabulce Co je vidět níže. Když jde jen o přístup, na server nechoď. Do Aplikace se z Prohlížeče Prostředí nepřihlásíš, proto se na obrazovku zeptej člověka. Co jde poznat bez přihlášení, ukáže:
 
 \`\`\`sh
-curl -sSL -o /dev/null -w '%{http_code} %{url_effective}\\n' https://<adresa Aplikace>/
+curl -sSL -b '' -o /dev/null -w '%{http_code} %{url_effective}\\n' https://<adresa Aplikace>/
 \`\`\`
 
    \`200\` na přihlašovací stránce znamená, že brána i přihlášení odpovídají, o samotné Aplikaci to neříká nic. \`400\` na \`auth.lazurio.ai\` je chybějící záznam modulu, \`503\` zavřený vstup.

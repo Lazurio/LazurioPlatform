@@ -125,8 +125,8 @@ export const productionRepair: readonly Text[] = [
   blank,
   same("```sh"),
   t(
-    "curl -sSL -o /dev/null -w '%{http_code} %{url_effective}\\n' https://<adresa Aplikace>/",
-    "curl -sSL -o /dev/null -w '%{http_code} %{url_effective}\\n' https://<the Application's address>/",
+    "curl -sSL -b '' -o /dev/null -w '%{http_code} %{url_effective}\\n' https://<adresa Aplikace>/",
+    "curl -sSL -b '' -o /dev/null -w '%{http_code} %{url_effective}\\n' https://<the Application's address>/",
   ),
   same("```"),
   blank,
@@ -375,8 +375,8 @@ export const productionApplicationRoles: readonly Text[] = [
     "An authorized person manages roles in the Organization overview. Open the verified page and explain the steps. Never substitute your token or call Auth directly. Without authorization prepare an Admin request.",
   ),
   t(
-    "Ověř nasazenou správu rolí, veřejné cesty Auth, adresář, scope, členství, klienta Hostitele aplikací a skutečně běžící Aplikaci. Ověř autoritu podle začátku této kapitoly. Cesta `admin` čeká na podporované přihlášení a živé ověření. U `owner` Auth znovu ověřuje Vlastníka na GitHubu.",
-    "Verify deployed role management, public Auth routes, directory, scope, membership, Application host client and running Application. Check authority at the start of this chapter. The `admin` route requires supported sign-in and live verification. Under `owner` Auth rechecks GitHub ownership.",
+    "Ověř nasazenou správu rolí, veřejné cesty Auth, adresář, scope, členství, klienta Hostitele aplikací a skutečně běžící Aplikaci. Ověř autoritu podle začátku této kapitoly. Cesta `admin` čeká na podporované přihlášení a živé ověření. U `owner` Auth znovu ověřuje Vlastníka na GitHubu a zároveň ho musí jako Vlastníka vést samo Lazurio. Odpověď „Tuto změnu udělat nemůžete“ znamená, že ho tak nevede: změnu udělá jiný Vlastník, kterému projde, jinak ji předej Lazuriu.",
+    "Verify deployed role management, public Auth routes, directory, scope, membership, Application host client and running Application. Check authority at the start of this chapter. The `admin` route requires supported sign-in and live verification. Under `owner` Auth rechecks GitHub ownership, and Lazurio itself must also hold the person as an Owner. The answer “You can't make this change” means that it does not: another Owner whose change passes makes it, otherwise hand it to Lazurio.",
   ),
   t(
     "Admin Organizace spravuje všechny moduly. Jen on poprvé potvrdí záznam z `modules.manifest.json` s číselným ID repozitáře. Záznam nedokládá nasazení. Správce nebo Přispěvatel modulu smí spravovat role jen vlastního už evidovaného modulu s nasazeným `module_role_observer_*` a živým grantem (`gh api repos/<org>/<repo> --jq .permissions`). Členství, Čtenář ani Admin aplikace nestačí.",
