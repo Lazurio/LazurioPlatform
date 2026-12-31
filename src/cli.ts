@@ -135,6 +135,7 @@ import {
   SkillsUsageError,
   skillsHelp,
 } from "./organizations/skills-cli";
+import { appHelp, runAppCommand } from "./production/cli";
 import { recoverHelp, recoverySource, runRecoverCommand } from "./recover/cli";
 import { runServiceCommand, serviceHelp } from "./service/cli";
 import { runThemeCommand, themeHelp } from "./theme/cli";
@@ -451,6 +452,15 @@ async function runOtherCommand(args: string[]): Promise<number> {
   // of the Environment browser by its one-time hand-over.
   if (args[0] === "apps")
     return emit(await runAppsCommand(args.slice(1), processContext()));
+  // A Repository Maintainer's own Applications in production (root decision
+  // 0239): the output of `app exec` goes out as it comes.
+  if (args[0] === "app")
+    return emit(
+      await runAppCommand(args.slice(1), {
+        ...processContext(),
+        print: (line) => console.log(line),
+      }),
+    );
   // The Environment's vault (decisions F43, F53): `vault env` prints the
   // shell exports alone on stdout, for `eval "$(lazurio vault env)"`;
   // setup's steps and every refusal go to stderr.
@@ -866,6 +876,7 @@ Per-module conflicts remain explicit even when other modules are observed.`);
     console.log(browserHelp);
     console.log(browserBuildHelp);
     console.log(appsHelp);
+    console.log(appHelp);
     console.log(filesHelp);
     console.log(workshopHelp);
     console.log(serviceHelp);
