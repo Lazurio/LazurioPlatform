@@ -1732,7 +1732,7 @@ df -h && free -h
 \`\`\`
 
 3. Only an Application with \`idle_minutes\` in its declaration, or \`application_idle_minutes\` on its host, sleeps, and the first opening wakes it. For any other a stopped service is a fault. Restart only what really failed: \`sudo systemctl restart lazurio-app-<slug>.service\`.
-4. Check on the host that the Application answers on the way the gateway uses. Its \`health\` is in \`/var/lib/lazurio/apps/<slug>.json\`, and a healthy Application returns \`200\`:
+4. Check on the host that the Application answers on the way the gateway uses. Its \`health\` is in \`/var/lib/lazurio/apps/<slug>.json\`, and a healthy Application returns a \`2xx\` code, such as \`200\` or \`204\`:
 
 \`\`\`sh
 sudo curl -sS -o /dev/null -w '%{http_code}\\n' --unix-socket /run/lazurio-apps/<slug>.sock -H 'Host: <the Application's address>' http://localhost<health>
@@ -1779,8 +1779,8 @@ The Application's mode is in \`applications\` in the Deployment Repo. A pinned v
 
 - \`deployed\` or \`up-to-date\`: the branch's newest commit runs.
 - \`checks-pending\` or \`checks-failed\`: the checks on GitHub are not finished, or did not pass. Repair them in the Application's repository.
-- \`returned\`: the new version did not start and the host returned the previous one, in which people go on working. Look for the cause in the Application's log from the time of the deployment and in its answer to the health check (\`health\`). The host does not try the same commit again (\`held\`); the repair is a new commit.
-- \`paused\` or \`error\`: the reason is in \`code\`. When it is about the connection to GitHub or about the host, hand it to Lazurio.
+- \`returned\`: the new version did not start and the host returned the previous one. It may stay closed to people, though, when it was not confirmed that no data were sent meanwhile. Before you say that it works, check that \`/var/lib/lazurio-apps-closed/<slug>\` does not exist, and in the newest record in \`/var/lib/lazurio/apps/<slug>/rollouts/\` read \`entry\` and \`data_hold\` (\`reason\` must be empty). Otherwise follow the paragraph Closed entry. Look for the cause in the Application's log from the time of the deployment and in its answer to the health check (\`health\`). The host does not try the same commit again (\`held\`); the repair is a new commit.
+- \`paused\` or \`error\`: the reason is in \`code\` and the Application may be closed, check it the same way. When it is about the connection to GitHub or about the host, hand it to Lazurio.
 
 **Returning the code does not return the data.** Data that the new version changed only during a failed start are returned by the host itself. What it wrote later stays even after the return. There is no command for restoring data yet: find the extent, overwrite nothing and put the steps to the Organization Admin to decide.
 
@@ -1909,7 +1909,7 @@ df -h && free -h
 \`\`\`
 
 3. Spí jen Aplikace, která má v deklaraci \`idle_minutes\` nebo její server \`application_idle_minutes\`, a probudí ji první otevření. U ostatních je zastavená služba závada. Restartuj jen to, co opravdu selhalo: \`sudo systemctl restart lazurio-app-<slug>.service\`.
-4. Ověř na serveru, že Aplikace odpovídá cestou, kterou používá brána. Její \`health\` je v \`/var/lib/lazurio/apps/<slug>.json\` a zdravá Aplikace vrátí \`200\`:
+4. Ověř na serveru, že Aplikace odpovídá cestou, kterou používá brána. Její \`health\` je v \`/var/lib/lazurio/apps/<slug>.json\` a zdravá Aplikace vrátí kód \`2xx\`, třeba \`200\` nebo \`204\`:
 
 \`\`\`sh
 sudo curl -sS -o /dev/null -w '%{http_code}\\n' --unix-socket /run/lazurio-apps/<slug>.sock -H 'Host: <adresa Aplikace>' http://localhost<health>
@@ -1956,8 +1956,8 @@ Režim Aplikace je v \`applications\` v repozitáři nasazení. Pevná verze má
 
 - \`deployed\` nebo \`up-to-date\`: běží nejnovější commit větve.
 - \`checks-pending\` nebo \`checks-failed\`: čeká se na kontroly na GitHubu, nebo neprošly. Oprav je v repozitáři Aplikace.
-- \`returned\`: nová verze nenaběhla a server vrátil předchozí, lidé pracují dál v ní. Příčinu hledej v logu Aplikace z času nasazení a v její odpovědi na kontrolu zdraví (\`health\`). Stejný commit už server znovu nezkusí (\`held\`), oprava je nový commit.
-- \`paused\` nebo \`error\`: důvod je v \`code\`. Když jde o připojení ke GitHubu nebo o server, předej ho Lazuriu.
+- \`returned\`: nová verze nenaběhla a server vrátil předchozí. Lidem ale může zůstat zavřená, když se nepotvrdilo, že mezitím neodešla žádná data. Než řekneš, že funguje, ověř, že \`/var/lib/lazurio-apps-closed/<slug>\` neexistuje, a v nejnovějším záznamu v \`/var/lib/lazurio/apps/<slug>/rollouts/\` přečti \`entry\` a \`data_hold\` (\`reason\` musí být prázdný). Jinak postupuj podle odstavce Zavřený vstup. Příčinu hledej v logu Aplikace z času nasazení a v její odpovědi na kontrolu zdraví (\`health\`). Stejný commit už server znovu nezkusí (\`held\`), oprava je nový commit.
+- \`paused\` nebo \`error\`: důvod je v \`code\` a Aplikace může být zavřená, ověř to stejně. Když jde o připojení ke GitHubu nebo o server, předej ho Lazuriu.
 
 **Návrat kódu nevrací data.** Data, která nová verze změnila jen při nepovedeném startu, vrátí server sám. Co zapsala potom, zůstává i po návratu. Příkaz pro obnovu dat zatím není: zjisti rozsah, nic nepřepisuj a postup předlož Adminovi Organizace k rozhodnutí.
 

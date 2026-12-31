@@ -159,8 +159,8 @@ export const productionRepair: readonly Text[] = [
     "3. Only an Application with `idle_minutes` in its declaration, or `application_idle_minutes` on its host, sleeps, and the first opening wakes it. For any other a stopped service is a fault. Restart only what really failed: `sudo systemctl restart lazurio-app-<slug>.service`.",
   ),
   t(
-    "4. Ověř na serveru, že Aplikace odpovídá cestou, kterou používá brána. Její `health` je v `/var/lib/lazurio/apps/<slug>.json` a zdravá Aplikace vrátí `200`:",
-    "4. Check on the host that the Application answers on the way the gateway uses. Its `health` is in `/var/lib/lazurio/apps/<slug>.json`, and a healthy Application returns `200`:",
+    "4. Ověř na serveru, že Aplikace odpovídá cestou, kterou používá brána. Její `health` je v `/var/lib/lazurio/apps/<slug>.json` a zdravá Aplikace vrátí kód `2xx`, třeba `200` nebo `204`:",
+    "4. Check on the host that the Application answers on the way the gateway uses. Its `health` is in `/var/lib/lazurio/apps/<slug>.json`, and a healthy Application returns a `2xx` code, such as `200` or `204`:",
   ),
   blank,
   same("```sh"),
@@ -284,12 +284,12 @@ export const productionRepair: readonly Text[] = [
     "- `checks-pending` or `checks-failed`: the checks on GitHub are not finished, or did not pass. Repair them in the Application's repository.",
   ),
   t(
-    "- `returned`: nová verze nenaběhla a server vrátil předchozí, lidé pracují dál v ní. Příčinu hledej v logu Aplikace z času nasazení a v její odpovědi na kontrolu zdraví (`health`). Stejný commit už server znovu nezkusí (`held`), oprava je nový commit.",
-    "- `returned`: the new version did not start and the host returned the previous one, in which people go on working. Look for the cause in the Application's log from the time of the deployment and in its answer to the health check (`health`). The host does not try the same commit again (`held`); the repair is a new commit.",
+    "- `returned`: nová verze nenaběhla a server vrátil předchozí. Lidem ale může zůstat zavřená, když se nepotvrdilo, že mezitím neodešla žádná data. Než řekneš, že funguje, ověř, že `/var/lib/lazurio-apps-closed/<slug>` neexistuje, a v nejnovějším záznamu v `/var/lib/lazurio/apps/<slug>/rollouts/` přečti `entry` a `data_hold` (`reason` musí být prázdný). Jinak postupuj podle odstavce Zavřený vstup. Příčinu hledej v logu Aplikace z času nasazení a v její odpovědi na kontrolu zdraví (`health`). Stejný commit už server znovu nezkusí (`held`), oprava je nový commit.",
+    "- `returned`: the new version did not start and the host returned the previous one. It may stay closed to people, though, when it was not confirmed that no data were sent meanwhile. Before you say that it works, check that `/var/lib/lazurio-apps-closed/<slug>` does not exist, and in the newest record in `/var/lib/lazurio/apps/<slug>/rollouts/` read `entry` and `data_hold` (`reason` must be empty). Otherwise follow the paragraph Closed entry. Look for the cause in the Application's log from the time of the deployment and in its answer to the health check (`health`). The host does not try the same commit again (`held`); the repair is a new commit.",
   ),
   t(
-    "- `paused` nebo `error`: důvod je v `code`. Když jde o připojení ke GitHubu nebo o server, předej ho Lazuriu.",
-    "- `paused` or `error`: the reason is in `code`. When it is about the connection to GitHub or about the host, hand it to Lazurio.",
+    "- `paused` nebo `error`: důvod je v `code` a Aplikace může být zavřená, ověř to stejně. Když jde o připojení ke GitHubu nebo o server, předej ho Lazuriu.",
+    "- `paused` or `error`: the reason is in `code` and the Application may be closed, check it the same way. When it is about the connection to GitHub or about the host, hand it to Lazurio.",
   ),
   blank,
   t(
