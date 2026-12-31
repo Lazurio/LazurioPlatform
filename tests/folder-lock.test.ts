@@ -1,8 +1,9 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import {
   chmod,
   mkdir,
   mkdtemp,
+  open,
   readdir,
   readFile,
   realpath,
@@ -101,6 +102,32 @@ test("shared lock excludes contenders and releases successful and failed callbac
     ).rejects.toThrow("callback failed");
     expect(await readdir(directory)).toEqual([".operation-lock"]);
   } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a read of an existing lock never waits for the disk, its first creation and a mutation do", async () => {
+  const directory = await realpath(
+    await mkdtemp(join(tmpdir(), "lock-no-sync-")),
+  );
+  const handle = await open(directory);
+  const sync = spyOn(Object.getPrototypeOf(handle), "sync");
+  const count = async (run: () => Promise<unknown>) => {
+    sync.mockClear();
+    await run();
+    return sync.mock.calls.length;
+  };
+  const read = () => withFolderReadLock(directory, async () => {});
+  const mutate = () => withFolderOperationLock(directory, async () => {});
+  try {
+    // The protocol, the lock and the state directory that now has it.
+    expect(await count(read)).toBe(3);
+    expect(await count(read)).toBe(0);
+    expect(await count(mutate)).toBe(2);
+    expect(await count(read)).toBe(0);
+  } finally {
+    sync.mockRestore();
+    await handle.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
