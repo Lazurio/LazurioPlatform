@@ -163,3 +163,36 @@ test("each sign-in asks the Launchpad's own route and to come back to this page"
     body: { action: "start", id: key, account: other, return: "step" },
   });
 });
+
+test("Lazurio App carries a direct sign-in only where it says it can", () => {
+  const app = "Mozilla/5.0 LazurioApp/0.1.17";
+  const asks = (
+    place: Parameters<typeof signInRequest>[0],
+    userAgent: string,
+    inEnvironment = false,
+  ) => signInRequest(place, "", inEnvironment, userAgent).body.browser;
+  const able = `${app} LazurioIntegrationReturn/1`;
+  expect(asks({ kind: "connect", app: "linear" }, able)).toBe("app");
+  expect(asks({ kind: "server-again", id: "own" }, able)).toBe("app");
+  expect(asks({ kind: "connect", app: "linear" }, app)).toBeUndefined();
+  // Asked for again in the Environment browser, it runs there.
+  expect(asks({ kind: "connect", app: "m365" }, able, true)).toBe(
+    "environment",
+  );
+  // An Application signs in with Lazurio itself, which the app shows.
+  expect(
+    asks({ kind: "application", id: key, account: null }, able),
+  ).toBeUndefined();
+
+  const begun = { kind: "authorize", session, app: "linear" };
+  const handOver = `/api/integrations/app-return?session=${session}`;
+  expect(readStarted({ ...begun, handOver })).toEqual({
+    kind: "app",
+    session,
+    app: "linear",
+    handOver,
+  });
+  expect(
+    readStarted({ ...begun, handOver: "https://elsewhere.example.org/" }).kind,
+  ).toBe("refused");
+});

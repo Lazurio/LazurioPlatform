@@ -114,6 +114,8 @@ export const executorClientMetadata =
 /** The client name an authorization server shows on its consent screen. */
 const clientName = "Lazurio";
 const oauthAwaitMs = 30_000;
+/** How long the page waits to learn whether Lazurio App can carry a sign-in. */
+const appProbeMs = 15_000;
 /** Executor's callback exchanges the code with the authorization server. */
 const oauthReturnMs = 60_000;
 /** How long a return waits for the outcome Executor then tells the long
@@ -176,6 +178,10 @@ export type ConnectStart =
        * said it (#1092). */
       provider?: ProviderRefusal;
     }>;
+
+/** A server saved for a sign-in that Lazurio App carries: it begins once the
+ * app takes it over (`reconnectCustom` with its attempt). */
+export type ConnectDeferred = Readonly<{ kind: "deferred"; app: string }>;
 
 export type ConnectRefusal =
   | "app-unknown"
@@ -849,6 +855,33 @@ export function createConnectSessions(host: () => ConnectHost) {
             : "executor",
       },
     };
+  }
+
+  /** Whether Lazurio App can carry this server's sign-in: its authorization
+   * server registers a client for the app's own port, over plain HTTPS
+   * addresses (`startOAuth` checks each again). Anything else, a server that
+   * does not answer in time included, signs in the way it did before. */
+  async function returnsToApp(
+    executor: ExecutorEndpoint,
+    endpoint: string,
+  ): Promise<boolean> {
+    if (!desktopMcpAddress(endpoint) || isOrganizationApplicationMcp(endpoint))
+      return false;
+    const answer = await executorCall(
+      executor,
+      "POST",
+      "/oauth/probe",
+      { url: endpoint },
+      appProbeMs,
+    );
+    if (answer.kind !== "answer" || answer.status !== 200) return false;
+    const probe = record(answer.body);
+    return [
+      probe.authorizationUrl,
+      probe.tokenUrl,
+      probe.registrationEndpoint,
+      probe.resource ?? endpoint,
+    ].every((value) => typeof value === "string" && desktopMcpAddress(value));
   }
 
   /** Waits for Executor's OAuth outcome in the background, one long poll
@@ -1650,6 +1683,51 @@ export function createConnectSessions(host: () => ConnectHost) {
         };
       }
     },
+    /** How Lazurio App starts a catalog app's direct sign-in, or null where
+     * it cannot carry it and the app connects as in any browser. */
+    async appCatalog(
+      appId: string,
+      name: string | null,
+      again?: string,
+    ): Promise<((attempt: DesktopAttempt) => Promise<ConnectStart>) | null> {
+      const executor = host().executor;
+      if (executor === null) return null;
+      if (appId === microsoft365CardId) {
+        const here = (await host().microsoft365?.()) ?? null;
+        const registered =
+          here !== null &&
+          here.parts.length > 0 &&
+          (await host().microsoft365LoopbackRegistered?.(
+            here.setting.tenant_id,
+            here.setting.client_id,
+            "http://localhost/api/oauth/callback",
+          )) === true;
+        return registered
+          ? (attempt) => this.startDesktopMicrosoft365(attempt, again)
+          : null;
+      }
+      const direct = catalog().apps.find((item) => item.id === appId)?.direct;
+      return direct?.kind === "mcp" &&
+        direct.endpoint !== undefined &&
+        (await returnsToApp(executor, direct.endpoint))
+        ? (attempt) => this.startDesktopCatalog(attempt, appId, name, again)
+        : null;
+    },
+    /** The same for signing a custom server's account in again. */
+    async appServer(
+      id: string,
+    ): Promise<((attempt: DesktopAttempt) => Promise<ConnectStart>) | null> {
+      const executor = host().executor;
+      if (executor === null || applicationServerId(id)) return null;
+      const found = await customServerOf(executor, id);
+      return !("reason" in found) &&
+        found.config.transport === "remote" &&
+        typeof found.config.endpoint === "string" &&
+        remoteAuthOf(found.config, found.template).kind === "oauth2" &&
+        (await returnsToApp(executor, found.config.endpoint))
+        ? (attempt) => this.reconnectCustom(id, attempt)
+        : null;
+    },
     /** Starts connecting `appId` the way `path` says (the page's card). */
     async start(
       appId: string,
@@ -2038,8 +2116,13 @@ export function createConnectSessions(host: () => ConnectHost) {
     async addCustom(
       server: CustomServerInput,
       desktop?: DesktopAttempt,
+      /** Lazurio App carries the sign-in where it can: the server is saved
+       * and the sign-in waits for the app. */
+      inApp = false,
     ): Promise<
-      ConnectStart | Readonly<{ kind: "blocked"; reason: "name-taken" }>
+      | ConnectStart
+      | ConnectDeferred
+      | Readonly<{ kind: "blocked"; reason: "name-taken" }>
     > {
       const executor = host().executor;
       if (executor === null)
@@ -2148,6 +2231,10 @@ export function createConnectSessions(host: () => ConnectHost) {
           return { kind: "blocked", reason: "name-taken" };
         const slug = writtenSlug(added);
         written = slug;
+        if (oauth && inApp && (await returnsToApp(executor, endpoint))) {
+          journal({ event: "custom-add", app: slug, outcome: "pending" });
+          return { kind: "deferred", app: slug };
+        }
         if (oauth) {
           step = "sign-in";
           const { url, oauth } = await startOAuth(
@@ -2342,8 +2429,11 @@ export function createConnectSessions(host: () => ConnectHost) {
     async updateCustom(
       id: string,
       server: CustomServerInput,
+      /** As `addCustom`'s. */
+      inApp = false,
     ): Promise<
       | ConnectStart
+      | ConnectDeferred
       | Readonly<{ kind: "saved"; app: string }>
       | Readonly<{
           kind: "blocked";
@@ -2496,6 +2586,10 @@ export function createConnectSessions(host: () => ConnectHost) {
             );
           if (account === "oauth2") {
             step = "sign-in";
+            if (inApp && (await returnsToApp(executor, endpoint))) {
+              journal({ event: "custom-update", app: id, outcome: "pending" });
+              return { kind: "deferred", app: id };
+            }
             const { url, oauth } = await startOAuth(
               executor,
               id,

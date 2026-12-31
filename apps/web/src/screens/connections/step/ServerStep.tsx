@@ -33,7 +33,7 @@ import { ask } from "./attempts";
 import { Confirm } from "./Confirm";
 import { useCopy } from "./copy";
 import { SignIn } from "./SignIn";
-import { type Begun, readStarted } from "./stepView";
+import { type Begun, byApp, readStarted } from "./stepView";
 
 type Shown =
   | Readonly<{ kind: "reading" | "form" | "saving" | "removing" }>
@@ -98,7 +98,11 @@ export function ServerStep({
     try {
       const value = await ask(
         `/api/integrations/custom/${id === null ? "add" : "update"}`,
-        { ...customBody(form), return: "step" },
+        {
+          ...customBody(form),
+          ...(form.type === "http" ? byApp(navigator.userAgent) : {}),
+          return: "step",
+        },
         AbortSignal.timeout(saveMs),
       );
       sayChanged();

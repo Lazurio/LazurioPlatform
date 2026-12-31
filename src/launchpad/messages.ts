@@ -2191,6 +2191,15 @@ const en = {
   integrationsFinishInEnvironment:
     "Finish the sign-in in the Environment browser on the right.",
   integrationsWaiting: "Waiting for the sign-in…",
+  integrationsWaitingInBrowser:
+    "Finish the sign-in in your browser. How it went will show here.",
+  integrationsAppReturnOld:
+    "Finish the sign-in in your browser. If the browser then cannot get back to Lazurio, update Lazurio App and try again.",
+  integrationsAppReturnNetwork:
+    "Finish the sign-in in your browser. It gets back to Lazurio only if this computer has a connection of its own to the Organization's network.",
+  integrationsAppReturnMicrosoft:
+    "Finish the sign-in in your browser. If the browser then cannot get back to Lazurio, the company's Microsoft 365 app does not know Lazurio App yet. Its administrator adds the address http://localhost/api/oauth/callback at Microsoft.",
+  integrationsAppReturnComposio: "You can also connect the app in Composio.",
   integrationsWindowClosed:
     "The sign-in window was closed before the connection finished.",
   integrationsConnectedNow: "{app} is connected.",
@@ -4589,6 +4598,15 @@ const cs: Record<MessageKey, string> = {
   integrationsFinishInEnvironment:
     "Dokončete přihlášení v prohlížeči Prostředí vpravo.",
   integrationsWaiting: "Čekám na přihlášení…",
+  integrationsWaitingInBrowser:
+    "Dokončete přihlášení ve svém prohlížeči. Jak dopadlo, se ukáže tady.",
+  integrationsAppReturnOld:
+    "Dokončete přihlášení ve svém prohlížeči. Když se pak prohlížeč nedostane zpátky do Lazuria, aktualizujte Lazurio App a zkuste to znovu.",
+  integrationsAppReturnNetwork:
+    "Dokončete přihlášení ve svém prohlížeči. Zpátky do Lazuria se dostane, jen když má tento počítač vlastní připojení do sítě Organizace.",
+  integrationsAppReturnMicrosoft:
+    "Dokončete přihlášení ve svém prohlížeči. Když se pak prohlížeč nedostane zpátky do Lazuria, firemní aplikace Microsoft 365 ještě nezná Lazurio App. Její správce u Microsoftu přidá adresu http://localhost/api/oauth/callback.",
+  integrationsAppReturnComposio: "Aplikaci můžete připojit i v Composiu.",
   integrationsWindowClosed:
     "Okno s přihlášením se zavřelo dřív, než se připojení dokončilo.",
   integrationsConnectedNow: "Připojeno: {app}.",
