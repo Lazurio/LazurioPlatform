@@ -79,6 +79,7 @@ and content synchronization land.
 - [Hosted entry: admission versus identity](docs/hosted-entry.md)
 - [Acceptance and implementation slices](docs/acceptance.md)
 - [Stack profiles of Modules](docs/stack-profiles.md)
+- [A maintainer's Application in production](docs/production-commands.md)
 - [Agent contribution contract](AGENTS.md)
 
 The target is people's and agents' work in Environments on servers, including the
