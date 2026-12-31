@@ -12,8 +12,8 @@ import type { oauthReturnParameters } from "../integrations/executor-client";
 // for a sign-in and gets a handle and an address (`appReturnPath`), and goes to
 // that address. Lazurio App stops that navigation, so the page stays, and takes
 // the sign-in over with `start` and `finish` from its own process, with the
-// session of the very window. Elsewhere the address ends the sign-in and leads
-// back to the page.
+// session of the very window. Where no app takes it over (one without a signed-in
+// account, a browser), the address itself goes on to the service as before.
 
 /** Where the page goes for the app to take a sign-in over. Lazurio App
  * recognizes exactly this path (its `IntegrationSignIn.ts`). */
@@ -34,11 +34,13 @@ export type BindAdmission = (
   subject: string,
 ) => Promise<AdmissionCheck | null>;
 
-/** Starts the sign-in for an attempt of the app; `undo` takes back what was
- * written for a sign-in that then did not start. */
+/** Starts the sign-in for an attempt of the app, or `elsewhere`, as for any
+ * browser; `undo` takes back what was written for a sign-in that then did not
+ * start. */
 export type AppSignIn = Readonly<{
   app: string;
   start: (attempt: DesktopAttempt) => Promise<ConnectStart>;
+  elsewhere: () => Promise<ConnectStart>;
   undo?: () => Promise<unknown>;
 }>;
 
@@ -67,6 +69,8 @@ type Handed = {
   readonly created: number;
   readonly controller: AbortController;
   attempt?: DesktopAttempt;
+  /** No app took it over: it goes on as in any browser. */
+  elsewhere?: true;
   /** The connect session it became. */
   session?: string;
   ended?: ConnectProgress;
@@ -88,7 +92,7 @@ export function createAppReturns(
       one !== undefined &&
       one.ended === undefined &&
       now() - one.created >=
-        (one.attempt === undefined ? appReturnClaimMs : lifetimeMs)
+        (one.attempt || one.elsewhere ? lifetimeMs : appReturnClaimMs)
     )
       end(one, expired);
     return one;
@@ -130,7 +134,8 @@ export function createAppReturns(
       verifyAdmission: AdmissionCheck | null,
     ): Promise<Readonly<{ url: string; state: string }> | null> {
       const one = known(id);
-      if (one === undefined || one.ended || one.attempt) return null;
+      if (one === undefined || one.ended || one.attempt || one.elsewhere)
+        return null;
       const attempt: DesktopAttempt = {
         port,
         signal: one.controller.signal,
@@ -197,15 +202,31 @@ export function createAppReturns(
       end(one, cancelled);
       return "cancelled";
     },
-    /** Where an address nobody took over leads: the page it came from. */
-    async abandoned(id: string): Promise<Readonly<{
+    /** The page arrived at the address, so no app took the sign-in over: it
+     * starts as in any browser, once. Where the person goes on, if anywhere. */
+    async arrived(id: string): Promise<Readonly<{
       app: string;
       step: boolean;
+      url: string | null;
     }> | null> {
       const one = known(id);
       if (one === undefined) return null;
-      if (one.attempt === undefined) end(one, cancelled);
-      return { app: one.signIn.app, step: one.step };
+      const back = { app: one.signIn.app, step: one.step, url: null };
+      if (one.ended || one.attempt || one.elsewhere) return back;
+      one.elsewhere = true;
+      const result = await one.signIn.elsewhere().catch(() => null);
+      if (result?.kind === "authorize") one.session = result.session;
+      else {
+        await one.signIn.undo?.().catch(() => undefined);
+        end(one, failed);
+      }
+      if (one.session !== undefined && one.ended) {
+        await sessions.cancel(one.session);
+        return back;
+      }
+      return result?.kind === "authorize" && "url" in result
+        ? { ...back, url: result.url }
+        : back;
     },
   });
 }

@@ -23,6 +23,7 @@ import {
   accountName,
   type ConnectHost,
   type ConnectProgress,
+  type ConnectStart,
   createConnectSessions,
 } from "../integrations/connect";
 import {
@@ -333,6 +334,14 @@ export function createIntegrationsRoutes(
     );
   }
   const returns = (value: unknown) => value === undefined || value === "step";
+  /** A sign-in Lazurio App did not take over, back to its step page as one that
+   * `started` answers. */
+  async function elsewhere(starting: Promise<ConnectStart>, step: unknown) {
+    const result = await starting;
+    if (step === "step" && result.kind === "authorize")
+      sessions.returnToStep(result.session);
+    return result;
+  }
 
   /** One POST body with exactly these keys (and these optional ones). */
   async function body(
@@ -560,7 +569,25 @@ export function createIntegrationsRoutes(
           );
           if (start !== null)
             return response(
-              appReturns.open({ app: app.id, start }, value.return === "step"),
+              appReturns.open(
+                {
+                  app: app.id,
+                  start,
+                  elsewhere: () =>
+                    elsewhere(
+                      sessions.start(
+                        app.id,
+                        "direct",
+                        name,
+                        typeof value.account === "string"
+                          ? value.account
+                          : undefined,
+                      ),
+                      value.return,
+                    ),
+                },
+                value.return === "step",
+              ),
             );
         }
         const result = await sessions.start(
@@ -654,20 +681,23 @@ export function createIntegrationsRoutes(
       }
       if (url.pathname === appReturnPath) {
         // Nobody took the page's navigation over: no Lazurio App here, or one
-        // that does not know it. The sign-in ends and the page comes back.
+        // without a signed-in account. The sign-in goes on as in any browser.
         if (request.method !== "GET")
           return response({ error: "method-not-allowed" }, 405);
         const id = url.searchParams.get("session") ?? "";
+        extend(180);
         const back = sessionPattern.test(id)
-          ? await appReturns.abandoned(id)
+          ? await appReturns.arrived(id)
           : null;
         return new Response(null, {
           status: 303,
           headers: {
             ...input.headers,
-            Location: back?.step
-              ? stepUrl("connections", `done/${back.app}`)
-              : "/integrations",
+            Location:
+              back?.url ??
+              (back?.step
+                ? stepUrl("connections", `done/${back.app}`)
+                : "/integrations"),
           },
         });
       }
@@ -838,6 +868,8 @@ export function createIntegrationsRoutes(
               {
                 app,
                 start: (attempt) => sessions.reconnectCustom(app, attempt),
+                elsewhere: () =>
+                  elsewhere(sessions.reconnectCustom(app), parsed.step),
                 // A new server whose sign-in could not start is not left
                 // half-saved (#1345).
                 ...(update ? {} : { undo: () => sessions.removeCustom(app) }),
@@ -892,12 +924,21 @@ export function createIntegrationsRoutes(
         if (typeof value.id !== "string" || !appPattern.test(value.id))
           return response({ error: "invalid-server" }, 400);
         extend(180);
+        const { id } = value;
         const start = inApp(value.browser)
-          ? await sessions.appServer(value.id)
+          ? await sessions.appServer(id)
           : null;
         if (start !== null)
           return response(
-            appReturns.open({ app: value.id, start }, value.return === "step"),
+            appReturns.open(
+              {
+                app: id,
+                start,
+                elsewhere: () =>
+                  elsewhere(sessions.reconnectCustom(id), value.return),
+              },
+              value.return === "step",
+            ),
           );
         const result = await sessions.reconnectCustom(value.id);
         reader.forget();

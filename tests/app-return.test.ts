@@ -232,18 +232,59 @@ test("a new server whose sign-in cannot start is not left half-saved", async () 
   expect(executor.integrations.map((item) => item.slug)).toEqual([]);
 });
 
-test("where no app takes the address over, the page comes back and the sign-in ends", async () => {
-  const { app, post } = await setup();
+test("where no app takes the address over, the sign-in goes on as in any browser", async () => {
+  const { executor, app, post, settled } = await setup();
   const { value } = await post("/connect", { app: "linear", browser: "app" });
+  const at = (path: unknown) => app.get(path as string, { redirect: "manual" });
+  const answer = await at(value.handOver);
+  expect(answer.status).toBe(303);
+  const target = new URL(answer.headers.get("location") as string);
+  expect(target.searchParams.get("redirect_uri")).toBe(
+    "https://entry.example.test/api/integrations/oauth/callback",
+  );
+  // Once: a reload starts no second sign-in, and no app takes this one over.
+  expect((await at(value.handOver)).headers.get("location")).toBe(
+    "/integrations",
+  );
+  expect(
+    (await post("/app-return/start", { session: value.session, port, subject }))
+      .status,
+  ).toBe(409);
+  expect(
+    executor.calls.filter((call) => call.path === "/api/oauth/start"),
+  ).toHaveLength(1);
+  // The page follows it under the handle it has.
+  await app.get(
+    `/api/integrations/oauth/callback?state=${target.searchParams.get("state")}&code=code`,
+  );
+  expect(await settled(value.session)).toMatchObject({ kind: "connected" });
+
+  const unknown = await at(
+    `/api/integrations/app-return?session=${"0".repeat(32)}`,
+  );
+  expect(unknown.headers.get("location")).toBe("/integrations");
+});
+
+test("a step page's sign-in goes on in its own tab and comes back to its step", async () => {
+  const { app, post } = await setup();
+  const { value } = await post("/connect", {
+    app: "linear",
+    browser: "app",
+    return: "step",
+  });
   const answer = await app.get(value.handOver as string, {
     redirect: "manual",
   });
-  expect(answer.status).toBe(303);
-  expect(answer.headers.get("location")).toBe("/integrations");
-  expect((await post("/poll", { session: value.session })).value).toEqual({
-    kind: "ended",
-    reason: "cancelled",
-  });
+  const state = new URL(
+    answer.headers.get("location") as string,
+  ).searchParams.get("state");
+  const back = await app.get(
+    `/api/integrations/oauth/callback?state=${state}&code=code`,
+    { redirect: "manual" },
+  );
+  expect(back.headers.get("location")).toBe(
+    "/step/connections?at=done%2Flinear",
+  );
 });
 
 test("without a gateway, and for a server that registers no client, the sign-in goes as before", async () => {
@@ -276,7 +317,12 @@ test("a sign-in no app took over in time ends by itself, and one cancelled while
     session: "a".repeat(32),
     url: "https://auth.example.test/authorize?state=one",
   } as const;
-  const idle: AppSignIn = { app: "linear", start: async () => authorize };
+  const elsewhere = async () => authorize;
+  const idle: AppSignIn = {
+    app: "linear",
+    start: async () => authorize,
+    elsewhere,
+  };
   const late = returns.open(idle, false).session;
   clock = appReturnClaimMs;
   expect(await returns.poll(late)).toEqual({
@@ -289,6 +335,7 @@ test("a sign-in no app took over in time ends by itself, and one cancelled while
   const slow = returns.open(
     {
       app: "linear",
+      elsewhere,
       start: async () => {
         await new Promise<void>((resolve) => {
           go = resolve;

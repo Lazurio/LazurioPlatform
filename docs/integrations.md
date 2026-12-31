@@ -295,7 +295,11 @@ the answer over its own network.
    browser and posts the service's answer to `…/app-return/finish`, once.
 4. The page polls the handle as any sign-in and can cancel it. It never gets the
    authorization URL, the port or the answer. A handle nobody takes over ends in
-   30 seconds; opened anywhere else, the address ends it and leads back.
+   30 seconds.
+5. Where the app has no signed-in account to name, it takes nothing over. The
+   address then starts the sign-in as for any browser and redirects to the
+   service, which returns to the Launchpad's own address: this works where the
+   computer has its own connection to the Organization's network.
 
 `start` needs the gateway (`bindIntegration`, below), so a Launchpad without one
 hands nothing over. For Microsoft 365 the Platform relies on the setting's
