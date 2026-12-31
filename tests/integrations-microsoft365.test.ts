@@ -213,6 +213,7 @@ async function setup(
         opened.push(url);
         return { view: environmentView(opened.length) };
       },
+      bindAppReturn: async () => async () => true,
       forgetMicrosoftSignIn: async () => {
         forgotten.push("forgotten");
         return options.cleanup ? options.cleanup() : true;
@@ -1684,3 +1685,38 @@ test("desktop consumes a reservation once and cancels in Executor on sign-out wi
   expect(ctx.world.executor.flows.size).toBe(0);
   expect(calls(ctx.world, "POST", "/api/oauth/start")).toHaveLength(1);
 });
+
+for (const callbacks of [undefined, []])
+  test(`Lazurio App carries the company app's sign-in, ${callbacks ? "without" : "with"} a registered callback (#1633)`, async () => {
+    const { world, app, opened } = await setup(callbacks ? { callbacks } : {});
+    const post = async (path: string, body: unknown) =>
+      (await app.post(`/api/integrations${path}`, body)).json() as Promise<
+        Record<string, string>
+      >;
+    const { session, handOver } = await post("/connect", {
+      app: card,
+      browser: "app",
+    });
+    expect(handOver).toBe(`/api/integrations/app-return?session=${session}`);
+    const { url, state } = await post("/app-return/start", {
+      session,
+      port: 52914,
+      subject: "https://auth.example.test/realms/one/person",
+    });
+    const target = new URL(url as string);
+    expect(target.origin).toBe("https://login.microsoftonline.com");
+    expect(target.searchParams.get("redirect_uri")).toBe(
+      "http://localhost:52914/api/oauth/callback",
+    );
+    await post("/app-return/finish", {
+      session,
+      answer: { state, code: "code" },
+    });
+    expect(await settled(app, session as string)).toEqual({
+      kind: "connected",
+      app: card,
+    });
+    expect(world.executor.connections).toHaveLength(1);
+    // Never in the browser the agents share.
+    expect(opened).toEqual([]);
+  });
