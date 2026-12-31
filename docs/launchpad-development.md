@@ -1535,7 +1535,11 @@ point 4a); it is not readiness,
 provider permission or a lease. The contents of the install inputs (lockfile bytes,
 local dependencies, patches, configuration) are still the start's to refuse (F23 point
 6), and so are a Bun version mismatch and a failing install. A malformed
-Team membership is reported as `teams-invalid` on the module and never blocks it.
+Team membership is reported as `teams-invalid` on the module and never blocks it. A slot
+with none of `teams`, `workspaces` and `workspace` belongs to the default Team, unless it
+says `default_team: false`: then the module has no Team (`teamsSource` `none`). Beside any
+of the three fields, an empty one included, or with another value, `default_team` does not
+count and is reported as `default-team-conflict`.
 
 **Production repositories (F32 final addendum of 2026-10-03).** Per Organization,
 `repositories` lists in declaration order the declared `productionspace/<repository>`

@@ -40,6 +40,70 @@ import {
 
 const current = isExecutableOrganizationState("current");
 
+// The same records and the same rule as the Dashboard (its
+// src/orgs/adapters.test.ts, "default_team: false").
+test("default_team: false is a module without a Team, and only in a slot without any Team field", async () => {
+  await folderFixture(async (folder) => {
+    const records: [Record<string, unknown>, string[], string][] = [
+      [{ teams: ["sales"] }, ["sales"], "teams"],
+      [{ teams: [] }, ["workspace"], "default"],
+      [{ workspaces: ["sales"] }, ["sales"], "legacy-alias"],
+      [{ workspaces: [] }, ["workspace"], "default"],
+      [{ workspace: "sales" }, ["sales"], "legacy-alias"],
+      // The Dashboard reads this one as sales; both report it.
+      [{ workspaces: [], workspace: "sales" }, ["workspace"], "default"],
+    ];
+    const conflict = ["default-team-conflict"];
+    type Case = [Record<string, unknown>, string[], string, string[]?];
+    const cases: Case[] = [
+      [{}, ["workspace"], "default"],
+      [{ default_team: false }, [], "none"],
+      ...records.flatMap(([slot, teams, source]): Case[] => [
+        [slot, teams, source],
+        [{ ...slot, default_team: false }, teams, source, conflict],
+      ]),
+      ...[true, null, "false", 0].map(
+        (value): Case => [
+          { default_team: value },
+          ["workspace"],
+          "default",
+          conflict,
+        ],
+      ),
+      [
+        { teams: "sales", default_team: false },
+        ["workspace"],
+        "default",
+        ["teams-invalid", ...conflict],
+      ],
+    ];
+    await writeOrganization(folder, "omega", {
+      slug: "omega",
+      state: "transition",
+      teams: [{ slug: "sales", display_name: "Sales" }],
+      modules: cases.map(([slot], index) => ({
+        id: `m${index}`,
+        apps: false,
+        slot,
+      })),
+    });
+    const omega = findCatalogOrganization(
+      await readFolderCatalog(folder),
+      "omega",
+    );
+    expect(omega).toMatchObject({ state: "transition", issues: [] });
+    expect<unknown>(
+      omega?.modules.map(({ teams, teamsSource, issues }) => [
+        teams,
+        teamsSource,
+        issues,
+      ]),
+    ).toEqual(
+      cases.map(([, teams, source, issues]) => [teams, source, issues]),
+    );
+  });
+});
+
 test("the catalog lists every candidate, isolates failures with typed reasons and groups modules in Teams N:M", async () => {
   await folderFixture(async (folder) => {
     const catalog = await readFolderCatalog(folder);
