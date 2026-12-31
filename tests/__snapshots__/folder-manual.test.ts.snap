@@ -1710,7 +1710,7 @@ After sign-in and confirmation read back the effective role and source. Higher r
 
 ## Repairing an Application in PROD
 The Organization answers for running its Applications in PROD. When an Application does not work, the Organization Admin and their agents find and repair the cause without waiting for Lazurio. For that they have full entry, \`sudo\` included, from their administrative station to the application hosts (\`apps-NN\`) of their Organization (decision 0239, turned on in each Organization separately). The same rule holds for the container hosts (\`containers-NN\`, decision 0209), where the entry is not deployed yet. It gives no entry to the physical server, the Conglomerate Host or another person's Environment.
-**Check that the entry is on.** In the Deployment Repo (usually \`<org>/infra\`, the file \`machines/<server>/owner-overlay.json\`) \`admin_stations\` of the application host names this Environment, and the deployment of that change has finished. The entry leads only from here, not from another Environment, a computer or a phone. The host is not an Environment, so the steps below apply instead of the rule \`ssh <environment id>\`. When the entry is off, prepare it by Turning the entry on and look for no other way.
+**Check that the entry is on.** In the Deployment Repo (a repository of its own on GitHub, usually \`<org>/infra\`, the file \`machines/<server>/owner-overlay.json\`) \`admin_stations\` of the application host (the item with \`kind: apps\`) names this Environment, and the deployment of that change has finished. The entry leads only from here, not from another Environment, a computer or a phone. The host is not an Environment, so the steps below apply instead of the rule \`ssh <environment id>\`. When the entry is off, prepare it by Turning the entry on and look for no other way.
 **A brief is enough.** “The Application does not work, repair it” lets you enter, read, restart and repair. “Find out why” means reading only. Ask before you delete data or take any other step that cannot be undone.
 
 1. Find out what exactly people see and whether it concerns one person, one Application or all of them. Find the symptom in the table What people see below. When it is only about access, stay off the host. The Environment browser cannot sign in to an Application, so ask the person about the screen. What can be told without signing in is shown by:
@@ -1719,7 +1719,7 @@ The Organization answers for running its Applications in PROD. When an Applicati
 curl -sSL -b '' -o /dev/null -w '%{http_code} %{url_effective}\\n' https://<the Application's address>/
 \`\`\`
 
-   \`200\` on a sign-in page means that the gateway and the sign-in answer; it says nothing about the Application itself. \`400\` at \`auth.lazurio.ai\` is a missing module record, \`503\` a closed entry.
+   \`200\` on a sign-in page means that the gateway and the sign-in answer; it says nothing about the Application itself. \`400\` at \`auth.lazurio.ai\` is a missing module record only when the page names \`redirect_uri\` (leave out \`-o /dev/null\` to print it). \`503\` is a closed entry.
 2. Sign in with \`ssh -F ~/.ssh/config_apps-01 apps-01\` and read in turn the Application's state, its log, its last deployments, the gateway with the sign-in and the host:
 
 \`\`\`sh
@@ -1772,14 +1772,14 @@ The Application's mode is in \`applications\` in the Deployment Repo. A pinned v
 
 | | Pinned version | After a merge |
 | --- | --- | --- |
-| Release | A pull request in the Deployment Repo with the new \`tag\` and \`commit\`, by the section Applications. | A merge to the branch \`release.branch\`. The host reads it about every five minutes and deploys it once \`required_checks\` pass. |
+| Release | A pull request in the Deployment Repo with the new \`tag\` and \`commit\`, by the section Applications. | A merge to the branch \`release.branch\`. The host reads it about every five minutes and deploys it once \`required_checks\` pass. The checks must run on the resulting commit of the branch too, not only in the pull request. |
 | The way back | A pull request with the previous \`tag\` and \`commit\`. When it is urgent, first run on the host \`sudo python3 /usr/local/lib/lazurio/apps-runtime.py rollout <slug> <previous commit>\`. The next deployment brings the declared version back, so open the pull request at once. | A commit that undoes the change (\`git revert\`), the same way as a release. The host refuses a manual \`rollout\` here. |
 
 **What really runs** is told by \`readlink /srv/lazurio/apps/<slug>/current\`: the path ends with the commit. The outcome of the last deployment after a merge is in \`sudo cat /var/lib/lazurio/apps/<slug>/trigger.json\`:
 
 - \`deployed\` or \`up-to-date\`: the branch's newest commit runs.
 - \`checks-pending\` or \`checks-failed\`: the checks on GitHub are not finished, or did not pass. Repair them in the Application's repository.
-- \`returned\`: the new version did not start and the host returned the previous one, in which people go on working. The cause is in the Application's log from the time of the deployment. The host does not try the same commit again (\`held\`); the repair is a new commit.
+- \`returned\`: the new version did not start and the host returned the previous one, in which people go on working. Look for the cause in the Application's log from the time of the deployment and in its answer to the health check (\`health\`). The host does not try the same commit again (\`held\`); the repair is a new commit.
 - \`paused\` or \`error\`: the reason is in \`code\`. When it is about the connection to GitHub or about the host, hand it to Lazurio.
 
 **Returning the code does not return the data.** Data that the new version changed only during a failed start are returned by the host itself. What it wrote later stays even after the return. There is no command for restoring data yet: find the extent, overwrite nothing and put the steps to the Organization Admin to decide.
@@ -1887,7 +1887,7 @@ Po přihlášení a potvrzení ověř účinnou roli i její zdroj. Vyšší rol
 
 ## Oprava Aplikace v PROD
 Za běh svých Aplikací v PROD odpovídá Organizace. Když Aplikace nejede, příčinu najde a opraví Admin Organizace se svými agenty a na Lazurio nečeká. Má k tomu ze svého správního stanoviště plný vstup včetně \`sudo\` na servery s Aplikacemi (\`apps-NN\`) své Organizace (rozhodnutí 0239, zapíná se v každé Organizaci zvlášť). Stejné pravidlo platí pro servery s kontejnery (\`containers-NN\`, rozhodnutí 0209), tam vstup zatím nasazený není. Fyzický server, Conglomerate Host ani cizí Prostředí tím nezíská.
-**Ověř, že je vstup zapnutý.** V repozitáři nasazení (obvykle \`<org>/infra\`, soubor \`machines/<server>/owner-overlay.json\`) jmenuje \`admin_stations\` u serveru s Aplikacemi toto Prostředí a nasazení té změny doběhlo. Vstup vede jen odsud, ne z jiného Prostředí, počítače ani telefonu. Server není Prostředí, proto místo pravidla \`ssh <id Prostředí>\` platí postup níže. Když vstup zapnutý není, připrav ho podle Zapnutí vstupu a jinou cestu nehledej.
+**Ověř, že je vstup zapnutý.** V repozitáři nasazení (samostatný repozitář na GitHubu, obvykle \`<org>/infra\`, soubor \`machines/<server>/owner-overlay.json\`) jmenuje \`admin_stations\` u serveru s Aplikacemi (položka s \`kind: apps\`) toto Prostředí a nasazení té změny doběhlo. Vstup vede jen odsud, ne z jiného Prostředí, počítače ani telefonu. Server není Prostředí, proto místo pravidla \`ssh <id Prostředí>\` platí postup níže. Když vstup zapnutý není, připrav ho podle Zapnutí vstupu a jinou cestu nehledej.
 **Zadání stačí.** „Aplikace nejede, oprav ji“ tě opravňuje vstoupit, číst, restartovat a opravovat. „Zjisti proč“ znamená jen číst. Zeptej se, než smažeš data nebo uděláš jiný krok, který nejde vrátit.
 
 1. Zjisti, co přesně lidé vidí a jestli se to týká jednoho člověka, jedné Aplikace, nebo všech. Najdi příznak v tabulce Co je vidět níže. Když jde jen o přístup, na server nechoď. Do Aplikace se z Prohlížeče Prostředí nepřihlásíš, proto se na obrazovku zeptej člověka. Co jde poznat bez přihlášení, ukáže:
@@ -1896,7 +1896,7 @@ Za běh svých Aplikací v PROD odpovídá Organizace. Když Aplikace nejede, p�
 curl -sSL -b '' -o /dev/null -w '%{http_code} %{url_effective}\\n' https://<adresa Aplikace>/
 \`\`\`
 
-   \`200\` na přihlašovací stránce znamená, že brána i přihlášení odpovídají, o samotné Aplikaci to neříká nic. \`400\` na \`auth.lazurio.ai\` je chybějící záznam modulu, \`503\` zavřený vstup.
+   \`200\` na přihlašovací stránce znamená, že brána i přihlášení odpovídají, o samotné Aplikaci to neříká nic. \`400\` na \`auth.lazurio.ai\` je chybějící záznam modulu, jen když stránka zmiňuje \`redirect_uri\` (bez \`-o /dev/null\` ji vypíšeš). \`503\` je zavřený vstup.
 2. Přihlas se \`ssh -F ~/.ssh/config_apps-01 apps-01\` a přečti postupně stav Aplikace, její log, poslední nasazení, bránu s přihlašováním a server:
 
 \`\`\`sh
@@ -1949,14 +1949,14 @@ Režim Aplikace je v \`applications\` v repozitáři nasazení. Pevná verze má
 
 | | Pevná verze | Po merge |
 | --- | --- | --- |
-| Vydání | Pull request v repozitáři nasazení s novým \`tag\` a \`commit\` podle oddílu Aplikace. | Merge do větve \`release.branch\`. Server ji čte zhruba po pěti minutách a nasadí ji, až projdou \`required_checks\`. |
+| Vydání | Pull request v repozitáři nasazení s novým \`tag\` a \`commit\` podle oddílu Aplikace. | Merge do větve \`release.branch\`. Server ji čte zhruba po pěti minutách a nasadí ji, až projdou \`required_checks\`. Kontroly musí proběhnout i na výsledném commitu ve větvi, ne jen v pull requestu. |
 | Návrat | Pull request s předchozím \`tag\` a \`commit\`. Když spěchá, nejdřív na serveru \`sudo python3 /usr/local/lib/lazurio/apps-runtime.py rollout <slug> <předchozí commit>\`. Další nasazení vrátí verzi z deklarace, proto pull request otevři hned. | Commit, který změnu ruší (\`git revert\`), stejnou cestou jako vydání. Ruční \`rollout\` tu server odmítne. |
 
 **Co opravdu běží,** řekne \`readlink /srv/lazurio/apps/<slug>/current\`: cesta končí commitem. Výsledek posledního nasazení po merge je v \`sudo cat /var/lib/lazurio/apps/<slug>/trigger.json\`:
 
 - \`deployed\` nebo \`up-to-date\`: běží nejnovější commit větve.
 - \`checks-pending\` nebo \`checks-failed\`: čeká se na kontroly na GitHubu, nebo neprošly. Oprav je v repozitáři Aplikace.
-- \`returned\`: nová verze nenaběhla a server vrátil předchozí, lidé pracují dál v ní. Příčina je v logu Aplikace z času nasazení. Stejný commit už server znovu nezkusí (\`held\`), oprava je nový commit.
+- \`returned\`: nová verze nenaběhla a server vrátil předchozí, lidé pracují dál v ní. Příčinu hledej v logu Aplikace z času nasazení a v její odpovědi na kontrolu zdraví (\`health\`). Stejný commit už server znovu nezkusí (\`held\`), oprava je nový commit.
 - \`paused\` nebo \`error\`: důvod je v \`code\`. Když jde o připojení ke GitHubu nebo o server, předej ho Lazuriu.
 
 **Návrat kódu nevrací data.** Data, která nová verze změnila jen při nepovedeném startu, vrátí server sám. Co zapsala potom, zůstává i po návratu. Příkaz pro obnovu dat zatím není: zjisti rozsah, nic nepřepisuj a postup předlož Adminovi Organizace k rozhodnutí.

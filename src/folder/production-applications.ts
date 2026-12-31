@@ -110,8 +110,8 @@ export const productionRepair: readonly Text[] = [
     "The Organization answers for running its Applications in PROD. When an Application does not work, the Organization Admin and their agents find and repair the cause without waiting for Lazurio. For that they have full entry, `sudo` included, from their administrative station to the application hosts (`apps-NN`) of their Organization (decision 0239, turned on in each Organization separately). The same rule holds for the container hosts (`containers-NN`, decision 0209), where the entry is not deployed yet. It gives no entry to the physical server, the Conglomerate Host or another person's Environment.",
   ),
   t(
-    "**Ověř, že je vstup zapnutý.** V repozitáři nasazení (obvykle `<org>/infra`, soubor `machines/<server>/owner-overlay.json`) jmenuje `admin_stations` u serveru s Aplikacemi toto Prostředí a nasazení té změny doběhlo. Vstup vede jen odsud, ne z jiného Prostředí, počítače ani telefonu. Server není Prostředí, proto místo pravidla `ssh <id Prostředí>` platí postup níže. Když vstup zapnutý není, připrav ho podle Zapnutí vstupu a jinou cestu nehledej.",
-    "**Check that the entry is on.** In the Deployment Repo (usually `<org>/infra`, the file `machines/<server>/owner-overlay.json`) `admin_stations` of the application host names this Environment, and the deployment of that change has finished. The entry leads only from here, not from another Environment, a computer or a phone. The host is not an Environment, so the steps below apply instead of the rule `ssh <environment id>`. When the entry is off, prepare it by Turning the entry on and look for no other way.",
+    "**Ověř, že je vstup zapnutý.** V repozitáři nasazení (samostatný repozitář na GitHubu, obvykle `<org>/infra`, soubor `machines/<server>/owner-overlay.json`) jmenuje `admin_stations` u serveru s Aplikacemi (položka s `kind: apps`) toto Prostředí a nasazení té změny doběhlo. Vstup vede jen odsud, ne z jiného Prostředí, počítače ani telefonu. Server není Prostředí, proto místo pravidla `ssh <id Prostředí>` platí postup níže. Když vstup zapnutý není, připrav ho podle Zapnutí vstupu a jinou cestu nehledej.",
+    "**Check that the entry is on.** In the Deployment Repo (a repository of its own on GitHub, usually `<org>/infra`, the file `machines/<server>/owner-overlay.json`) `admin_stations` of the application host (the item with `kind: apps`) names this Environment, and the deployment of that change has finished. The entry leads only from here, not from another Environment, a computer or a phone. The host is not an Environment, so the steps below apply instead of the rule `ssh <environment id>`. When the entry is off, prepare it by Turning the entry on and look for no other way.",
   ),
   t(
     "**Zadání stačí.** „Aplikace nejede, oprav ji“ tě opravňuje vstoupit, číst, restartovat a opravovat. „Zjisti proč“ znamená jen číst. Zeptej se, než smažeš data nebo uděláš jiný krok, který nejde vrátit.",
@@ -131,8 +131,8 @@ export const productionRepair: readonly Text[] = [
   same("```"),
   blank,
   t(
-    "   `200` na přihlašovací stránce znamená, že brána i přihlášení odpovídají, o samotné Aplikaci to neříká nic. `400` na `auth.lazurio.ai` je chybějící záznam modulu, `503` zavřený vstup.",
-    "   `200` on a sign-in page means that the gateway and the sign-in answer; it says nothing about the Application itself. `400` at `auth.lazurio.ai` is a missing module record, `503` a closed entry.",
+    "   `200` na přihlašovací stránce znamená, že brána i přihlášení odpovídají, o samotné Aplikaci to neříká nic. `400` na `auth.lazurio.ai` je chybějící záznam modulu, jen když stránka zmiňuje `redirect_uri` (bez `-o /dev/null` ji vypíšeš). `503` je zavřený vstup.",
+    "   `200` on a sign-in page means that the gateway and the sign-in answer; it says nothing about the Application itself. `400` at `auth.lazurio.ai` is a missing module record only when the page names `redirect_uri` (leave out `-o /dev/null` to print it). `503` is a closed entry.",
   ),
   t(
     "2. Přihlas se `ssh -F ~/.ssh/config_apps-01 apps-01` a přečti postupně stav Aplikace, její log, poslední nasazení, bránu s přihlašováním a server:",
@@ -262,8 +262,8 @@ export const productionRepair: readonly Text[] = [
   t("| | Pevná verze | Po merge |", "| | Pinned version | After a merge |"),
   same("| --- | --- | --- |"),
   t(
-    "| Vydání | Pull request v repozitáři nasazení s novým `tag` a `commit` podle oddílu Aplikace. | Merge do větve `release.branch`. Server ji čte zhruba po pěti minutách a nasadí ji, až projdou `required_checks`. |",
-    "| Release | A pull request in the Deployment Repo with the new `tag` and `commit`, by the section Applications. | A merge to the branch `release.branch`. The host reads it about every five minutes and deploys it once `required_checks` pass. |",
+    "| Vydání | Pull request v repozitáři nasazení s novým `tag` a `commit` podle oddílu Aplikace. | Merge do větve `release.branch`. Server ji čte zhruba po pěti minutách a nasadí ji, až projdou `required_checks`. Kontroly musí proběhnout i na výsledném commitu ve větvi, ne jen v pull requestu. |",
+    "| Release | A pull request in the Deployment Repo with the new `tag` and `commit`, by the section Applications. | A merge to the branch `release.branch`. The host reads it about every five minutes and deploys it once `required_checks` pass. The checks must run on the resulting commit of the branch too, not only in the pull request. |",
   ),
   t(
     "| Návrat | Pull request s předchozím `tag` a `commit`. Když spěchá, nejdřív na serveru `sudo python3 /usr/local/lib/lazurio/apps-runtime.py rollout <slug> <předchozí commit>`. Další nasazení vrátí verzi z deklarace, proto pull request otevři hned. | Commit, který změnu ruší (`git revert`), stejnou cestou jako vydání. Ruční `rollout` tu server odmítne. |",
@@ -284,8 +284,8 @@ export const productionRepair: readonly Text[] = [
     "- `checks-pending` or `checks-failed`: the checks on GitHub are not finished, or did not pass. Repair them in the Application's repository.",
   ),
   t(
-    "- `returned`: nová verze nenaběhla a server vrátil předchozí, lidé pracují dál v ní. Příčina je v logu Aplikace z času nasazení. Stejný commit už server znovu nezkusí (`held`), oprava je nový commit.",
-    "- `returned`: the new version did not start and the host returned the previous one, in which people go on working. The cause is in the Application's log from the time of the deployment. The host does not try the same commit again (`held`); the repair is a new commit.",
+    "- `returned`: nová verze nenaběhla a server vrátil předchozí, lidé pracují dál v ní. Příčinu hledej v logu Aplikace z času nasazení a v její odpovědi na kontrolu zdraví (`health`). Stejný commit už server znovu nezkusí (`held`), oprava je nový commit.",
+    "- `returned`: the new version did not start and the host returned the previous one, in which people go on working. Look for the cause in the Application's log from the time of the deployment and in its answer to the health check (`health`). The host does not try the same commit again (`held`); the repair is a new commit.",
   ),
   t(
     "- `paused` nebo `error`: důvod je v `code`. Když jde o připojení ke GitHubu nebo o server, předej ho Lazuriu.",
