@@ -274,7 +274,41 @@ its view in the right panel) and in their own browser on their computer. A Remot
 without the Environment browser cannot finish such a sign-in, and says so.
 Connections are created with owner `org`: the Environment is one boundary.
 
-**Desktop return in the connection core (#1633).** No page route selects
+**A sign-in Lazurio App carries (#1633, `src/launchpad/app-return.ts`).** The
+computer's browser does not know the Environment's address without a system VPN,
+so a sign-in started in Lazurio App returns to a port of the app, which hands
+the answer over its own network.
+
+1. The page says in `POST /api/integrations/connect`, `custom/add`,
+   `custom/update` or `custom/reconnect` that the app shows it (`browser: "app"`).
+   It does so only where the app's User-Agent carries `LazurioIntegrationReturn/1`;
+   an older app and every browser sign in as before.
+2. Where the server registers clients dynamically over plain HTTPS addresses, or
+   the app is Microsoft 365, the Launchpad answers a handle and an address
+   (`handOver`, `/api/integrations/app-return?session=…`) and starts nothing.
+   Elsewhere (a client ID metadata document only, keys, Composio, an
+   Organization's Application) it answers as before. A new or changed server is
+   saved first; one whose sign-in then cannot start is removed again.
+3. The page goes to that address. The app stops the navigation, so the page
+   stays, and posts `…/app-return/start` with its port and its account's subject,
+   in the session of the window. It opens the answered address in the computer's
+   browser and posts the service's answer to `…/app-return/finish`, once.
+4. The page polls the handle as any sign-in and can cancel it. It never gets the
+   authorization URL, the port or the answer. A handle nobody takes over ends in
+   30 seconds; opened anywhere else, the address ends it and leads back.
+
+`start` needs the gateway (`bindIntegration`, below), so a Launchpad without one
+hands nothing over. For Microsoft 365 the Platform relies on the setting's
+contract that the tenant's admin registered `http://localhost/api/oauth/callback`;
+it cannot read the registration. Without it, Microsoft says so on its own page.
+A sign-in that ends for multi-factor authentication offers no retry in the shared
+Environment browser.
+
+In Lazurio App of any version the page opens a service's address directly. The
+empty window it claims in a browser would be closed by the app at once and read as
+the person giving up.
+
+**Desktop return in the connection core (#1633).** The hand-over above selects
 this mode. For a direct catalog MCP sign-in, a new custom OAuth server or a
 custom reconnect, an admitted host can supply a single-use attempt with a
 reserved localhost port. Executor must dynamically register or reuse a client
@@ -302,8 +336,10 @@ The attempt retains a session digest. Reassembling the same cookie from chunks
 is allowed. A replaced cookie requires a new attempt even if the account is
 unchanged. A failed check on a matching return cancels the flow before delivery
 to Executor. This check alone does not authenticate the app or grant an
-operation. The authenticated transport, document lifetime, action permissions
-and packaged provider tests are still required before activation.
+operation: whoever is admitted to the Environment may connect its Integrations,
+with or without the app. The app binds the attempt to the page it began on.
+Sign-ins with real providers in packaged builds on Windows and macOS are still
+to be verified.
 
 **Which integration is an app's.** Only a remote MCP server at the catalog's
 endpoint (the same scheme, host and path; Executor shows a remote server's

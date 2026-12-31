@@ -1687,6 +1687,12 @@ export async function startLaunchpad(
           ? integrationSeams.forgetMicrosoftSignIn
           : forgetMicrosoftSignInOf(entry),
       codexApps,
+      bindAppReturn:
+        integrationSeams?.bindAppReturn !== undefined
+          ? integrationSeams.bindAppReturn
+          : trust === null
+            ? null
+            : trust.bindIntegration,
     }),
     journal: (line) => {
       if (line.level === "error") console.error(JSON.stringify(line));

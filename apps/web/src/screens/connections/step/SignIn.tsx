@@ -148,6 +148,8 @@ export function SignIn({
     // In place of this page: the way back from the service leads to no step
     // that would start by itself again.
     if (begun.kind === "leave") location.replace(begun.url);
+    // Lazurio App stops this one and the page stays.
+    if (begun.kind === "app") location.assign(begun.handOver);
   };
 
   const start = async (inEnvironment = false) => {
@@ -163,7 +165,12 @@ export function SignIn({
         step.kind !== "add"
       )
         return connected();
-      const { path, body } = signInRequest(step, name.trim(), inEnvironment);
+      const { path, body } = signInRequest(
+        step,
+        name.trim(),
+        inEnvironment,
+        navigator.userAgent,
+      );
       const answer = readStarted(
         await ask(path, body, AbortSignal.timeout(startMs)),
       );
@@ -194,8 +201,15 @@ export function SignIn({
   useEffect(() => begin(), []);
 
   const finished = useEffectEvent(connected);
+  // `leave` too: Lazurio App opens the service in the computer's browser, so
+  // this page is still here.
   const waiting =
-    shown.kind === "view" || shown.kind === "finishing" ? shown.session : null;
+    shown.kind === "view" ||
+    shown.kind === "finishing" ||
+    shown.kind === "leave" ||
+    shown.kind === "app"
+      ? shown.session
+      : null;
   useEffect(() => {
     if (waiting === null) return;
     let over = false;
@@ -252,6 +266,20 @@ export function SignIn({
               variant="outline"
               render={<a href={shown.url}>{gt`Continue to the sign-in`}</a>}
             />
+          </>
+        );
+      case "app":
+        return (
+          <>
+            <StepWaits>
+              {gt`Finish the sign-in in your browser. This page then says how it went.`}
+            </StepWaits>
+            <Button
+              variant="outline"
+              onClick={() => void cancelAttempt(shown.session)}
+            >
+              {gt`Cancel the sign-in`}
+            </Button>
           </>
         );
       case "name":

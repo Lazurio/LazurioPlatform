@@ -2191,6 +2191,8 @@ const en = {
   integrationsFinishInEnvironment:
     "Finish the sign-in in the Environment browser on the right.",
   integrationsWaiting: "Waiting for the sign-in…",
+  integrationsWaitingInBrowser:
+    "Finish the sign-in in your browser. How it went will show here.",
   integrationsWindowClosed:
     "The sign-in window was closed before the connection finished.",
   integrationsConnectedNow: "{app} is connected.",
@@ -4589,6 +4591,8 @@ const cs: Record<MessageKey, string> = {
   integrationsFinishInEnvironment:
     "Dokončete přihlášení v prohlížeči Prostředí vpravo.",
   integrationsWaiting: "Čekám na přihlášení…",
+  integrationsWaitingInBrowser:
+    "Dokončete přihlášení ve svém prohlížeči. Jak dopadlo, se ukáže tady.",
   integrationsWindowClosed:
     "Okno s přihlášením se zavřelo dřív, než se připojení dokončilo.",
   integrationsConnectedNow: "Připojeno: {app}.",
