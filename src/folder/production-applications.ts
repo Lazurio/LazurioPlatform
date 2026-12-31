@@ -110,8 +110,8 @@ export const productionRepair: readonly Text[] = [
     "The Organization answers for running its Applications in PROD. When an Application does not work, the Organization Admin and their agents find and repair the cause without waiting for Lazurio. For that they have full entry, `sudo` included, from their administrative station to the application hosts (`apps-NN`) of their Organization (decision 0239, turned on in each Organization separately). The same rule holds for the container hosts (`containers-NN`, decision 0209), where the entry is not deployed yet. It gives no entry to the physical server, the Conglomerate Host or another person's Environment.",
   ),
   t(
-    "**Ověř, že je vstup zapnutý.** V repozitáři nasazení jmenuje `admin_stations` u serveru s Aplikacemi toto Prostředí a nasazení té změny doběhlo. Vstup vede jen odsud, ne z jiného Prostředí, počítače ani telefonu. Server není Prostředí, proto místo pravidla `ssh <id Prostředí>` platí postup níže. Když vstup zapnutý není, připrav ho podle Zapnutí vstupu a jinou cestu nehledej.",
-    "**Check that the entry is on.** In the Deployment Repo `admin_stations` of the application host names this Environment, and the deployment of that change has finished. The entry leads only from here, not from another Environment, a computer or a phone. The host is not an Environment, so the steps below apply instead of the rule `ssh <environment id>`. When the entry is off, prepare it by Turning the entry on and look for no other way.",
+    "**Ověř, že je vstup zapnutý.** V repozitáři nasazení (obvykle `<org>/infra`, soubor `machines/<server>/owner-overlay.json`) jmenuje `admin_stations` u serveru s Aplikacemi toto Prostředí a nasazení té změny doběhlo. Vstup vede jen odsud, ne z jiného Prostředí, počítače ani telefonu. Server není Prostředí, proto místo pravidla `ssh <id Prostředí>` platí postup níže. Když vstup zapnutý není, připrav ho podle Zapnutí vstupu a jinou cestu nehledej.",
+    "**Check that the entry is on.** In the Deployment Repo (usually `<org>/infra`, the file `machines/<server>/owner-overlay.json`) `admin_stations` of the application host names this Environment, and the deployment of that change has finished. The entry leads only from here, not from another Environment, a computer or a phone. The host is not an Environment, so the steps below apply instead of the rule `ssh <environment id>`. When the entry is off, prepare it by Turning the entry on and look for no other way.",
   ),
   t(
     "**Zadání stačí.** „Aplikace nejede, oprav ji“ tě opravňuje vstoupit, číst, restartovat a opravovat. „Zjisti proč“ znamená jen číst. Zeptej se, než smažeš data nebo uděláš jiný krok, který nejde vrátit.",
@@ -119,8 +119,20 @@ export const productionRepair: readonly Text[] = [
   ),
   blank,
   t(
-    "1. Otevři Aplikaci v prohlížeči a urči příznak podle tabulky Co je vidět níže. Když nejede jedna Aplikace, hledej u ní. Když nejedou všechny, hledej u brány nebo serveru.",
-    "1. Open the Application in a browser and find the symptom in the table What people see below. If one Application is down, look at that one. If all are down, look at the gateway or the host.",
+    "1. Zjisti, co přesně lidé vidí a jestli se to týká jednoho člověka, jedné Aplikace, nebo všech. Najdi příznak v tabulce Co je vidět níže. Když jde jen o přístup, na server nechoď. Do Aplikace se z Prohlížeče Prostředí nepřihlásíš, proto se na obrazovku zeptej člověka. Co jde poznat bez přihlášení, ukáže:",
+    "1. Find out what exactly people see and whether it concerns one person, one Application or all of them. Find the symptom in the table What people see below. When it is only about access, stay off the host. The Environment browser cannot sign in to an Application, so ask the person about the screen. What can be told without signing in is shown by:",
+  ),
+  blank,
+  same("```sh"),
+  t(
+    "curl -sSL -o /dev/null -w '%{http_code} %{url_effective}\\n' https://<adresa Aplikace>/",
+    "curl -sSL -o /dev/null -w '%{http_code} %{url_effective}\\n' https://<the Application's address>/",
+  ),
+  same("```"),
+  blank,
+  t(
+    "   `200` na přihlašovací stránce znamená, že brána i přihlášení odpovídají, o samotné Aplikaci to neříká nic. `400` na `auth.lazurio.ai` je chybějící záznam modulu, `503` zavřený vstup.",
+    "   `200` on a sign-in page means that the gateway and the sign-in answer; it says nothing about the Application itself. `400` at `auth.lazurio.ai` is a missing module record, `503` a closed entry.",
   ),
   t(
     "2. Přihlas se `ssh -F ~/.ssh/config_apps-01 apps-01` a přečti postupně stav Aplikace, její log, poslední nasazení, bránu s přihlašováním a server:",
@@ -143,12 +155,24 @@ export const productionRepair: readonly Text[] = [
   same("```"),
   blank,
   t(
-    "3. Zastavená služba sama není závada: Aplikace, kterou nikdo nepoužívá, může spát a probudí ji první otevření. Restartuj jen to, co opravdu selhalo: `sudo systemctl restart lazurio-app-<slug>.service`.",
-    "3. A stopped service alone is no fault: an Application nobody uses may sleep, and the first opening wakes it. Restart only what really failed: `sudo systemctl restart lazurio-app-<slug>.service`.",
+    "3. Spí jen Aplikace, která má v deklaraci `idle_minutes` nebo její server `application_idle_minutes`, a probudí ji první otevření. U ostatních je zastavená služba závada. Restartuj jen to, co opravdu selhalo: `sudo systemctl restart lazurio-app-<slug>.service`.",
+    "3. Only an Application with `idle_minutes` in its declaration, or `application_idle_minutes` on its host, sleeps, and the first opening wakes it. For any other a stopped service is a fault. Restart only what really failed: `sudo systemctl restart lazurio-app-<slug>.service`.",
   ),
   t(
-    "4. Ověř v prohlížeči, že Aplikace odpovídá. Napiš, co bylo příčinou, co jsi změnil a kde je trvalá oprava.",
-    "4. Check in a browser that the Application answers. Report the cause, what you changed and where the lasting repair is.",
+    "4. Ověř na serveru, že Aplikace odpovídá cestou, kterou používá brána. Její `health` je v `/var/lib/lazurio/apps/<slug>.json` a zdravá Aplikace vrátí `200`:",
+    "4. Check on the host that the Application answers on the way the gateway uses. Its `health` is in `/var/lib/lazurio/apps/<slug>.json`, and a healthy Application returns `200`:",
+  ),
+  blank,
+  same("```sh"),
+  t(
+    "sudo curl -sS -o /dev/null -w '%{http_code}\\n' --unix-socket /run/lazurio-apps/<slug>.sock -H 'Host: <adresa Aplikace>' http://localhost<health>",
+    "sudo curl -sS -o /dev/null -w '%{http_code}\\n' --unix-socket /run/lazurio-apps/<slug>.sock -H 'Host: <the Application's address>' http://localhost<health>",
+  ),
+  same("```"),
+  blank,
+  t(
+    "5. Popros člověka, ať Aplikaci otevře. Napiš mu, co bylo příčinou, co jsi změnil a kde je trvalá oprava.",
+    "5. Ask the person to open the Application. Tell them the cause, what you changed and where the lasting repair is.",
   ),
   blank,
   t("**Co je vidět**", "**What people see**"),
@@ -159,12 +183,16 @@ export const productionRepair: readonly Text[] = [
   ),
   same("| --- | --- | --- |"),
   t(
-    "| „K této aplikaci nemáte přístup“ | Aplikace ani server nejsou rozbité. Člověku chybí role v aplikaci nebo aktivní členství. | Na serveru nic neměň. Postupuj podle oddílu Role v Aplikaci. |",
-    "| “No access to this application” | Neither the Application nor the host is broken. The person lacks an application role or active membership. | Change nothing on the host. Follow the section Roles in an Application. |",
+    "| „K této aplikaci nemáte přístup“ | Aplikace ani server nejsou rozbité. Člověku chybí role v aplikaci nebo aktivní členství. | Na serveru nic neměň. Roli dá Admin Organizace, viz Role v Aplikaci. |",
+    "| “No access to this application” | Neither the Application nor the host is broken. The person lacks an application role or active membership. | Change nothing on the host. The Organization Admin gives the role, see Roles in an Application. |",
   ),
   t(
-    "| „Tato aplikace v Organizaci zatím neběží“ | Server tuto adresu nezná. | Porovnej ji s `applications` v repozitáři nasazení. |",
-    "| “This application is not running in your Organization yet” | The host does not know this address. | Compare it with `applications` in the Deployment Repo. |",
+    "| „Přihlášení nemůže pokračovat“ a v textu `redirect_uri` | Aplikace běží, ale chybí její záznam modulu, takže přihlášení nezná její adresu. | Na serveru nic neměň. Admin Organizace otevře Role v aplikaci a zvolí Přidat ke sdílení. Potom tam dá lidem role. |",
+    "| The sign-in cannot continue and the text names `redirect_uri` | The Application runs, but its module record is missing, so the sign-in does not know its address. | Change nothing on the host. The Organization Admin opens Application roles and adds the Application for sharing. Then they give people their roles there. |",
+  ),
+  t(
+    "| „Tato aplikace v Organizaci zatím neběží“ nebo chyba certifikátu jen u této adresy | Server tuto adresu nezná. | Porovnej ji s `applications` v repozitáři nasazení. |",
+    "| “This application is not running in your Organization yet”, or a certificate error at this address alone | The host does not know this address. | Compare it with `applications` in the Deployment Repo. |",
   ),
   t(
     "| „Aplikace se právě aktualizuje“ | Běží nasazení, nebo po něm zůstal zavřený vstup. | Počkej několik minut. Když to trvá, postupuj podle odstavce Zavřený vstup. |",
@@ -175,8 +203,8 @@ export const productionRepair: readonly Text[] = [
     "| “Sign-in could not be finished” | The gateway, or the sign-in with the Lazurio account. | Read the log of `lazurio-auth.service`. If the service runs and the error lasts in every Application, hand it to Lazurio. |",
   ),
   t(
-    "| Jiná chyba nebo prázdná stránka | Aplikace neběží, padá, nebo má chybu v kódu. | Rozhodne její stav a log. |",
-    "| Another error or an empty page | The Application does not run, keeps crashing or has a fault in its code. | Its state and log decide. |",
+    "| Jiná chyba nebo prázdná stránka (`502`) | Aplikace neběží, padá, nebo má chybu v kódu. | Rozhodne její stav a log. |",
+    "| Another error or an empty page (`502`) | The Application does not run, keeps crashing or has a fault in its code. | Its state and log decide. |",
   ),
   t(
     "| Neukládá | Plný disk, nedostupný GitHub, nebo konflikt v datech. | Přečti `df -h`, log Aplikace a `sudo journalctl -u 'lazurio-apps-data@*' -n 100 --no-pager`. Konflikt řeš v Aplikaci a data nemaž. |",
@@ -203,6 +231,10 @@ export const productionRepair: readonly Text[] = [
   blank,
   t("| Příčina | Trvalá oprava |", "| Cause | Lasting repair |"),
   same("| --- | --- |"),
+  t(
+    "| Jednorázové zastavení nebo pád, který se neopakuje | žádná, stačí zapsat příčinu a čas |",
+    "| A one-off stop or crash that does not repeat | none, record the cause and the time |",
+  ),
   t(
     "| Kód Aplikace | pull request v repozitáři Aplikace, sloučí a vydá ho Správce modulu |",
     "| The Application's code | a pull request in the Application's repository, merged and released by the Module Maintainer |",
@@ -351,8 +383,8 @@ export const productionApplicationRoles: readonly Text[] = [
     "The Organization Admin manages all modules and alone confirms a new record from `modules.manifest.json` with its numeric repository ID. A record does not prove deployment. Module Maintainers and Contributors can manage roles only for their own recorded module with deployed `module_role_observer_*` and live grant (`gh api repos/<org>/<repo> --jq .permissions`). Membership, Module Reader or Application Admin alone is insufficient.",
   ),
   t(
-    "V Přehledu Organizace otevři Moduly → Role v aplikaci. Ověř Organizaci z registrace a modul podle `id` v `lazurio.module.json`. Člověk vybere správného aktivního člena s Lazurio účtem a roli Uživatel aplikace nebo Admin aplikace. Celou Organizaci jen na výslovný pokyn, nikdy místo Teamu. Nepodporovaný grant přiznej.",
-    "In the Organization overview open Modules → Application roles. Verify registration and module `id` in `lazurio.module.json`. The person selects the correct active member with a Lazurio account and Application User or Application Admin. Whole Organization requires explicit instruction and never replaces a Team. Report unsupported grants.",
+    "V Přehledu Organizace otevři Moduly → Role v aplikaci. Člověku pošli přímý odkaz `https://dashboard.lazurio.ai/orgs/<Organizace>/applications/<modul>`, Organizaci piš malými písmeny podle adresy Přehledu. Otevře ho ve vlastním prohlížeči. Ověř Organizaci z registrace a modul podle `id` v `lazurio.module.json`. Člověk vybere správného aktivního člena s Lazurio účtem a roli Uživatel aplikace nebo Admin aplikace. Celou Organizaci jen na výslovný pokyn, nikdy místo Teamu. Nepodporovaný grant přiznej.",
+    "In the Organization overview open Modules → Application roles. Send the person the direct link `https://dashboard.lazurio.ai/orgs/<organization>/applications/<module>`, the Organization in lower case as in the overview's address. They open it in their own browser. Verify registration and module `id` in `lazurio.module.json`. The person selects the correct active member with a Lazurio account and Application User or Application Admin. Whole Organization requires explicit instruction and never replaces a Team. Report unsupported grants.",
   ),
   t(
     "Po přihlášení a potvrzení ověř účinnou roli i její zdroj. Vyšší role vyhrává. Při konfliktu `generation` nebo `incarnation` znovu načti stav. I po odebrání prověř zděděný přístup. Ověř novou relaci a skutečné odmítnutí po doběhnutí tokenů a spojení (až 5 minut, u MCP do konce platnosti tokenu). Diagnostický `environment-full` vyžaduje samostatný grant Admina Organizace. Výsledek nebo překážku zapiš do žádosti bez tokenů.",
