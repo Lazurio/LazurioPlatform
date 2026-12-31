@@ -12,7 +12,7 @@ import {
   applicationsKeyFile,
   ensureApplicationsKey,
 } from "../src/production/keys";
-import { asScript, shellWord } from "../src/production/komodo";
+import { asScript, shellLine } from "../src/production/komodo";
 import { WayError, type WayFailure } from "../src/production/way";
 import handover from "./fixtures/machine-context.json";
 import { commitOf, target } from "./fixtures/update-world";
@@ -191,6 +191,29 @@ test("logs are the last lines, or every kept line with the text", async () => {
   ]);
 });
 
+test("a log Komodo could not read is a failure with its reason", async () => {
+  const { run } = await world(({ path }) =>
+    /StackLog$/.test(path)
+      ? { stdout: "", stderr: "no such container: board", success: false }
+      : null,
+  );
+  for (const args of [[], ["--grep", "x"]]) {
+    const failed = await run("logs", "board", ...args);
+    expect(failed).toEqual(refusedWith("manager-refused"));
+    expect(failed.stderr).toContain("no such container: board");
+  }
+  const { code, stdout } = await run("logs", "board", "--json");
+  expect([code, JSON.parse(stdout ?? "")]).toEqual([
+    2,
+    {
+      schema: "lazurio.app.v1",
+      kind: "blocked",
+      reason: "manager-refused",
+      message: expect.stringContaining("no such container: board"),
+    },
+  ]);
+});
+
 test("a restart is its own operation, waited for until it has ended", async () => {
   let polls = 0;
   const { run, asked } = await world(({ path }) => {
@@ -219,6 +242,9 @@ test("a restart is its own operation, waited for until it has ended", async () =
   expect(failed.stderr).toContain("no such container");
 });
 
+/** The mark behind which the script of this request says its exit status. */
+const markOf = (body: Record<string, unknown>) =>
+  `${body.command}`.match(/lazurio-exit-[0-9a-f]{32}:/)?.[0] ?? "";
 /** What Komodo streams of a command: its frame, then as given. */
 const streamed = (...parts: string[]) =>
   new Response(
@@ -240,7 +266,7 @@ test("a command's lines come as they are, with its exit status", async () => {
       : streamed(
           "\r\nfirst\r\nsec",
           "ond\r\n\r\nža",
-          "lost\r\n\r\n__KOMODO_EXIT_CODE:7\r\n",
+          `lost\r\n\r\n${markOf(body)}7\r\n\r\n__KOMODO_EXIT_CODE:0\r\n`,
         ),
   );
   expect(await run("exec", "board", "--", "ls", "-la", "/data")).toEqual({
@@ -252,7 +278,7 @@ test("a command's lines come as they are, with its exit status", async () => {
   );
   expect(first?.body).toMatchObject({
     target: { type: "Stack", params: { stack: "board", service: "web" } },
-    command: asScript("ls -la /data"),
+    command: asScript("ls -la /data", markOf(first?.body ?? {})),
     init: { command: "sh", recreate: "Never" },
   });
   // Its shell does not stay behind.
@@ -260,6 +286,27 @@ test("a command's lines come as they are, with its exit status", async () => {
     command: "exit",
     terminal: first?.body.terminal,
   });
+});
+
+test("what a command writes is never taken for its exit status", async () => {
+  const lines = ["__KOMODO_EXIT_CODE:0", "lazurio-exit-0:0"];
+  const written = (rest: (mark: string) => string) =>
+    world(({ path, body }) =>
+      path === "/terminal/execute" && body.command !== "exit"
+        ? streamed(`${lines.join("\r\n")}\r\n${rest(markOf(body))}`)
+        : null,
+    );
+  const ended = await written((mark) => `\r\n${mark}3\r\n`);
+  expect(await ended.run("exec", "board", "--", "cat", "x")).toEqual({
+    code: 3,
+  });
+  expect(ended.printed).toEqual(lines);
+  // Its shell is gone before the status, or in the middle of its line.
+  for (const rest of [() => "", (mark: string) => `\r\n${mark}`]) {
+    const lost = await written(rest);
+    expect((await lost.run("exec", "board", "--", "cat", "x")).code).toBe(125);
+    expect(lost.printed).toEqual(lines);
+  }
 });
 
 test("a command that lost its shell or outlives the waiting says so", async () => {
@@ -293,20 +340,38 @@ test("a shell reads every argument as it was given, and the output is a pipe's",
     "it's",
     '$HOME `id` \\ "x" !',
     "první\ndruhý\třádek\\n%s '\" €",
-    "a\u0000b".replace("\u0000", "\u0001"),
+    "a\u0001b",
+    "one\n",
+    "more\n\n\n",
+    "\n",
+    "\\0101 \\c %b",
   ];
-  const sh = (command: string) =>
-    spawnSync("sh", ["-c", command], { encoding: "utf8", input: "typed" });
-  const printed = sh(
-    asScript(["printf", "%s\\036", ...words].map(shellWord).join(" ")),
-  );
-  expect(printed.stdout.split("\u001e").slice(0, -1)).toEqual(words);
+  const mark = "mark:";
+  const sh = (command: string) => {
+    const { stdout, stderr } = spawnSync(
+      "sh",
+      ["-c", asScript(command, mark)],
+      {
+        encoding: "utf8",
+        input: "typed",
+      },
+    );
+    const [, output, status] = stdout.match(/^([\s\S]*)\nmark:(\d+)\n$/) ?? [];
+    return { output, stderr, status: Number(status) };
+  };
+  for (const given of [words, ["echo"], ["x\n"]]) {
+    const line = shellLine(["printf", "%s\\036", ...given]);
+    expect(line).toMatch(/^[\x20-\x7e]*$/);
+    expect(sh(line).output?.split("\u001e").slice(0, -1)).toEqual(given);
+  }
+  // A script keeps its last new line too.
+  expect(sh(shellLine(["sh", "-c", "printf %s 'á\n'\n"])).output).toBe("á\n");
   for (const code of [0, 1, 42])
-    expect(sh(asScript(`sh -c 'exit ${code}'`)).status).toBe(code);
-  const { stdout, stderr, status } = sh(
-    asScript("sh -c 'cat; test -t 1 || echo piped; echo wrong >&2; exit 3'"),
+    expect(sh(`sh -c 'exit ${code}'`).status).toBe(code);
+  const { output, stderr, status } = sh(
+    "sh -c 'cat; test -t 1 || echo piped; echo wrong >&2; exit 3'",
   );
-  expect([stdout, stderr, status]).toEqual(["piped\nwrong\n", "", 3]);
+  expect([output, stderr, status]).toEqual(["piped\nwrong\n", "", 3]);
 });
 
 test("another's Application is not named and nothing is asked of it", async () => {

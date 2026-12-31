@@ -32,7 +32,7 @@ import {
   KomodoError,
   logs,
   restart,
-  shellWord,
+  shellLine,
 } from "./komodo";
 import { openWay, type Way, WayError, type WayFailure } from "./way";
 
@@ -122,7 +122,7 @@ const meanings: Readonly<Record<Locale, Record<Reason, string>>> = {
     "ssh-failed":
       "The way to the apps host did not open. Tell the Organization Admin if it stays so.",
     "not-maintained":
-      "The person of this Environment does not maintain an Application of this name in production. lazurio app list shows theirs. The right is the role Maintain or Admin in the Application's repository on GitHub and takes about half a minute to get here.",
+      "The person of this Environment does not maintain an Application of this name in production. lazurio app list shows theirs. The right is the role Maintain or Admin in the Application's repository on GitHub. A new one takes up to half a minute to get here, and nobody has one while GitHub does not answer the apps host.",
     "command-too-long": `The command is longer than a terminal takes at once (${commandBytes} bytes). Shorten it, or fetch the script inside the Application.`,
     "manager-refused": "The apps host refused the request.",
     "manager-silent":
@@ -147,7 +147,7 @@ const meanings: Readonly<Record<Locale, Record<Reason, string>>> = {
     "ssh-failed":
       "Cesta k serveru aplikací se neotevřela. Když to trvá, řekni to Adminovi Organizace.",
     "not-maintained":
-      "Aplikaci s tímto názvem v PROD člověk tohoto Prostředí nespravuje. Jeho Aplikace vypíše lazurio app list. Právo dává role Maintain nebo Admin v repozitáři Aplikace na GitHubu a projeví se asi za půl minuty.",
+      "Aplikaci s tímto názvem v PROD člověk tohoto Prostředí nespravuje. Jeho Aplikace vypíše lazurio app list. Právo dává role Maintain nebo Admin v repozitáři Aplikace na GitHubu. Nové se projeví nejpozději za půl minuty, a dokud GitHub serveru aplikací neodpovídá, nemá ho nikdo.",
     "command-too-long": `Příkaz je delší, než terminál vezme najednou (${commandBytes} bajtů). Zkrať ho, nebo si skript stáhni uvnitř Aplikace.`,
     "manager-refused": "Server aplikací požadavek odmítl.",
     "manager-silent":
@@ -293,8 +293,8 @@ async function keyRow(context: AppContext) {
 const listText = (list: readonly ApplicationState[], locale: Locale) =>
   list.length === 0
     ? locale === "cs"
-      ? "Člověk tohoto Prostředí teď v PROD nespravuje žádnou Aplikaci. Právo dává role Maintain nebo Admin v repozitáři Aplikace na GitHubu a projeví se asi za půl minuty."
-      : "The person of this Environment maintains no Application in production right now. The right is the role Maintain or Admin in the Application's repository on GitHub and takes about half a minute to get here."
+      ? "Člověk tohoto Prostředí teď v PROD nespravuje žádnou Aplikaci. Právo dává role Maintain nebo Admin v repozitáři Aplikace na GitHubu. Nové se projeví nejpozději za půl minuty, a dokud GitHub serveru aplikací neodpovídá, nemá ho nikdo."
+      : "The person of this Environment maintains no Application in production right now. The right is the role Maintain or Admin in the Application's repository on GitHub. A new one takes up to half a minute to get here, and nobody has one while GitHub does not answer the apps host."
     : list
         .map(({ name, state, status, services }) =>
           [
@@ -339,8 +339,7 @@ export async function runAppCommand(
       throw new Refused("key-unusable");
     });
     if (keys === null) throw new Refused("no-key");
-    const command =
-      wanted.verb === "exec" ? wanted.command.map(shellWord).join(" ") : "";
+    const command = wanted.verb === "exec" ? shellLine(wanted.command) : "";
     if (Buffer.byteLength(command) > commandBytes)
       throw new Refused("command-too-long");
     const keyPath = join(home, environmentKeyPath.slice("~/".length));
@@ -360,6 +359,8 @@ export async function runAppCommand(
     if (application === undefined) throw new Refused("not-maintained");
     if (wanted.verb === "logs") {
       const log = await logs(call, wanted.name, wanted);
+      if (!log.success)
+        throw new Refused("manager-refused", log.stderr || log.stdout);
       const text = [log.stdout, log.stderr]
         .map((part) => part.trimEnd())
         .filter((part) => part !== "")

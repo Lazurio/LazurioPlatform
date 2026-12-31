@@ -173,34 +173,38 @@ export async function restart(
   });
 }
 
-/** One argument as `sh` reads it. What a terminal would not take on one line
- * of ASCII goes as `printf` escapes. */
-export function shellWord(value: string): string {
-  if (/^[A-Za-z0-9_./:=@%+,-]+$/.test(value)) return value;
-  if (/^[\x20-\x7e]*$/.test(value))
-    return `'${value.replaceAll("'", `'\\''`)}'`;
-  const escaped = [...Buffer.from(value, "utf8")]
+/** One argument as `sh` reads it. */
+export const shellWord = (value: string) =>
+  /^[A-Za-z0-9_./:=@%+,-]+$/.test(value)
+    ? value
+    : `'${value.replaceAll("'", `'\\''`)}'`;
+
+/** The arguments as one line of ASCII, which is all a terminal takes. What is
+ * more than that goes as `printf` escapes of the whole line, so that every byte
+ * of every argument arrives. */
+export function shellLine(words: readonly string[]): string {
+  const line = words.map(shellWord).join(" ");
+  if (/^[\x20-\x7e]*$/.test(line)) return line;
+  const escaped = [...Buffer.from(line, "utf8")]
     .map((byte) =>
-      byte >= 0x20 &&
-      byte < 0x7f &&
-      !`\\'"%`.includes(String.fromCharCode(byte))
+      byte >= 0x20 && byte < 0x7f && byte !== 0x5c && byte !== 0x27
         ? String.fromCharCode(byte)
         : `\\0${byte.toString(8).padStart(3, "0")}`,
     )
     .join("");
-  return `"$(printf '%b' '${escaped}')"`;
+  return `eval "$(printf '%b' '${escaped}')"`;
 }
 
 /** A terminal hands a program at most this much in one line. */
 export const commandBytes = 3_500;
 const watchMs = 5_000;
-const exitMark = "__KOMODO_EXIT_CODE:";
 
 /** Komodo runs a command in a terminal. This one reads nothing and writes to a
  * pipe, as in any script: no colours, no pager, nothing that waits for a key.
- * Its exit status goes around the pipe. */
-export const asScript = (command: string) =>
-  `{ { { { ${command}; echo "$?" >&3; } </dev/null 2>&1 | cat >&4; } 3>&1; } | { read -r code; exit "$code"; }; } 4>&1`;
+ * Its exit status goes around the pipe, and the last line says it behind a mark
+ * nobody can know: whatever the command writes is its output. */
+export const asScript = (command: string, mark: string) =>
+  `{ { { { ${command}; echo "$?" >&3; } </dev/null 2>&1 | cat >&4; } 3>&1; } | { read -r code; exit "$code"; }; } 4>&1; printf '\\n%s%s\\n' ${mark} "$?"`;
 
 /** Runs one command in the Application's container as the Application's own
  * account, in a shell of its own that ends with it, and hands on each line of
@@ -214,6 +218,7 @@ export async function execute(
   signal: AbortSignal,
 ): Promise<number | null> {
   const terminal = `lazurio-${randomBytes(6).toString("hex")}`;
+  const mark = `lazurio-exit-${randomBytes(16).toString("hex")}:`;
   const run = (line: string, ended: AbortSignal) =>
     send(
       call,
@@ -232,7 +237,7 @@ export async function execute(
   // Komodo leaves the answer open when the shell ends under the command.
   const gone = new AbortController();
   const response = await run(
-    asScript(command),
+    asScript(command, mark),
     AbortSignal.any([signal, gone.signal]),
   );
   const watch = setInterval(async () => {
@@ -245,13 +250,16 @@ export async function execute(
   }, watchMs);
   let code: number | null = null;
   let rest = "";
-  // Komodo puts one empty line before the output and one before its end.
+  // Komodo puts one empty line before the output, the script one before its mark.
   let begun = false;
   let empty = false;
   const take = (line: string) => {
+    // What follows the mark is Komodo's.
+    if (code !== null) return;
     const text = line.replace(/\r$/, "");
-    if (text.startsWith(exitMark)) {
-      code = Number(text.slice(exitMark.length));
+    const status = text.startsWith(mark) ? text.slice(mark.length) : "";
+    if (/^\d{1,3}$/.test(status)) {
+      code = Number(status);
       return;
     }
     if (empty) onLine("");
@@ -268,7 +276,8 @@ export async function execute(
       rest = lines.pop() ?? "";
       for (const line of lines) take(line);
     }
-    if (rest !== "") take(rest);
+    // Only a whole line tells the exit status.
+    if (rest !== "" && !rest.startsWith(mark)) take(rest);
   } catch (error) {
     if (signal.aborted) throw error;
     return null;

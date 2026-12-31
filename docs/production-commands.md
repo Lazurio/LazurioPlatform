@@ -36,8 +36,9 @@ Changing a version is not here yet (LZD-0082, task 204).
    of its own as this end, and closes it when it is done. `setpriv --pdeathsig`
    ends SSH with the command however that ends.
 4. Every request is signed with the second key. Komodo decides it by the live
-   rights of the Environment's person on GitHub, which the host reads every 20
-   seconds. An Application they do not maintain is in no answer.
+   rights of the Environment's person on GitHub, which the host reads every 10
+   seconds. An Application they do not maintain is in no answer. While GitHub
+   does not answer the host, nobody has a right there.
 
 Whoever works in the Environment has its person's rights there; the product
 owner accepted that. A Team's or an Autonomous Environment is not named.
@@ -46,8 +47,11 @@ owner accepted that. A Team's or an Autonomous Environment is not named.
 
 - Komodo runs a command in a terminal. The command is therefore wrapped: it
   reads nothing, writes to a pipe and hands its exit status around it. So
-  programs behave as in a script, and errors come on the same output.
+  programs behave as in a script, and errors come on the same output. A last
+  line behind a random mark tells the exit status, so nothing the command
+  writes is taken for it.
 - One command is at most 3,500 bytes, because a terminal takes no longer line.
+  Every byte of its arguments arrives, new lines at their end too.
 - The shell ends with the command. After `--timeout` only the waiting ends.
 - If the Application restarts meanwhile, or the right to it ends, Komodo 2.4.0
   leaves its answer open. The command looks every 5 seconds whether its terminal
