@@ -23,8 +23,8 @@ export async function acquireFolderOperationLock(stateDirectory: string) {
  * a read from the moment the kernel grants it until it is released, in the
  * same synchronous step as the grant and the release: a mutation of this
  * process that finds the lock busy then always knows whether its own read
- * holds it, also while the read still verifies and syncs the lock (#272's
- * wait, issue #413). */
+ * holds it, also while the read still verifies the lock (#272's wait, issue
+ * #413). */
 async function acquireLock(
   stateDirectory: string,
   ownRead: string | undefined,
@@ -146,18 +146,24 @@ async function acquireLock(
       await assertIdentity();
     };
     await assertHeld();
-    await handle.sync();
-    const parentHandle = await open(
-      stateDirectory,
-      constants.O_RDONLY |
-        constants.O_DIRECTORY |
-        constants.O_NOFOLLOW |
-        cloexec,
-    );
-    try {
-      await parentHandle.sync();
-    } finally {
-      await parentHandle.close();
+    // A read changes nothing, so it never waits for the disk: every page of
+    // the Launchpad starts with one, and a disk busy for seconds held its
+    // document back or failed it as busy. The first creation of the lock and
+    // a mutation still reach the disk before they go on.
+    if (created || ownRead === undefined) {
+      await handle.sync();
+      const parentHandle = await open(
+        stateDirectory,
+        constants.O_RDONLY |
+          constants.O_DIRECTORY |
+          constants.O_NOFOLLOW |
+          cloexec,
+      );
+      try {
+        await parentHandle.sync();
+      } finally {
+        await parentHandle.close();
+      }
     }
     return Object.freeze({
       assertHeld,
