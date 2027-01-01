@@ -293,19 +293,21 @@ export class BotsWatch {
     const { tell } = this.options;
     const { fault } = this.report;
     if (!tell || now - this.triedAt < RETELL_MS) return;
+    /** What is being told: why it could not be stays with it. */
+    let about: { untold?: string | undefined } | undefined;
     try {
       for (const past of this.report.past) {
         if (!past.endUntold) continue;
+        about = past;
         this.triedAt = now;
         if (past.issue) await tell.ended(past.issue, past.since, past.until);
-        else {
-          past.issue = await tell.began(past.kind, past.since, past.until);
-          delete past.untold;
-        }
+        else past.issue = await tell.began(past.kind, past.since, past.until);
+        delete past.untold;
         delete past.endUntold;
         this.triedAt = Number.NEGATIVE_INFINITY;
       }
       if (fault && !fault.issue && now - fault.since >= WATCH_TOLD_MS) {
+        about = fault;
         this.triedAt = now;
         fault.issue = await tell.began(fault.kind, fault.since);
         delete fault.untold;
@@ -315,7 +317,7 @@ export class BotsWatch {
       const why = (
         error instanceof Error ? error.message : String(error)
       ).slice(0, 300);
-      if (fault && !fault.issue) fault.untold = why;
+      if (about) about.untold = why;
       this.options.log(`[bots-watch] could not tell: ${why}`);
     }
   }

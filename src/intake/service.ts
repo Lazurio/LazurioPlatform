@@ -6,7 +6,7 @@ import {
   lockDirectoryDescriptor,
 } from "../folder/native-lock";
 import { writeDurableFile } from "../update/durable-file";
-import { botsAddress, botsDoor } from "./bots";
+import { botsAddress, botsDoor, mausbotAddress } from "./bots";
 import { type GhRunner, spawnGh } from "./github/gh";
 import {
   GithubIntake,
@@ -15,7 +15,6 @@ import {
 } from "./github/intake";
 import type { IntakePaths, IntakeSettings } from "./settings";
 import { BotsWatch, issueTeller } from "./watch";
-import { WorkRefusal } from "./work";
 
 // One run of the intake (`lazurio intake run`, the unit's process): at most
 // one in an Environment, until it is asked to end or the installed Lazurio is a
@@ -123,6 +122,7 @@ export async function runIntake(input: {
   firstPollMs?: number | undefined;
   waitMs?: number | undefined;
   watchMs?: number | undefined;
+  mausbot?: (() => Promise<string | null>) | undefined;
   free?: ((path: string) => Promise<number>) | undefined;
 }): Promise<"ended" | "newer"> {
   const { paths, settings, signal } = input;
@@ -156,22 +156,14 @@ export async function runIntake(input: {
     const { work, speaks, oldestWaiting, ...runs } = botsDoor({
       source: "github",
       address: () => botsAddress(settings.botsData),
+      mausbot: input.mausbot ?? mausbotAddress,
     });
     const gh = input.gh ?? spawnGh(settings.github.ghPath);
     // From the first moment: Bots that never answered are down too.
     watching = new BotsWatch({
       file: paths.watch,
-      ask: () =>
-        oldestWaiting(WATCH_TIMEOUT_MS).catch((error: unknown) => {
-          // Before the switch another server may stand in its place, Lazurio MausBot with an intake of its own.
-          if (
-            error instanceof WorkRefusal &&
-            error.code !== "unreachable" &&
-            !existsSync(paths.github)
-          )
-            return null;
-          throw error;
-        }),
+      // Before the switch Lazurio MausBot may stand in their place.
+      ask: () => oldestWaiting(WATCH_TIMEOUT_MS, !existsSync(paths.github)),
       tell: settings.alert ? issueTeller(gh, settings.alert) : undefined,
       log,
     }).run(watched.signal, input.watchMs);

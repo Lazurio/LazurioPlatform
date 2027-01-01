@@ -277,6 +277,10 @@ describe("a person hears of every lasting fault, and only where it may be said",
     restart();
     await pass(6);
     expect(github.issues).toEqual([]);
+    expect(await report()).toMatchObject({
+      answered: expect.anything(),
+      past: [{ endUntold: true, untold: expect.stringContaining("502") }],
+    });
     github.down = false;
     await pass(12);
     expect(github.issues).toHaveLength(1);
@@ -300,12 +304,13 @@ describe("a person hears of every lasting fault, and only where it may be said",
   });
 
   test("nothing in a repository that became public after its issue, neither an end nor another fault", async () => {
-    const { github, bots, pass } = watched();
+    const { github, bots, pass, report } = watched();
     bots.up = false;
     await pass(12);
     github.hidden = false;
     bots.up = true;
     await pass(10);
+    expect((await report()).past[0]?.untold).toContain("is public");
     bots.up = false;
     await pass(14);
     expect(github.issues).toHaveLength(1);
@@ -432,6 +437,17 @@ test("the settings name where and whom a fault is told, and the status says how 
   ).toContain(
     "does not answer since 1970-01-01T00:00:00.000Z. Told in https://a.test/1.",
   );
+  const past = { ...fault, until: 60_000, endUntold: true, untold: "HTTP 502" };
+  const well = { answered: { at: 0, ms: 7 } };
+  expect(await said({ ...well, past: [past] })).toContain(
+    "They did not answer from 1970-01-01T00:00:00.000Z to 1970-01-01T00:01:00.000Z, and nobody was told yet: HTTP 502.",
+  );
+  expect(
+    await said({ ...well, past: [{ ...past, issue: "https://a.test/1" }] }),
+  ).toContain("its end is not told in https://a.test/1 yet: HTTP 502.");
+  expect(
+    await said({ ...well, past: [{ ...past, endUntold: undefined }] }),
+  ).not.toContain("They did not answer");
   expect(await said({ fault: { ...fault, untold: "HTTP 502" } })).toContain(
     "Nobody could be told: HTTP 502.",
   );

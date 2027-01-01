@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { readMachineContext } from "../machine/context";
 import type { RunReceipt } from "./github/recovery";
 import {
   type WorkDoor,
@@ -40,6 +41,8 @@ const listSchema = z.object({ work: z.array(viewSchema) });
 const takenSchema = z.object({ duplicate: z.boolean(), work: viewSchema });
 const stoppedSchema = z.object({ work: viewSchema });
 const healthSchema = z.object({ contract: z.number() });
+/** What only Lazurio MausBot answers, at the address of the intake inside it. */
+const mausbotIntakeSchema = z.object({ enabled: z.boolean() });
 const refusedSchema = z.object({ error: z.string(), code: z.string() });
 
 const KNOWN: ReadonlySet<string> = new Set<WorkRefusalCode>([
@@ -74,6 +77,37 @@ export async function botsAddress(dataDir: string): Promise<string | null> {
   }
 }
 
+/** The address of Lazurio MausBot by the handover of this Environment: it writes none into its data folder. */
+export async function mausbotAddress(): Promise<string | null> {
+  try {
+    const { context } = await readMachineContext();
+    const port = context.entry?.mausbot?.listen_port;
+    return port === undefined ? null : `http://127.0.0.1:${port}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether Lazurio MausBot, which has an intake of its own, answers there. Anything else is no answer to that. */
+async function isMausbot(
+  address: string | null,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (!address) return false;
+  try {
+    const response = await fetch(`${address}/api/github-intake`, {
+      redirect: "error",
+      signal,
+    });
+    return (
+      response.ok &&
+      mausbotIntakeSchema.safeParse(await response.json()).success
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** A run as the intake's rules read it. Its conversation is Bots' own matter: what the rules ask of it goes by the run. */
 const receiptOf = (view: WorkView): RunReceipt & { id: string } => ({
   id: view.run,
@@ -97,6 +131,8 @@ export function botsDoor(options: {
   /** The source's name in Bots, such as `github`. */
   source: string;
   address: () => Promise<string | null>;
+  /** Where Lazurio MausBot would answer. */
+  mausbot?: (() => Promise<string | null>) | undefined;
 }) {
   const base = `/api/lazurio/work/${options.source}`;
   let views = new Map<string, WorkView>();
@@ -207,8 +243,11 @@ export function botsDoor(options: {
   return {
     work: door,
     speaks,
-    /** When the oldest work Bots took and has not begun was handed over; throws when all of it, finding Bots included, gave no real answer in that time. */
-    async oldestWaiting(withinMs: number): Promise<number | undefined> {
+    /** When the oldest work Bots took and has not begun was handed over; throws when all of it, finding Bots included, gave no real answer in that time. Null, only where Lazurio MausBot may still stand in their place, when it is the one that answers. */
+    async oldestWaiting(
+      withinMs: number,
+      mausbotMay = false,
+    ): Promise<number | undefined | null> {
       const signal = AbortSignal.timeout(withinMs);
       const late = new Promise<never>((_, reject) =>
         signal.addEventListener("abort", () =>
@@ -221,10 +260,21 @@ export function botsDoor(options: {
         ),
       );
       const asked = (async () => {
-        await speaks(signal);
+        try {
+          await speaks(signal);
+        } catch (error) {
+          if (
+            mausbotMay &&
+            (await isMausbot((await options.mausbot?.()) ?? null, signal))
+          )
+            return null;
+          throw error;
+        }
         return call(base, listSchema, "GET", undefined, signal);
       })();
-      const { work } = await Promise.race([asked, late]);
+      const answer = await Promise.race([asked, late]);
+      if (answer === null) return null;
+      const { work } = answer;
       const waiting = work.filter(
         (view) => view.state === "queued" && !view.retries,
       );

@@ -732,11 +732,11 @@ be answered within 10 seconds. It never starts, stops or restarts them.
 - **Not told:** the repository is public, asked before every write, since the issue
   names the Environment;
   the person is the intake's own account, which GitHub tells nothing of its own
-  issues; or GitHub refuses. The reason stands in the status and it is tried again
-  every five minutes.
+  issues; or GitHub refuses. The reason stands in the status, also for a fault that is over,
+  until it is told; it is tried again every five minutes.
 - The watch begins with the intake, also where Bots never answered yet. Before the
-  switch a server that answers in their place is Lazurio MausBot, which it leaves
-  alone. It does not watch the intake itself: that is the service manager's and the
+  switch it leaves Lazurio MausBot alone, which it knows by the
+  handover's port and the address of the intake inside it; any other answer that is not the contract's is a fault. It does not watch the intake itself: that is the service manager's and the
   status's.
 
 ## Status

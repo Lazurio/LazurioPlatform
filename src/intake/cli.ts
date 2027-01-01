@@ -134,7 +134,7 @@ async function status(context: CliContext) {
 }
 
 function botsText(
-  { at, answered, oldestWaiting, unsure, fault }: BotsWatchReport,
+  { at, answered, oldestWaiting, unsure, fault, past }: BotsWatchReport,
   alerts: boolean,
 ): string[] {
   const time = (ms: number) => new Date(ms).toISOString();
@@ -145,6 +145,12 @@ function botsText(
         ? `Lazurio Bots answered at ${time(answered.at)} in ${answered.ms} ms.`
         : `Lazurio Bots was last asked at ${time(at)}.`,
     ...(unsure ? [`The look at ${time(at)} found something wrong.`] : []),
+    ...past
+      .filter((earlier) => earlier.endUntold)
+      .map(
+        (earlier) =>
+          `They ${earlier.kind === "no-answer" ? "did not answer" : "took work and did not begin it"} from ${time(earlier.since)} to ${time(earlier.until)}, and ${earlier.issue ? `its end is not told in ${earlier.issue} yet` : "nobody was told yet"}${earlier.untold ? `: ${earlier.untold}` : ""}.`,
+      ),
     ...(oldestWaiting === undefined
       ? []
       : [
