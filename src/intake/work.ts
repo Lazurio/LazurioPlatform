@@ -19,6 +19,8 @@ export type WorkRefusalCode =
   | "bot-missing"
   | "bot-ambiguous"
   | "unreachable"
+  /** The bot's AI is signed out, so work would only fail. */
+  | "signed-out"
   | "failed";
 
 export class WorkRefusal extends Error {

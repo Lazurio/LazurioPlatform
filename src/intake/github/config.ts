@@ -48,7 +48,7 @@ type Bounded =
   | "searchGapSeconds";
 export const INTAKE_DEFAULTS: Record<Bounded, number> = {
   intervalSeconds: 90,
-  reviewAttempts: 3,
+  reviewAttempts: 2,
   runIdleMinutes: 45,
   runMaxMinutes: 480,
   resettleMinutes: 30,

@@ -66,6 +66,11 @@ import {
   answeredKey,
   attemptCategories,
   endedReview,
+  FAULT_TOLD_MS,
+  faultBackoffMs,
+  faultLead,
+  faultNotice,
+  faultOf,
   HANDED_OVER,
   hasVerdict,
   headSince,
@@ -214,6 +219,10 @@ const stateSchema = z.object({
   settled: z.record(z.string(), z.string()),
   /** Why this intake stopped a run, for as long as a record names it. */
   stops: z.record(z.string(), z.string()).optional(),
+  /** Runs that ended by a fault, which is no attempt, and when. */
+  faults: z
+    .record(z.string(), z.object({ cause: z.string(), at: z.number() }))
+    .optional(),
 });
 type IntakeState = z.output<typeof stateSchema>;
 
@@ -236,6 +245,8 @@ export type IntakeHealth =
   | "gh_signed_out"
   | "no_target"
   | "bots_unreachable"
+  | "ai_signed_out"
+  | "disk_low"
   | "paused"
   | "queue_full"
   | "rate_limited"
@@ -265,6 +276,8 @@ export interface GithubIntakeStatus {
   needsRecovery: number;
   /** Review attempts that ran for each `owner/repo#n` in `needs_recovery`. */
   attempts: Record<string, number>;
+  /** What each `owner/repo#n` whose review waits for a fault to pass waits for. */
+  faults: Record<string, string>;
   /** Minutes since the oldest open review obligation was first handed over, as of the last poll; null when none is open. */
   oldestOwed: number | null;
   /** Run attempts that waited for this account's deployment approval, by their latest outcome. */
@@ -306,6 +319,10 @@ export interface GithubIntakeOptions {
   /** A number in [0, 1) that spreads every wait, and the sleep a poll waits between its searches with. */
   random?: (() => number) | undefined;
   sleep?: ((ms: number) => Promise<void>) | undefined;
+  /** Why nothing may be handed over now for want of room on the disk; null while there is enough. */
+  disk?: (() => Promise<string | null>) | undefined;
+  /** Whether the bot's AI is signed in; undefined where nobody knows. */
+  aiReady?: (() => boolean | undefined) | undefined;
   /** Told how the intake stands after every poll, before the next one is timed. */
   polled?: ((status: GithubIntakeStatus) => unknown) | undefined;
 }
@@ -360,6 +377,8 @@ export class GithubIntake {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = true;
   private setAside = false;
+  /** Reviews that wait for a fault to pass, as this poll found them. */
+  private readonly faulty = new Map<string, string>();
   private failures = 0;
   private active = 0;
   private waiting: Array<() => void> = [];
@@ -376,8 +395,15 @@ export class GithubIntake {
     rateLimit?: RateLimit & { at: number; waitMs: number };
     needsRecovery: number;
     attempts: Record<string, number>;
+    faults: Record<string, string>;
     oldestOwed: number | null;
-  } = { state: "starting", needsRecovery: 0, attempts: {}, oldestOwed: null };
+  } = {
+    state: "starting",
+    needsRecovery: 0,
+    attempts: {},
+    faults: {},
+    oldestOwed: null,
+  };
   /** The account's notes read once per ended review run. */
   private readonly notes = new Map<string, TeamNotes>();
   /** Progress signals live in memory, so none before this start counts as idleness. */
@@ -466,6 +492,7 @@ export class GithubIntake {
         : {}),
       needsRecovery: this.current.needsRecovery,
       attempts: { ...this.current.attempts },
+      faults: { ...this.current.faults },
       oldestOwed: this.current.oldestOwed,
       deployments: this.deploymentCounts(),
       recent,
@@ -505,6 +532,7 @@ export class GithubIntake {
   private async poll(): Promise<PollSummary> {
     const summary: PollSummary = { state: "ok", candidates: 0, delivered: 0 };
     this.current.lastPollAt = this.now();
+    this.faulty.clear();
     const previous = this.current.state;
     // Back off on a rate limit, and on a failure before any pull request
     // could be looked at; a single pull request failing does not slow the rest.
@@ -653,6 +681,7 @@ export class GithubIntake {
     this.current.attempts = Object.fromEntries(
       recovering.map((entry) => [entry.pullRequest ?? "", entry.attempts ?? 1]),
     );
+    this.current.faults = Object.fromEntries(this.faulty);
     if (candidates)
       this.current.oldestOwed = oldestOwed(
         this.state.records,
@@ -1012,6 +1041,21 @@ export class GithubIntake {
       : run;
   }
 
+  /** The fault a run ended by, kept from when it is first seen: Bots forgets its runs sooner than the review may be done. */
+  private fault(
+    runId: string | undefined,
+    receipt: RunReceipt | null,
+  ): { cause: string; at: number } | undefined {
+    if (!runId) return undefined;
+    const known = this.state.faults?.[runId];
+    const cause = faultOf(receipt);
+    if (known || !cause) return known;
+    const fault = { cause, at: receipt?.finishedAt ?? this.now() };
+    this.state.faults = { ...this.state.faults, [runId]: fault };
+    this.persist();
+    return fault;
+  }
+
   /** A native run's receipt as it holds the pull request (`runStanding`); one past its limits is stopped with its delegated work first. */
   private receipt(
     runId: string | undefined,
@@ -1066,8 +1110,16 @@ export class GithubIntake {
     const { repository: repo, number } = record;
     const head = pr.head.sha;
     const attempt = attemptOf(record.key);
+    const fault = this.fault(record.runId, receipt);
+    const runs = Array.from({ length: attempt }, (_, index) =>
+      this.latestRecord(attemptKey(delivery.key, index + 1)),
+    ).map((handed) => handed?.runId);
+    const isFault = (run: string | undefined) =>
+      run !== undefined && this.state.faults?.[run] !== undefined;
+    /** Attempts at the review itself; a fault is none. */
+    const made = runs.filter((run) => !isFault(run)).length;
     const attempts = Math.max(
-      attempt,
+      made,
       this.config.reviewAttempts ?? INTAKE_DEFAULTS.reviewAttempts,
     );
     const delivered =
@@ -1079,12 +1131,37 @@ export class GithubIntake {
         deliveredAt: delivered.at,
       }));
     const { blocked } = notes;
-    if ((!blocked || retryableBlock(blocked, head)) && attempt < attempts) {
-      if (
-        this.now() < retryAt(attempt + 1, receipt, delivered.at) ||
-        this.hasActiveRun(repo, number)
-      )
+    let next = retryAt(made + 1, receipt, delivered.at);
+    if (fault && !blocked) {
+      const row: string[] = [];
+      for (const run of [...runs].reverse()) {
+        if (run === undefined || !isFault(run)) break;
+        row.unshift(run);
+      }
+      const since = this.state.faults?.[row[0] ?? ""]?.at ?? fault.at;
+      next = fault.at + faultBackoffMs(row.length);
+      this.faulty.set(repoKey(repo, number), fault.cause);
+      if (this.now() - since >= FAULT_TOLD_MS)
+        await this.tellOnce(repo, number, head, account, "review", {
+          key: `fault-notice:${repo}#${number}@${head}`,
+          lead: faultLead(head),
+          body: faultNotice(
+            head,
+            this.config.persona ?? bot.name.trim(),
+            { cause: fault.cause, run: record.runId, since },
+            this.config.escalate,
+          ),
+          what: "its review waits for a fault to pass",
+        });
+      // Signed out is no better by trying: it waits until Bots says that somebody signed in.
+      if (fault.cause === "sign-in" && this.options.aiReady?.() === false)
         return false;
+    }
+    if (
+      (!blocked || retryableBlock(blocked, head)) &&
+      (fault !== undefined || made < attempts)
+    ) {
+      if (this.now() < next || this.hasActiveRun(repo, number)) return false;
       return this.deliver(work.deferred, work.summary, {
         ...delivery.record,
         key: attemptKey(delivery.key, attempt + 1),
@@ -1104,7 +1181,7 @@ export class GithubIntake {
             delivery.requester,
           ),
           ...delivery.extras,
-          attempt: { number: attempt + 1, of: attempts },
+          attempt: { number: made + 1, of: Math.max(attempts, made + 1) },
           previous_attempt: previousAttempt(
             attempt,
             record.runId,
@@ -1123,7 +1200,7 @@ export class GithubIntake {
     const qa = Boolean(this.config.qaAccountId);
     const reason = qa
       ? `No QA report for this head after ${attempt} attempts. Check worker receipts and the test station.`
-      : `Native review run ${receipt?.status ?? "unavailable"} (${categories.at(-1)}) after ${attempt} of ${attempts} attempts; no current-head GitHub verdict. Inspect worker/delegation receipts before recovering this review.`;
+      : `Native review run ${receipt?.status ?? "unavailable"} (${categories.at(-1)}) after ${made} of ${attempts} attempts; no current-head GitHub verdict. Inspect worker/delegation receipts before recovering this review.`;
     this.recovery(record, work.deferred, reason, attempt);
     const body = recoveryNotice(
       head,
@@ -1134,6 +1211,7 @@ export class GithubIntake {
         escalate: this.config.escalate,
         blocked,
         earlierBlocked: notes.earlierBlocked,
+        runs: runs.flatMap((run) => run ?? []),
       },
     );
     await this.tellOnce(
@@ -1732,6 +1810,11 @@ export class GithubIntake {
     // never one per pull request.
     if (deferred.some((entry) => entry.state !== "needs_recovery"))
       return false;
+    const full = await this.options.disk?.();
+    if (full) {
+      deferred.push({ state: "disk_low", message: full });
+      return false;
+    }
     let result: { run: string; duplicate: boolean };
     try {
       result = await this.options.work.take({
@@ -1747,9 +1830,11 @@ export class GithubIntake {
             ? "paused"
             : code === "full"
               ? "queue_full"
-              : code === "unreachable" || code === "busy"
-                ? "bots_unreachable"
-                : "error",
+              : code === "signed-out"
+                ? "ai_signed_out"
+                : code === "unreachable" || code === "busy"
+                  ? "bots_unreachable"
+                  : "error",
         message: errorText(error),
       });
       return false;
@@ -1828,6 +1913,12 @@ export class GithubIntake {
       const named = new Set(this.state.records.map((record) => record.runId));
       this.state.stops = Object.fromEntries(
         Object.entries(this.state.stops).filter(([runId]) => named.has(runId)),
+      );
+    }
+    if (this.state.faults) {
+      const named = new Set(this.state.records.map((record) => record.runId));
+      this.state.faults = Object.fromEntries(
+        Object.entries(this.state.faults).filter(([runId]) => named.has(runId)),
       );
     }
     const { file } = this.options,

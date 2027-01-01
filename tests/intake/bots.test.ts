@@ -160,6 +160,29 @@ describe("what Bots refuses, and what is no answer of it", () => {
     });
   });
 
+  test("nothing is handed over while the bot's AI is signed out, where Bots knows it", async () => {
+    const asked = async (ai?: string) => {
+      const { bots, asked } = start({
+        "PUT /github": {
+          body: { bot: { id: "b1", name: "Reviewer" }, paused: false, ai },
+        },
+        "POST /github": { body: { duplicate: false, work: view() } },
+      });
+      await bots.work.open(source);
+      const taken = await bots.work.take(work).catch((error) => error.code);
+      return [
+        bots.aiReady(),
+        taken,
+        asked.some(({ call }) => call === "POST /github"),
+      ];
+    };
+    const handed = { run: "r1", duplicate: false };
+    expect(await asked("signed-out")).toEqual([false, "signed-out", false]);
+    expect(await asked("ready")).toEqual([true, handed, true]);
+    for (const unknown of [undefined, "something-new"])
+      expect(await asked(unknown)).toEqual([undefined, handed, true]);
+  });
+
   test("work counts as handed over only with the work in the answer", async () => {
     for (const body of [{ duplicate: false, work: null }, {}, [], null]) {
       const { bots } = start({ "POST /github": { status: 201, body } });

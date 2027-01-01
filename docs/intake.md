@@ -68,7 +68,7 @@ there. The intake from GitHub is off unless `LAZURIO_GITHUB_INTAKE=1`.
 | `LAZURIO_GITHUB_INTAKE_ASSIGNMENTS` | `1` enables assignment handoff as the scoped completion/merge mandate. Off by default for an explicit migration; only assignments after first activation qualify. |
 | `LAZURIO_GITHUB_INTAKE_DEPLOYMENTS` | Comma-separated exact `owner/repo` list whose workflow runs waiting for a deployment approval the intake reads; see Deployment approvals. Unset: none. |
 | `LAZURIO_GITHUB_INTAKE_GH` | The `gh` executable; default `gh` on `PATH`. |
-| `LAZURIO_GITHUB_INTAKE_REVIEW_ATTEMPTS` | Attempts per review before it is escalated, default 3, bounded to 1–5; see A review run without a verdict. |
+| `LAZURIO_GITHUB_INTAKE_REVIEW_ATTEMPTS` | Attempts per review before it is escalated, default 2, bounded to 1–5; a fault is none; see A review run without a verdict. |
 | `LAZURIO_GITHUB_INTAKE_RUN_IDLE_MINUTES` | An active run with no sign of progress for this long is stopped, default 45, bounded to 15–240. |
 | `LAZURIO_GITHUB_INTAKE_RUN_MAX_MINUTES` | An active run is stopped this long after it started, progress or not, default 480, bounded to 60–1440. |
 | `LAZURIO_GITHUB_INTAKE_RESETTLE_MINUTES` | A pull request is judged again from GitHub at least this often, default 30, bounded to 5–1440; see Polling. |
@@ -76,6 +76,7 @@ there. The intake from GitHub is off unless `LAZURIO_GITHUB_INTAKE=1`.
 | `LAZURIO_GITHUB_INTAKE_PERSONA` | Optional name of the persona the intake's own comments name and sign with, for example `Pablo`; at most 60 characters on one line. Unset or empty: the target bot's name. |
 | `LAZURIO_GITHUB_INTAKE_INSTRUCTIONS` | Optional absolute path of a file with your own instructions for the bot, instead of the intake's; at most 20,000 characters. Not used for advisory QA. |
 | `LAZURIO_BOTS_DATA` | The data folder of Lazurio Bots, default `~/.openmausbot`. |
+| `LAZURIO_INTAKE_MIN_FREE_MB` | Room on the disk that has to stay free for the records of the intake and of Bots, default 2048, from 256 to 51200. Below it nothing is handed over (`disk_low`) and the work waits. |
 
 An unknown value is refused with the reason.
 
@@ -542,6 +543,18 @@ comment counts (Blocked ends it, below). Any other ending, a comment like
   itself ended or was stopped: the pull request stays held until the answer
   comes or the cap. A stopped handoff or approval reports
   `needs_recovery` as before; only reviews are tried again.
+- **A fault is no attempt.** When a run ends because the bots' server stopped or
+  lost it (`server`), the AI did not answer (`model`), reached its limit
+  (`limit`) or is signed out (`sign-in`), or the run could not start
+  (`not-started`), nothing was tried. Such a run is listed as `fault-…` and does
+  not count towards the attempts. Once it has ended and no verdict is on GitHub,
+  the review is handed over again 5, 10, 20, 40 and then always 60 minutes after
+  the last fault in a row. While Bots says that the bot's AI is signed out, nothing
+  at all is handed over (`ai_signed_out`), and the work goes on once somebody
+  signed in. A fault that lasts longer than an hour is told on the pull request
+  once for that head, in fixed words, with its run and whom to ask; the review
+  stays on its way. The intake remembers a fault itself, so it counts for none
+  also after Bots forgot the run. The team's own blocked comment goes before it.
 - **Escalated once.** After the last attempt, or a blocked comment, the pull
   request reports `needs_recovery` and hears it once (below).
 
@@ -550,7 +563,7 @@ verdict after its last attempt, the intake posts one conversation comment on
 the pull request as the account, signed with the persona's name like the
 team's reviews (`— Henry`): `LAZURIO_GITHUB_INTAKE_PERSONA`, else the target
 bot's name. It names the head, how many attempts ran and how each ended, in
-fixed words only (`no-verdict`, `failed`, `cancelled`, `no-progress`,
+fixed words only (`no-verdict`, `fault-…`, `failed`, `cancelled`, `no-progress`,
 `time-limit`, `receipt-missing`, `blocked`, `ended`; never a run's own text,
 paths or values, since the repository may be public), links the attempt's
 blocked comment when there is one (`What blocks it:`), and says what the
@@ -630,7 +643,7 @@ poll waits for it, like any other refused call. An assignment handoff that ends 
 ## Status
 
 `GithubIntake.status()` gives the state (`ok`,
-`gh_missing`, `gh_signed_out`, `no_target`, `bots_unreachable`, `paused`, `queue_full`,
+`gh_missing`, `gh_signed_out`, `no_target`, `bots_unreachable`, `ai_signed_out`, `disk_low`, `paused`, `queue_full`,
 `rate_limited`, `needs_recovery`, `error`), the account, the target bot,
 `persona` (the name the intake's own comments name and sign with), the
 configuration, `lastPollAt`, `lastSuccessAt`, `nextPollInMs` (the wait chosen

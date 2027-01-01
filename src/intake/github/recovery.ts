@@ -21,9 +21,61 @@ export interface RunReceipt {
   asked?: unknown | undefined;
   error?: string | undefined;
   output?: string | undefined;
+  /** Why it ended without the bot's own end, in Bots' fixed words (lazurio/work.md). */
+  cause?: string | undefined;
 }
 
 export const RETRY_BACKOFF_MS = 10 * 60_000;
+
+/** Ends that are no work of the bot's: a fault of Bots, of the AI or of its
+ * sign-in. They do not count as an attempt at the review. */
+const FAULTS: ReadonlySet<string> = new Set([
+  "server",
+  "model",
+  "limit",
+  "sign-in",
+  "not-started",
+]);
+export const faultOf = (run: RunReceipt | null): string | undefined =>
+  run && !ACTIVE_RUN.includes(run.status) && FAULTS.has(run.cause ?? "")
+    ? run.cause
+    : undefined;
+
+export const FAULT_TOLD_MS = 60 * 60_000;
+/** After the nth fault in a row: 5, 10, 20, 40 and then always 60 minutes. */
+export const faultBackoffMs = (inARow: number): number =>
+  Math.min(60, 5 * 2 ** (Math.max(1, inARow) - 1)) * 60_000;
+
+/** The first words tell the intake its own earlier notice. */
+export const faultLead = (head: string): string =>
+  `The review of \`${head}\` waits for a fault to pass`;
+/** Told once for each head when a fault lasts: the review is still on its way, so nobody has to ask again. */
+export function faultNotice(
+  head: string,
+  persona: string,
+  fault: { cause: string; run: string | undefined; since: number },
+  escalate?: string | undefined,
+): string {
+  const words: Readonly<Record<string, string>> = {
+    server: "the bots' server stopped or lost the run",
+    model: "the AI did not answer",
+    limit: "the AI's usage limit is reached",
+    "sign-in": "the AI is signed out",
+    "not-started": "the run could not start",
+  };
+  const responsible = escalate
+    ? `@${escalate}, the person responsible for ${persona},`
+    : `The person responsible for ${persona}`;
+  return [
+    `${faultLead(head)} since ${new Date(fault.since).toISOString()}: ${words[fault.cause] ?? fault.cause}${fault.run ? ` (run ${fault.run})` : ""}.`,
+    "",
+    fault.cause === "sign-in"
+      ? `${responsible} has to sign it in. The review goes on by itself after that.`
+      : `It is tried again by itself, at least once an hour. ${responsible} can look at why it lasts.`,
+    "",
+    `— ${persona}`,
+  ].join("\n");
+}
 
 /** Attempt n goes out no earlier than (n-1) × 10 minutes after the previous attempt ended. */
 export function retryAt(
@@ -123,6 +175,8 @@ export function attemptCategory(run: RunReceipt | null): string {
   if (!run) return "receipt-missing";
   if (run.error?.startsWith(STOPPED_IDLE)) return "no-progress";
   if (run.error?.startsWith(STOPPED)) return "time-limit";
+  const fault = faultOf(run);
+  if (fault) return `fault-${fault}`;
   if (ACTIVE_RUN.includes(run.status)) return "running";
   return (
     (
@@ -386,20 +440,25 @@ export function recoveryNotice(
   head: string,
   persona: string,
   attempts: readonly string[],
-  options: { escalate?: string | undefined; qa?: boolean | undefined } & Pick<
-    TeamNotes,
-    "blocked" | "earlierBlocked"
-  > = {},
+  options: {
+    escalate?: string | undefined;
+    qa?: boolean | undefined;
+    runs?: readonly string[] | undefined;
+  } & Pick<TeamNotes, "blocked" | "earlierBlocked"> = {},
 ): string {
   const responsible = options.escalate
     ? `@${options.escalate}, the person responsible for ${persona},`
     : `the person responsible for ${persona}`;
+  /** A fault is listed and is no attempt. */
+  const made = attempts.filter(
+    (category) => !category.startsWith("fault-"),
+  ).length;
   const earlier =
     attempts.at(-1) === "no-verdict" ? options.earlierBlocked?.url : undefined;
   return [
     options.qa
-      ? `${qaRecoveryLead(head)} after ${attempts.length} ${attempts.length === 1 ? "attempt" : "attempts"}.`
-      : `${recoveryLead(head)} after ${attempts.length} ${attempts.length === 1 ? "attempt" : "attempts"}, so no review of this head is on its way.`,
+      ? `${qaRecoveryLead(head)} after ${made} ${made === 1 ? "attempt" : "attempts"}.`
+      : `${recoveryLead(head)} after ${made} ${made === 1 ? "attempt" : "attempts"}, so no review of this head is on its way.`,
     "",
     ...attempts.map((category, index) => `- Attempt ${index + 1}: ${category}`),
     ...(options.blocked?.url
@@ -412,6 +471,7 @@ export function recoveryNotice(
     options.qa
       ? `Check the test station and ask ${responsible} to start QA again.`
       : `To get a review, push a new head, or ask ${responsible} to start the review again.`,
+    ...(options.runs?.length ? ["", `Runs: ${options.runs.join(", ")}.`] : []),
     "",
     `— ${persona}`,
   ].join("\n");

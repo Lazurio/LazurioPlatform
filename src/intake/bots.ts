@@ -25,10 +25,13 @@ const viewSchema = z.object({
   finishedAt: z.number().optional(),
   progressAt: z.number().optional(),
   report: z.string().optional(),
+  cause: z.string().optional(),
 });
 export type WorkView = z.infer<typeof viewSchema>;
 const openedSchema = z.object({
   bot: z.object({ id: z.string(), name: z.string() }),
+  /** Whether the bot's AI is signed in, where Bots knows it. */
+  ai: z.enum(["ready", "signed-out"]).optional().catch(undefined),
 });
 const listSchema = z.object({ work: z.array(viewSchema) });
 const takenSchema = z.object({ duplicate: z.boolean(), work: viewSchema });
@@ -83,6 +86,7 @@ const receiptOf = (view: WorkView): RunReceipt & { id: string } => ({
   finishedAt: view.finishedAt,
   asked: view.waitsFor === "person" ? true : undefined,
   output: view.report,
+  cause: view.cause,
 });
 
 export function botsDoor(options: {
@@ -92,6 +96,7 @@ export function botsDoor(options: {
 }) {
   const base = `/api/lazurio/work/${options.source}`;
   let views = new Map<string, WorkView>();
+  let ai: "ready" | "signed-out" | undefined;
 
   const call = async <T>(
     path: string,
@@ -161,12 +166,18 @@ export function botsDoor(options: {
 
   const door: WorkDoor = {
     async open(wanted) {
-      const { bot } = await opened(wanted);
+      const { bot, ai: now } = await opened(wanted);
+      ai = now;
       const { work } = await call(base, listSchema);
       views = new Map(work.map((view) => [view.run, view]));
       return { bot };
     },
     async take(work) {
+      if (ai === "signed-out")
+        throw new WorkRefusal(
+          "signed-out",
+          "the bot's AI is signed out; the work waits until somebody signs it in",
+        );
       const { duplicate, work: view } = await call(
         base,
         takenSchema,
@@ -185,6 +196,8 @@ export function botsDoor(options: {
   return {
     work: door,
     speaks,
+    /** Undefined where Bots does not know. */
+    aiReady: () => (ai === undefined ? undefined : ai === "ready"),
     runState: (run: string): RunReceipt | null => {
       const view = views.get(run);
       return view ? receiptOf(view) : null;
