@@ -149,6 +149,9 @@ function entry(input: HandoverEntry): MachineEntry {
         : {
             mausbotOrigin: input.mausbot.external_origin,
             mausbotListenPort: input.mausbot.listen_port,
+            ...(input.mausbot.product === undefined
+              ? {}
+              : { mausbotProduct: input.mausbot.product }),
           }),
       ...(input.browser === undefined
         ? {}

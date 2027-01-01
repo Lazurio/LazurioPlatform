@@ -195,7 +195,7 @@
         "network": { "$ref": "#/$defs/network" },
         "relationships": { "allOf": [{ "$ref": "#/$defs/relationships" }, { "type": "object", "properties": { "zone": { "const": "personal" } } }] },
         "access_service": { "$ref": "#/$defs/access_service" },
-        "entry": { "description": "The entry of the guest: finished values (`entry`), or on an auth-sourced document their templates (`entry_template`). A personal VM never carries `chat_panel`.", "type": "object" },
+        "entry": { "description": "The entry of the guest: finished values (`entry`), or on an auth-sourced document their templates (`entry_template`). A personal VM never carries `chat_panel` or `mausbot.product`.", "type": "object" },
         "vault": { "$ref": "#/$defs/vault_personal" },
         "installed": { "$ref": "#/$defs/installed" },
         "account": { "$ref": "#/$defs/account" }
@@ -212,7 +212,7 @@
       "else": {
         "properties": {
           "assignment_receipt": false,
-          "entry": { "allOf": [{ "$ref": "#/$defs/entry" }, { "type": "object", "properties": { "chat_panel": false } }] }
+          "entry": { "allOf": [{ "$ref": "#/$defs/entry" }, { "type": "object", "properties": { "chat_panel": false, "mausbot": { "type": "object", "properties": { "product": false } } } }] }
         }
       }
     },
@@ -419,7 +419,8 @@
           "required": ["external_origin", "listen_port"],
           "properties": {
             "external_origin": { "description": "Origin of Lazurio MausBot on the gateway.", "$ref": "#/$defs/https_origin" },
-            "listen_port": { "description": "Loopback port Lazurio MausBot listens on, the one the gateway proxies to.", "type": "integer", "minimum": 1024, "maximum": 65535 }
+            "listen_port": { "description": "Loopback port Lazurio MausBot listens on, the one the gateway proxies to.", "type": "integer", "minimum": 1024, "maximum": 65535 },
+            "product": { "description": "`lazurio-bots` where Lazurio Bots (Lazurio/lazurio-bots, plan LZD-0104) runs in MausBot's place, at the same origin and port; absent, it is Lazurio MausBot. Only on an Organization work VM and for a pinned Platform that reads the member.", "const": "lazurio-bots" }
           }
         },
         "browser": {

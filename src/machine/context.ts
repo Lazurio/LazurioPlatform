@@ -127,7 +127,11 @@ export type MachineEntry = Readonly<{
   }>;
   t3code: Readonly<{ external_origin: string }>;
   modules: Readonly<{ origin_template: string }>;
-  mausbot?: Readonly<{ external_origin: string; listen_port: number }>;
+  mausbot?: Readonly<{
+    external_origin: string;
+    listen_port: number;
+    product?: "lazurio-bots";
+  }>;
   browser?: Readonly<{
     external_origin: string;
     listen_port: number;

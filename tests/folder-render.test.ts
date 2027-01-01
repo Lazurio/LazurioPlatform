@@ -441,3 +441,64 @@ test("the Linux entry point never gives legacy local installation instructions",
     expect(output).not.toMatch(/GetFolderPath|`timeout`|macOS|Windows/);
   }
 });
+
+test("an Autonomous Environment with Lazurio Bots reads about Bots, one with MausBot exactly what it read before", () => {
+  const { entry, ...machine } = bindings.automatedEntry;
+  const mausbot = {
+    ...entry,
+    mausbotOrigin: "https://mausbot.workspace.example.lazurio.io",
+    mausbotListenPort: 4102,
+  };
+  for (const locale of ["cs", "en"] as const) {
+    const render = (own: unknown) =>
+      renderOutputs({
+        preset: "hosted-organization-steward",
+        machine: { ...machine, entry: own },
+        profile: presetProfile("hosted-organization-steward", "linux", {
+          locale,
+        }),
+      });
+    const before = render(entry);
+    expect(render(mausbot)).toEqual(before);
+    const bots = render({ ...mausbot, mausbotProduct: "lazurio-bots" });
+    for (const [path, text] of Object.entries(bots))
+      expect(text.replaceAll("openmausbot", ""), path).not.toMatch(
+        /mausbot|OMB_GITHUB_INTAKE|steward\.openmaus/i,
+      );
+    const manual = bots["manual/this-machine.md"];
+    for (const line of [
+      "`openmausbot bot create --template HenryBot`",
+      "`lazurio intake status`",
+      "| `LAZURIO_GITHUB_INTAKE_SCOPE` | `organization` |",
+      "| `LAZURIO_GITHUB_INTAKE_OWNERS` | `example` |",
+      "`openmausbot routine`",
+    ])
+      expect(manual).toContain(line);
+    expect(bots["AGENTS.md"]).toContain(
+      locale === "cs" ? "Hlavní bot je Koordinátor" : "the Coordinator",
+    );
+    // Only the lines about the bots differ.
+    const changed = Object.entries(bots)
+      .filter(([path, text]) => before[path as keyof typeof before] !== text)
+      .map(([path]) => path);
+    expect(changed.sort()).toEqual([
+      "AGENTS.md",
+      "manual/this-machine.md",
+      "manual/working-here.md",
+    ]);
+  }
+  // A product nobody knows, or one without the entry it belongs to, is no entry.
+  for (const wrong of [
+    { ...mausbot, mausbotProduct: "mausbot" },
+    { ...entry, mausbotProduct: "lazurio-bots" },
+  ])
+    expect(() =>
+      renderOutputs({
+        preset: "hosted-organization-steward",
+        machine: { ...machine, entry: wrong },
+        profile: presetProfile("hosted-organization-steward", "linux", {
+          locale: "cs",
+        }),
+      }),
+    ).toThrow();
+});
