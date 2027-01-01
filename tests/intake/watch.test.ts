@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { botsDoor } from "../../src/intake/bots";
 import { runIntakeCommand } from "../../src/intake/cli";
 import type { GhResult } from "../../src/intake/github/gh";
 import { intakePaths, readSettings } from "../../src/intake/settings";
@@ -74,10 +75,14 @@ function github() {
       });
       return ok(at(number));
     }
+    // Newest first and a hundred a page, as GitHub lists them.
+    const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
     return ok(
       state.issues
         .filter((issue) => issue.open)
-        .map(({ number, body }) => ({ ...at(number), number, body })),
+        .map(({ number, body }) => ({ ...at(number), number, body }))
+        .reverse()
+        .slice((page - 1) * 100, page * 100),
     );
   };
   return { state, gh };
@@ -259,6 +264,127 @@ describe("Lazurio Bots watched from outside", () => {
     await pass(6);
     expect(github.issues[0]?.comments).toHaveLength(1);
   });
+});
+
+describe("a person hears of every lasting fault, and only where it may be said", () => {
+  test("also of one that was over before GitHub took it, once", async () => {
+    const { github, bots, pass, report, restart } = watched();
+    github.down = true;
+    bots.up = false;
+    await pass(14);
+    bots.up = true;
+    await pass(6);
+    restart();
+    await pass(6);
+    expect(github.issues).toEqual([]);
+    github.down = false;
+    await pass(12);
+    expect(github.issues).toHaveLength(1);
+    expect(github.issues[0]?.body).toContain(
+      "@mary Lazurio Bots did not answer on bots-1 from 2027-01-01T08:00:30.000Z to 2027-01-01T08:14:30.000Z, 14 minutes, and nobody could be told then. They work again.",
+    );
+    expect(github.issues[0]?.comments).toEqual([]);
+    expect((await report()).past[0]).toMatchObject({
+      issue: expect.stringContaining("/1"),
+    });
+    expect((await report()).past[0]?.untold).toBeUndefined();
+  });
+
+  test("not of one too short to tell", async () => {
+    const { github, bots, pass } = watched();
+    bots.up = false;
+    await pass(6);
+    bots.up = true;
+    await pass(20);
+    expect(github.issues).toEqual([]);
+  });
+
+  test("nothing in a repository that became public after its issue, neither an end nor another fault", async () => {
+    const { github, bots, pass } = watched();
+    bots.up = false;
+    await pass(12);
+    github.hidden = false;
+    bots.up = true;
+    await pass(10);
+    bots.up = false;
+    await pass(14);
+    expect(github.issues).toHaveLength(1);
+    expect(github.issues[0]?.comments).toEqual([]);
+    github.hidden = true;
+    await pass(6);
+    expect(github.issues[0]?.comments).toEqual([
+      expect.stringContaining("work again since"),
+      expect.stringContaining("does not answer again"),
+    ]);
+  });
+
+  test("in its one issue, however many newer ones are open", async () => {
+    const { github, bots, pass } = watched();
+    bots.up = false;
+    await pass(12);
+    bots.up = true;
+    await pass(4);
+    for (let number = 2; number <= 251; number++)
+      github.issues.push({
+        number,
+        title: "Another",
+        body: "Nothing of this",
+        assignee: undefined,
+        open: true,
+        comments: [],
+      });
+    bots.up = false;
+    await pass(12);
+    expect(github.issues).toHaveLength(251);
+    expect(github.issues[0]?.comments).toHaveLength(2);
+  });
+});
+
+test("the first failed look is neither a fault nor health", async () => {
+  const { bots, pass, report } = watched();
+  bots.up = false;
+  await pass(1);
+  expect(await report()).toMatchObject({ unsure: true });
+  expect((await report()).answered).toBeUndefined();
+  await pass(3);
+  expect((await report()).unsure).toBeUndefined();
+  bots.up = true;
+  await pass(4);
+  expect((await report()).unsure).toBeUndefined();
+  expect((await report()).answered).toBeDefined();
+});
+
+test("all of a look has to be answered in its time, not each request of it", async () => {
+  let ms = 0;
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      await Bun.sleep(ms);
+      return Response.json(
+        new URL(request.url).pathname === "/api/lazurio/work"
+          ? { contract: 1 }
+          : { work: [] },
+      );
+    },
+  });
+  const door = (find = 0) =>
+    botsDoor({
+      source: "github",
+      address: async () => {
+        await Bun.sleep(find);
+        return server.url.origin;
+      },
+    });
+  try {
+    expect(await door().oldestWaiting(400)).toBeUndefined();
+    ms = 250;
+    await expect(door().oldestWaiting(400)).rejects.toThrow("within 400 ms");
+    ms = 0;
+    await expect(door(600).oldestWaiting(400)).rejects.toThrow("within 400 ms");
+  } finally {
+    server.stop(true);
+  }
 });
 
 test("the settings name where and whom a fault is told, and the status says how Bots stand", async () => {

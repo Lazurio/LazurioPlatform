@@ -97,7 +97,6 @@ export function botsDoor(options: {
   /** The source's name in Bots, such as `github`. */
   source: string;
   address: () => Promise<string | null>;
-  timeoutMs?: number | undefined;
 }) {
   const base = `/api/lazurio/work/${options.source}`;
   let views = new Map<string, WorkView>();
@@ -108,6 +107,7 @@ export function botsDoor(options: {
     schema: z.ZodType<T>,
     method = "GET",
     body?: unknown,
+    signal: AbortSignal = AbortSignal.timeout(TIMEOUT_MS),
   ): Promise<T> => {
     const address = await options.address();
     if (!address)
@@ -118,7 +118,7 @@ export function botsDoor(options: {
       response = await fetch(address + path, {
         method,
         redirect: "error",
-        signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS),
+        signal,
         ...(body === undefined
           ? {}
           : {
@@ -151,8 +151,14 @@ export function botsDoor(options: {
   };
 
   /** Throws unless a server answers that takes work by this contract. Lazurio MausBot, with an intake of its own, does not. */
-  const speaks = async (): Promise<void> => {
-    const { contract } = await call("/api/lazurio/work", healthSchema);
+  const speaks = async (signal?: AbortSignal): Promise<void> => {
+    const { contract } = await call(
+      "/api/lazurio/work",
+      healthSchema,
+      "GET",
+      undefined,
+      signal,
+    );
     if (contract !== CONTRACT)
       throw new WorkRefusal(
         "failed",
@@ -201,10 +207,24 @@ export function botsDoor(options: {
   return {
     work: door,
     speaks,
-    /** When the oldest work Bots took and has not begun was handed over; throws when Bots gives no real answer. */
-    async oldestWaiting(): Promise<number | undefined> {
-      await speaks();
-      const { work } = await call(base, listSchema);
+    /** When the oldest work Bots took and has not begun was handed over; throws when all of it, finding Bots included, gave no real answer in that time. */
+    async oldestWaiting(withinMs: number): Promise<number | undefined> {
+      const signal = AbortSignal.timeout(withinMs);
+      const late = new Promise<never>((_, reject) =>
+        signal.addEventListener("abort", () =>
+          reject(
+            new WorkRefusal(
+              "unreachable",
+              `Lazurio Bots did not answer within ${withinMs} ms`,
+            ),
+          ),
+        ),
+      );
+      const asked = (async () => {
+        await speaks(signal);
+        return call(base, listSchema, "GET", undefined, signal);
+      })();
+      const { work } = await Promise.race([asked, late]);
       const waiting = work.filter(
         (view) => view.state === "queued" && !view.retries,
       );

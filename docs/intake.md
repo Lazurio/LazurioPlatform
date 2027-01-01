@@ -713,9 +713,9 @@ poll waits for it, like any other refused call. An assignment handoff that ends 
 ## Watching Bots
 
 Bots that hang or stop tell nobody. The intake watches them from outside, every
-30 seconds and apart from its polls: a real request of the contract they have to
-answer within 10 seconds, and the oldest work they took and have not begun. It
-never starts, stops or restarts them.
+30 seconds and apart from its polls: a real request of the contract, and the
+oldest work they took and have not begun. All of it, finding Bots included, has to
+be answered within 10 seconds. It never starts, stops or restarts them.
 
 - **Two faults:** no answer, and work that waits for its beginning longer than
   30 minutes. Work Bots starts again by itself at a later time does not count.
@@ -725,14 +725,19 @@ never starts, stops or restarts them.
   minutes, so an answer now and then is no recovery. The last 20 are kept.
 - **After ten minutes** one person is told, by `LAZURIO_INTAKE_ALERT`: an issue
   assigned to them in that repository. A later fault, and the end of each, is a
-  comment there as long as the issue is open; nobody but a person closes it. It is
+  comment there as long as the issue is open; nobody but a person closes it. A
+  fault that lasted as long and was over before anybody could be told is told
+  afterwards. The issue is
   found again by its marker, so neither a restart nor a lost file opens a second.
-- **Not told:** the repository is public, since the issue names the Environment;
+- **Not told:** the repository is public, asked before every write, since the issue
+  names the Environment;
   the person is the intake's own account, which GitHub tells nothing of its own
   issues; or GitHub refuses. The reason stands in the status and it is tried again
   every five minutes.
-- The watch begins with the intake, once Lazurio Bots first answered. It does not
-  watch the intake itself: that is the service manager's and the status's.
+- The watch begins with the intake, also where Bots never answered yet. Before the
+  switch a server that answers in their place is Lazurio MausBot, which it leaves
+  alone. It does not watch the intake itself: that is the service manager's and the
+  status's.
 
 ## Status
 

@@ -315,6 +315,27 @@ test("the run watches Bots beside its polls and ends with it", async () => {
   expect(watch().at).toBe(last);
 });
 
+test("the run watches Bots from its start, also such as never answered, but not Lazurio MausBot in their place", async () => {
+  const { start, paths, bots, botsData } = environment();
+  const watch = () =>
+    existsSync(paths.watch)
+      ? JSON.parse(readFileSync(paths.watch, "utf8"))
+      : undefined;
+  bots.takes = false;
+  const first = start({ watchMs: 10 });
+  await Bun.sleep(80);
+  expect(watch()).toBeUndefined();
+  first.end.abort();
+  await first.ended;
+
+  rmSync(join(botsData, "listen-url.json"));
+  const { end, ended } = start({ watchMs: 10 });
+  await until(() => watch()?.unsure);
+  expect(existsSync(paths.github)).toBe(false);
+  end.abort();
+  expect(await ended).toBe("ended");
+});
+
 describe("the switch from the intake inside Lazurio MausBot", () => {
   test.each([
     ["is there", true],

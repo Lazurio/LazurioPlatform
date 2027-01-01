@@ -17,6 +17,7 @@ export const WATCH_TOLD_MS = 10 * 60_000;
 export const WATCH_LATE_MS = 30 * 60_000;
 const RETELL_MS = 5 * 60_000;
 const PAST = 20;
+const ISSUE_PAGES = 50;
 
 export type BotsFaultKind = "no-answer" | "work-waits";
 
@@ -35,11 +36,13 @@ const reportSchema = z.object({
   answered: z.object({ at: z.number(), ms: z.number() }).optional(),
   /** Since when the oldest work Bots has not begun waits. */
   oldestWaiting: z.number().optional(),
+  /** The last look found something wrong that is not worth keeping yet: neither a fault nor health. */
+  unsure: z.boolean().optional(),
   fault: faultSchema.optional(),
   past: z.array(
     faultSchema.extend({
       until: z.number(),
-      /** Its issue does not say yet that it is over. */
+      /** Its issue does not say yet that it is over, or, without one, nobody was told of it yet though it lasted. */
       endUntold: z.boolean().optional(),
     }),
   ),
@@ -67,6 +70,10 @@ export interface WatchAlert {
 const WORDS: Readonly<Record<BotsFaultKind, string>> = {
   "no-answer": "Lazurio Bots does not answer",
   "work-waits": "Lazurio Bots takes work and does not begin it",
+};
+const PAST_WORDS: Readonly<Record<BotsFaultKind, string>> = {
+  "no-answer": "Lazurio Bots did not answer",
+  "work-waits": "Lazurio Bots took work and did not begin it",
 };
 const utc = (at: number) => new Date(at).toISOString();
 
@@ -105,17 +112,46 @@ export function issueTeller(
     return schema.parse(JSON.parse(result.stdout));
   };
   const find = async (login: string) => {
-    const open = await call(
-      `repos/${alert.repository}/issues?state=open&creator=${encodeURIComponent(login)}&per_page=100`,
-      issuesSchema,
-    );
-    return open.find(
-      (issue) => !issue.pull_request && issue.body?.startsWith(marker),
+    for (let page = 1; page <= ISSUE_PAGES; page++) {
+      const open = await call(
+        `repos/${alert.repository}/issues?state=open&creator=${encodeURIComponent(login)}&per_page=100&page=${page}`,
+        issuesSchema,
+      );
+      const found = open.find(
+        (issue) => !issue.pull_request && issue.body?.startsWith(marker),
+      );
+      if (found || open.length < 100) return found;
+    }
+    throw new Error(
+      `${alert.repository} has too many open issues to tell whether one of them is this fault's`,
     );
   };
+  /** Every write asks first: a repository may have become public since the last one, and a name of an Environment is nobody else's matter. */
+  const write = async (
+    path: string,
+    fields: Readonly<Record<string, string>>,
+  ) => {
+    const { private: hidden } = await call(
+      `repos/${alert.repository}`,
+      z.object({ private: z.boolean() }),
+    );
+    if (!hidden) throw new Error(`${alert.repository} is public`);
+    return call(`repos/${alert.repository}/${path}`, issueSchema, fields);
+  };
+  const minutes = (since: number, until: number) =>
+    Math.round((until - since) / 60_000);
   return {
-    /** Resolves with the address of the issue that says it. */
-    async began(kind: BotsFaultKind, since: number): Promise<string> {
+    /** Resolves with the address of the issue that says it; with `until`, of a fault that is over before anybody could be told. */
+    async began(
+      kind: BotsFaultKind,
+      since: number,
+      until?: number,
+    ): Promise<string> {
+      const when =
+        until === undefined
+          ? `since ${utc(since)}.`
+          : `from ${utc(since)} to ${utc(until)}, ${minutes(since, until)} minutes, and nobody could be told then. They work again. Why it happened is still open.`;
+      const what = until === undefined ? WORDS[kind] : PAST_WORDS[kind];
       const { login } = await call("user", z.object({ login: z.string() }));
       if (login.toLowerCase() === alert.person.toLowerCase())
         throw new Error(
@@ -123,49 +159,31 @@ export function issueTeller(
         );
       const known = await find(login);
       if (known) {
-        await call(
-          `repos/${alert.repository}/issues/${known.number}/comments`,
-          issueSchema,
-          {
-            body: `@${alert.person} ${WORDS[kind]} again, since ${utc(since)}.`,
-          },
-        );
+        await write(`issues/${known.number}/comments`, {
+          body: `@${alert.person} ${what} again, ${when}`,
+        });
         return known.html_url;
       }
-      // A name of an Environment is nobody else's matter.
-      const { private: hidden } = await call(
-        `repos/${alert.repository}`,
-        z.object({ private: z.boolean() }),
-      );
-      if (!hidden) throw new Error(`${alert.repository} is public`);
-      const { html_url } = await call(
-        `repos/${alert.repository}/issues`,
-        issueSchema,
-        {
-          title: `Lazurio Bots on ${environment} need a look`,
-          body: [
-            marker,
-            `@${alert.person} ${WORDS[kind]} on ${environment} since ${utc(since)}.`,
-            "",
-            "The intake of work watches Bots from outside and never restarts them. Work it has not handed over stays owed and goes on by itself once Bots work again. `lazurio intake status` in that Environment says how they stand.",
-            "",
-            "A later fault is added here as long as this issue is open.",
-          ].join("\n"),
-          "assignees[]": alert.person,
-        },
-      );
+      const { html_url } = await write("issues", {
+        title: `Lazurio Bots on ${environment} need a look`,
+        body: [
+          marker,
+          `@${alert.person} ${what} on ${environment} ${when}`,
+          "",
+          "The intake of work watches Bots from outside and never restarts them. Work it has not handed over stays owed and goes on by itself once Bots work again. `lazurio intake status` in that Environment says how they stand.",
+          "",
+          "A later fault is added here as long as this issue is open.",
+        ].join("\n"),
+        "assignees[]": alert.person,
+      });
       return html_url;
     },
     async ended(issue: string, since: number, until: number): Promise<void> {
       const number = /\/issues\/(\d+)$/.exec(issue)?.[1];
       if (!number) return;
-      await call(
-        `repos/${alert.repository}/issues/${number}/comments`,
-        issueSchema,
-        {
-          body: `Lazurio Bots work again since ${utc(until)}, after ${Math.round((until - since) / 60_000)} minutes. Why it happened is still open.`,
-        },
-      );
+      await write(`issues/${number}/comments`, {
+        body: `Lazurio Bots work again since ${utc(until)}, after ${minutes(since, until)} minutes. Why it happened is still open.`,
+      });
     },
   };
 }
@@ -182,8 +200,8 @@ export class BotsWatch {
   constructor(
     private readonly options: {
       file: string;
-      /** A real answer of Bots; resolves with when the oldest work it has not begun was handed over. */
-      ask: () => Promise<number | undefined>;
+      /** A real answer of Bots; resolves with when the oldest work it has not begun was handed over, and with null while it is not Bots' turn here yet. */
+      ask: () => Promise<number | undefined | null>;
       tell?: ReturnType<typeof issueTeller> | undefined;
       log: (line: string) => void;
       now?: (() => number) | undefined;
@@ -204,7 +222,12 @@ export class BotsWatch {
     let since = began;
     let waiting: number | undefined;
     try {
-      waiting = await this.options.ask();
+      const answer = await this.options.ask();
+      if (answer === null && !this.report.fault) {
+        this.wrong = undefined;
+        return;
+      }
+      waiting = answer ?? undefined;
       const at = this.now();
       this.report.answered = { at, ms: at - began };
       if (waiting !== undefined && at - waiting >= WATCH_LATE_MS) {
@@ -240,6 +263,8 @@ export class BotsWatch {
         `[bots-watch] ${WORDS[this.wrong.kind]} since ${utc(this.wrong.since)}`,
       );
     }
+    if (this.wrong && !this.report.fault) this.report.unsure = true;
+    else delete this.report.unsure;
     await this.tell(now);
     this.report.at = now;
     await this.write();
@@ -251,8 +276,11 @@ export class BotsWatch {
     const { fault } = this.report;
     if (!fault) return;
     delete this.report.fault;
+    const owed =
+      fault.issue !== undefined ||
+      (this.options.tell !== undefined && until - fault.since >= WATCH_TOLD_MS);
     this.report.past = [
-      { ...fault, until, ...(fault.issue ? { endUntold: true } : {}) },
+      { ...fault, until, ...(owed ? { endUntold: true } : {}) },
       ...this.report.past,
     ].slice(0, PAST);
     this.triedAt = Number.NEGATIVE_INFINITY;
@@ -267,9 +295,13 @@ export class BotsWatch {
     if (!tell || now - this.triedAt < RETELL_MS) return;
     try {
       for (const past of this.report.past) {
-        if (!past.endUntold || !past.issue) continue;
+        if (!past.endUntold) continue;
         this.triedAt = now;
-        await tell.ended(past.issue, past.since, past.until);
+        if (past.issue) await tell.ended(past.issue, past.since, past.until);
+        else {
+          past.issue = await tell.began(past.kind, past.since, past.until);
+          delete past.untold;
+        }
         delete past.endUntold;
         this.triedAt = Number.NEGATIVE_INFINITY;
       }

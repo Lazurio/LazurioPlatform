@@ -14,14 +14,18 @@ export function BotsRow() {
   const locale = useLanguage();
   const bots = useReading(botsAtom);
   if (bots.state !== "read" || !bots.value.watched) return null;
-  const { fault } = bots.value;
+  const { fault, unsure } = bots.value;
   const title = gt`Lazurio Bots`;
   if (fault === null)
     return (
       <SettingsSection title={title}>
         <SettingsRow
-          title={gt`Working`}
-          description={gt`The bots answer and begin the work they are given.`}
+          title={unsure ? gt`Being checked` : gt`Working`}
+          description={
+            unsure
+              ? gt`The last check found something wrong. Another one follows in a moment.`
+              : gt`The bots answer and begin the work they are given.`
+          }
         />
       </SettingsSection>
     );

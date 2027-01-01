@@ -10,6 +10,8 @@ export type BotsAnswer =
   | Readonly<{ watched: false }>
   | Readonly<{
       watched: true;
+      /** The last look found something wrong, too short a time ago to call it a fault. */
+      unsure: boolean;
       fault: Readonly<{
         kind: "no-answer" | "work-waits";
         since: number;
@@ -29,6 +31,9 @@ export function botsAnswer(
   const { fault } = report;
   return {
     watched: true,
+    unsure:
+      fault === undefined &&
+      (report.unsure === true || report.answered === undefined),
     fault: fault
       ? { kind: fault.kind, since: fault.since, issue: fault.issue ?? null }
       : null,
@@ -38,10 +43,10 @@ export function botsAnswer(
 /** The route's answer as the page takes it; anything else is no answer. */
 export function parseBotsAnswer(value: unknown): BotsAnswer | null {
   if (typeof value !== "object" || value === null) return null;
-  const { watched, fault } = value as Record<string, unknown>;
+  const { watched, unsure, fault } = value as Record<string, unknown>;
   if (watched === false) return { watched };
-  if (watched !== true) return null;
-  if (fault === null) return { watched, fault };
+  if (watched !== true || typeof unsure !== "boolean") return null;
+  if (fault === null) return { watched, unsure, fault };
   if (typeof fault !== "object" || fault === undefined) return null;
   const { kind, since, issue } = fault as Record<string, unknown>;
   if (
@@ -54,5 +59,5 @@ export function parseBotsAnswer(value: unknown): BotsAnswer | null {
     )
   )
     return null;
-  return { watched, fault: { kind, since, issue } };
+  return { watched, unsure, fault: { kind, since, issue } };
 }

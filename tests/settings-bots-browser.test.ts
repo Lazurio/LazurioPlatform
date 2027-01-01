@@ -26,10 +26,13 @@ const issue = "https://github.com/acme/root/issues/1";
 
 test("only a watch that still looks says how Bots stand, and the page takes exactly its answer", () => {
   const report: BotsWatchReport = { version: 1, at: since, past: [] };
+  const well = { ...report, answered: { at: since, ms: 5 } };
   const answers = [
     botsAnswer(null, since),
     botsAnswer(report, since + 4 * 60_000),
-    botsAnswer(report, since + 60_000),
+    botsAnswer(report, since),
+    botsAnswer({ ...well, unsure: true }, since),
+    botsAnswer(well, since + 60_000),
     botsAnswer({ ...report, fault: { kind: "work-waits", since } }, since),
     botsAnswer(
       { ...report, fault: { kind: "no-answer", since, issue } },
@@ -39,20 +42,40 @@ test("only a watch that still looks says how Bots stand, and the page takes exac
   expect(answers).toEqual([
     { watched: false },
     { watched: false },
-    { watched: true, fault: null },
-    { watched: true, fault: { kind: "work-waits", since, issue: null } },
-    { watched: true, fault: { kind: "no-answer", since, issue } },
+    { watched: true, unsure: true, fault: null },
+    { watched: true, unsure: true, fault: null },
+    { watched: true, unsure: false, fault: null },
+    {
+      watched: true,
+      unsure: false,
+      fault: { kind: "work-waits", since, issue: null },
+    },
+    {
+      watched: true,
+      unsure: false,
+      fault: { kind: "no-answer", since, issue },
+    },
   ]);
   for (const answer of answers)
     expect(parseBotsAnswer(JSON.parse(JSON.stringify(answer)))).toEqual(answer);
   for (const wrong of [
     null,
     {},
-    { watched: true },
-    { watched: true, fault: { kind: "other", since, issue: null } },
-    { watched: true, fault: { kind: "no-answer", since: "x", issue: null } },
+    { watched: true, unsure: false },
+    { watched: true, fault: null },
     {
       watched: true,
+      unsure: false,
+      fault: { kind: "other", since, issue: null },
+    },
+    {
+      watched: true,
+      unsure: false,
+      fault: { kind: "no-answer", since: "x", issue: null },
+    },
+    {
+      watched: true,
+      unsure: false,
       fault: { kind: "no-answer", since, issue: "javascript:alert(1)" },
     },
   ])
@@ -84,15 +107,24 @@ test.skipIf(!chatBrowserRuns)(
         part === "" ? shown === "" : String(shown).includes(part),
       );
     };
-    await shows({ watched: true, fault: null }, "V pořádku");
+    await shows({ watched: true, unsure: true, fault: null }, "Ověřuje se");
+    await shows({ watched: true, unsure: false, fault: null }, "V pořádku");
     expect(await it.chat.frame(`${section}.querySelector('a')`)).toBeNull();
     await shows(
-      { watched: true, fault: { kind: "work-waits", since, issue: null } },
+      {
+        watched: true,
+        unsure: false,
+        fault: { kind: "work-waits", since, issue: null },
+      },
       "Boti nezačínají zadanou práci",
     );
     expect(await text()).toContain("řekněte to tomu, kdo se o toto Prostředí");
     await shows(
-      { watched: true, fault: { kind: "no-answer", since, issue } },
+      {
+        watched: true,
+        unsure: false,
+        fault: { kind: "no-answer", since, issue },
+      },
       "Boti neodpovídají",
     );
     expect(await text()).toMatch(/Od 1\. 1\. 2027.*Nová práce počká/);

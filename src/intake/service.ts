@@ -15,6 +15,7 @@ import {
 } from "./github/intake";
 import type { IntakePaths, IntakeSettings } from "./settings";
 import { BotsWatch, issueTeller } from "./watch";
+import { WorkRefusal } from "./work";
 
 // One run of the intake (`lazurio intake run`, the unit's process): at most
 // one in an Environment, until it is asked to end or the installed Lazurio is a
@@ -148,17 +149,32 @@ export async function runIntake(input: {
       log(`[intake] the status could not be written: ${String(error)}`),
     );
   const lock = await lockIntake(paths.lock);
+  const watched = new AbortController();
+  let watching: Promise<void> | undefined;
   try {
     await report({ waits: "for its first look" });
-    const {
-      work,
-      speaks,
-      oldestWaiting: _,
-      ...runs
-    } = botsDoor({
+    const { work, speaks, oldestWaiting, ...runs } = botsDoor({
       source: "github",
       address: () => botsAddress(settings.botsData),
     });
+    const gh = input.gh ?? spawnGh(settings.github.ghPath);
+    // From the first moment: Bots that never answered are down too.
+    watching = new BotsWatch({
+      file: paths.watch,
+      ask: () =>
+        oldestWaiting(WATCH_TIMEOUT_MS).catch((error: unknown) => {
+          // Before the switch another server may stand in its place, Lazurio MausBot with an intake of its own.
+          if (
+            error instanceof WorkRefusal &&
+            error.code !== "unreachable" &&
+            !existsSync(paths.github)
+          )
+            return null;
+          throw error;
+        }),
+      tell: settings.alert ? issueTeller(gh, settings.alert) : undefined,
+      log,
+    }).run(watched.signal, input.watchMs);
     while (!existsSync(paths.github)) {
       const waits = await speaks().then(
         () => null,
@@ -175,18 +191,6 @@ export async function runIntake(input: {
       if (await replaced()) return "newer";
     }
     const { promise, resolve } = Promise.withResolvers<"ended" | "newer">();
-    const gh = input.gh ?? spawnGh(settings.github.ghPath);
-    const watched = new AbortController();
-    const watch = new BotsWatch({
-      file: paths.watch,
-      ask: botsDoor({
-        source: "github",
-        address: () => botsAddress(settings.botsData),
-        timeoutMs: WATCH_TIMEOUT_MS,
-      }).oldestWaiting,
-      tell: settings.alert ? issueTeller(gh, settings.alert) : undefined,
-      log,
-    });
     const intake = new GithubIntake({
       config: settings.github,
       gh,
@@ -213,18 +217,17 @@ export async function runIntake(input: {
     intake.start(input.firstPollMs);
     // The timer between two polls does not keep a process alive; this does.
     const alive = setInterval(() => {}, 60_000);
-    const watching = watch.run(watched.signal, input.watchMs);
     try {
       return await promise;
     } finally {
       clearInterval(alive);
-      watched.abort();
-      await watching;
       intake.stop();
       // A poll under way is let finish: what it hands over is then on record.
       await intake.settled();
     }
   } finally {
+    watched.abort();
+    await watching;
     await lock.close();
   }
 }
