@@ -582,6 +582,23 @@
   "33eb4434a3fe2fdc": "Messages to people",
   "74908b24399b3ed6": "Approve before sending",
   "d253b9898166cedc": "Change",
+  "64c7b56e8586eb9c": "Lazurio Bots",
+  "f5655e9e3559a718": "Working",
+  "0cda17de39a24417": "The bots answer and begin the work they are given.",
+  "7835c01c8862b697": "The bots do not answer",
+  "c26a19251d241604": "The bots do not begin their work",
+  "c7ebadac70baa5a9": [
+    "Since ",
+    [
+      "time"
+    ],
+    "."
+  ],
+  "fbf4d1215a161f32": "New work waits and goes on by itself once they answer again.",
+  "d7af434c8bfa05dc": "What they took waits, and nothing of it is lost.",
+  "58295bf1ced12d44": "If it lasts, tell the person who looks after this Environment.",
+  "e4a2762a03846bf7": "The person who looks after them was told.",
+  "03ec711b0bd99f32": "Open on GitHub",
   "cdb116b848f63a2f": "How Buddy writes your name:",
   "6b24a7fed87fd7d7": "The same holds for Buddy.",
   "f80e67235e262e8c": "Your instructions for agents",

@@ -720,7 +720,8 @@ never starts, stops or restarts them.
 - **Two faults:** no answer, and work that waits for its beginning longer than
   30 minutes. Work Bots starts again by itself at a later time does not count.
 - **After two minutes** a fault is on the disk (`watch.json` beside the record)
-  and `lazurio intake status` shows it. It is over once nothing was wrong for two
+  and `lazurio intake status` shows it, and so do Settings → Environment in Chat
+  (`GET /api/bots`), which say nothing of Bots where nobody watches them. It is over once nothing was wrong for two
   minutes, so an answer now and then is no recovery. The last 20 are kept.
 - **After ten minutes** one person is told, by `LAZURIO_INTAKE_ALERT`: an issue
   assigned to them in that repository. A later fault, and the end of each, is a
