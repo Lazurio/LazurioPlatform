@@ -97,6 +97,7 @@ import {
   teamNotes,
   type WorkLive,
 } from "./recovery";
+import { afterVerdict, movedOn, resultOnGithub, type Waiting } from "./result";
 import {
   ACTIVE_RUN,
   attemptKey,
@@ -179,6 +180,7 @@ export const INTAKE_OUTCOMES = [
   "needs_human_approval",
   "ignored",
   "needs_recovery",
+  "concluded",
   "notified",
   "approved",
   "rejected",
@@ -230,6 +232,25 @@ const stateSchema = z.object({
   stops: z.record(z.string(), z.string()).optional(),
   /** Runs that had not begun when Bots last said how they stand, so an outage does not make them look begun. */
   queued: z.array(z.string()).optional(),
+  /** On whom each open `owner/repo#n` waits after the account's work. */
+  waiting: z
+    .record(
+      z.string(),
+      z.object({
+        kind: z.enum([
+          "approved",
+          "changes-requested",
+          "commented",
+          "handed-over",
+          "blocked",
+          "needs-person",
+        ]),
+        on: z.array(z.string()),
+        url: z.string().optional(),
+        since: z.number(),
+      }),
+    )
+    .optional(),
   /** How each run ended, for as long as a record names it: Bots forgets a run sooner. */
   ends: z
     .record(
@@ -299,6 +320,8 @@ export interface GithubIntakeStatus {
   faults: Record<string, string>;
   /** Why each `owner/repo#n` whose request had to be answered could not be told. */
   unanswered: Record<string, string>;
+  /** On whom each open `owner/repo#n` the account has dealt with waits, with what result and since when. */
+  waiting: Record<string, Waiting>;
   /** Minutes since the oldest open review obligation was first handed over, as of the last poll; null when none is open. */
   oldestOwed: number | null;
   /** Run attempts that waited for this account's deployment approval, by their latest outcome. */
@@ -383,6 +406,11 @@ type Deferred = {
 
 const sameLogin = (a: string | undefined | null, b: string) =>
   Boolean(a) && a?.toLowerCase() === b.toLowerCase();
+const peopleOf = (pr: Pull) => ({
+  author: pr.user?.login ?? "",
+  assignees: pr.assignees ?? [],
+  reviewers: pr.requested_reviewers ?? [],
+});
 /** The state in which this poll stopped handing work over. */
 const refusedBy = (deferred: readonly Deferred[]): string | undefined =>
   deferred.find((entry) => entry.state !== "needs_recovery")?.state;
@@ -525,6 +553,7 @@ export class GithubIntake {
       unanswered: Object.fromEntries(
         [...this.unanswered].map(([pull, { why }]) => [pull, why]),
       ),
+      waiting: { ...this.state.waiting },
       oldestOwed: this.current.oldestOwed,
       deployments: this.deploymentCounts(),
       recent,
@@ -727,6 +756,10 @@ export class GithubIntake {
       );
       for (const pull of this.unanswered.keys())
         if (!open.has(pull)) this.unanswered.delete(pull);
+      if (!closed && this.state.waiting)
+        this.state.waiting = Object.fromEntries(
+          Object.entries(this.state.waiting).filter(([pull]) => open.has(pull)),
+        );
     }
     if (closed) {
       // How the work stands is unknown until Bots says it; what the last poll knew stays.
@@ -1034,7 +1067,19 @@ export class GithubIntake {
           account: { login: account, id: this.accountId },
           requestedReviewers: pr.requested_reviewers ?? [],
         });
+        const people = peopleOf(pr);
+        const self = { login: account, id: this.accountId };
+        if (plan.action === "deliver") this.waitsOnNobody(repo, number);
         if (plan.action === "answered") {
+          const left = this.config.qaAccountId
+            ? undefined
+            : afterVerdict(await reviews(), head, self, people);
+          if (left)
+            this.waitsOn(
+              repo,
+              number,
+              movedOn(left, await reviews(), head, self, people),
+            );
           this.recordOnce({
             key: answeredKey(this.state.records, repo, number, head),
             kind: "review",
@@ -1044,6 +1089,17 @@ export class GithubIntake {
             headSha: head,
             reason: plan.reason,
           });
+        } else if (
+          plan.action === "covered" &&
+          this.latestRecord(plan.record.key)?.outcome === "concluded"
+        ) {
+          const left = this.state.waiting?.[repoKey(repo, number)];
+          if (left)
+            this.waitsOn(
+              repo,
+              number,
+              movedOn(left, await reviews(), head, self, people),
+            );
         } else if (plan.action === "covered") {
           const receipt = this.receipt(plan.record.runId);
           if (
@@ -1244,6 +1300,15 @@ export class GithubIntake {
     const head = pr.head.sha;
     const attempt = attemptOf(record.key);
     this.remember(record.runId, receipt);
+    const delivered =
+      this.state.records.find((entry) => entry.key === record.key) ?? record;
+    if (
+      await this.conclude(record, receipt, pr, account, work.reviews, {
+        notesFloor: delivered.notesFloor,
+        deliveredAt: delivered.at,
+      })
+    )
+      return true;
     const faultAt = (run: string | undefined) => {
       const end = run === undefined ? null : this.runState(run);
       const cause = faultOf(end);
@@ -1259,8 +1324,6 @@ export class GithubIntake {
       made,
       this.config.reviewAttempts ?? INTAKE_DEFAULTS.reviewAttempts,
     );
-    const delivered =
-      this.state.records.find((entry) => entry.key === record.key) ?? record;
     const notes =
       this.notes.get(`${record.key}|${record.runId}`) ??
       (await this.readNotes(work, {
@@ -1339,6 +1402,7 @@ export class GithubIntake {
       ? `No QA report for this head after ${attempt} attempts. Check worker receipts and the test station.`
       : `Native review run ${receipt?.status ?? "unavailable"} (${categories.at(-1)}) after ${made} of ${attempts} attempts; no current-head GitHub verdict. Inspect worker/delegation receipts before recovering this review.`;
     this.recovery(record, work.deferred, reason, attempt);
+    this.needsPerson(repo, number, blocked?.url);
     const body = recoveryNotice(
       head,
       this.config.persona ?? bot.name.trim(),
@@ -1369,6 +1433,69 @@ export class GithubIntake {
     return true;
   }
 
+  /** Records the result a run claims once GitHub shows it: the work is done and waits on whoever the result names. */
+  private async conclude(
+    record: IntakeRecord,
+    receipt: RunReceipt | null,
+    pr: Pull,
+    account: string,
+    reviews: () => Promise<z.output<typeof reviewsSchema>>,
+    attempt: AttemptFloor,
+  ): Promise<boolean> {
+    const { repository: repo, number } = record;
+    if (this.config.qaAccountId) return false;
+    const result = await resultOnGithub(
+      receipt,
+      { repository: repo, number, head: pr.head.sha, ...peopleOf(pr) },
+      { login: account, id: this.accountId },
+      attempt,
+      {
+        reviews,
+        comments: () =>
+          this.pages(
+            `repos/${repo}/issues/${number}/comments?since=${new Date(attempt.deliveredAt - 60_000).toISOString()}`,
+            commentsSchema,
+          ),
+        canWrite: (login) => this.canWrite(repo, login),
+      },
+    );
+    if (!result) return false;
+    this.waitsOn(repo, number, result);
+    this.record({
+      ...record,
+      outcome: "concluded",
+      reason: `${result.kind}, next is ${result.on.join(", ")}: ${result.url}`,
+    });
+    this.log(
+      `[github-intake] ${repo}#${number} at ${pr.head.sha.slice(0, 12)}: run ${record.runId} ended with ${result.kind}; next is ${result.on.join(", ")}`,
+    );
+    return true;
+  }
+
+  private waitsOn(repo: string, number: number, waiting: Waiting): void {
+    this.state.waiting = {
+      ...this.state.waiting,
+      [repoKey(repo, number)]: waiting,
+    };
+  }
+
+  private waitsOnNobody(repo: string, number: number): void {
+    if (!this.state.waiting) return;
+    const { [repoKey(repo, number)]: _, ...left } = this.state.waiting;
+    this.state.waiting = left;
+  }
+
+  private needsPerson(repo: string, number: number, url?: string): void {
+    const known = this.state.waiting?.[repoKey(repo, number)];
+    if (known?.kind === "needs-person") return;
+    this.waitsOn(repo, number, {
+      kind: "needs-person",
+      on: this.config.escalate ? [this.config.escalate] : [],
+      ...(url ? { url } : {}),
+      since: this.now(),
+    });
+  }
+
   /** A new request for a head whose last run ended without a verdict: its event says how that run ended and what it left, like a later attempt's. */
   private async unfinished(
     pr: z.output<typeof pullSchema>,
@@ -1382,6 +1509,7 @@ export class GithubIntake {
       : lastHandedOver(this.state.records, repo, number, pr.head.sha);
     if (
       !ended ||
+      this.latestRecord(ended.last.key)?.outcome === "concluded" ||
       hasVerdict(await reviews(), account, pr.head.sha, ended.delivered.at)
     )
       return {};
@@ -1602,12 +1730,27 @@ export class GithubIntake {
       head,
       HANDED_OVER,
     );
+    if (prior?.outcome === "concluded") return true;
     if (prior && HANDED_OVER.includes(prior.outcome)) {
       const receipt = this.receipt(prior.runId);
       if (
         this.options.runState &&
         !["queued", "running", "waiting"].includes(receipt?.status ?? "")
       ) {
+        const handed =
+          this.state.records.find((entry) => entry.key === prior.key) ?? prior;
+        if (
+          await this.conclude(
+            prior,
+            receipt,
+            pr,
+            account,
+            this.headReads(repo, number, head).reviews,
+            { deliveredAt: handed.at },
+          )
+        )
+          return true;
+        this.needsPerson(repo, number);
         this.recovery(
           prior,
           deferred,
@@ -2159,6 +2302,7 @@ export class GithubIntake {
       });
       return false;
     }
+    this.waitsOnNobody(work.repository, work.number);
     const outcome: IntakeOutcome = result.duplicate ? "duplicate" : "delivered";
     // Handed over is not begun: that is for the next reading of Bots to say.
     if (this.options.runState)

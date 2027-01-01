@@ -46,6 +46,7 @@ import {
   blockedMarker,
   type RunReceipt,
 } from "../../src/intake/github/recovery";
+import { addressed } from "../../src/intake/github/result";
 import { ownerApprovalMarker } from "../../src/intake/github/review";
 import { searchPullRequests } from "../../src/intake/github/search";
 import {
@@ -473,6 +474,7 @@ class FakeGitHub {
               state: review.state,
               submitted_at: review.at,
               body: review.body ?? "",
+              html_url: `https://github.test/${pr.repo}/pull/${pr.number}#pullrequestreview-${i + 1}`,
             })),
           ),
         );
@@ -6329,4 +6331,277 @@ describe("GitHub intake: every request is begun or answered within 15 minutes", 
       }
     });
   }
+});
+
+// ── a run ends with a result ───────────────────────────────────────────────
+
+describe("GitHub intake: a run ends with a result that names who is next", () => {
+  const MINUTE = 60_000;
+  const AT = "https://github.com/acme/app/pull/7";
+  function open(config: Partial<GithubIntakeConfig> = {}) {
+    const h = harness({ reviewAttempts: 2, escalate: "steward", ...config });
+    h.github.permissions.set("acme/app:mary", "admin");
+    h.github.permissions.set("acme/app:alice", "admin");
+    const options = {
+      ...h.intakeOptions,
+      runState: (id: string) => h.runs.get(id) ?? null,
+    };
+    const pr = h.github.pr({ repo: "acme/app", number: 7 });
+    return {
+      ...h,
+      options,
+      /** Every poll after a restart, so what it knows is on the disk. */
+      poll: () => new GithubIntake(options).pollOnce(),
+      pr,
+      end: (run: string, kind?: string, url?: string) =>
+        h.runs.set(run, {
+          status: "completed",
+          finishedAt: h.github.now,
+          ...(kind ? { result: { kind, url } } : {}),
+        }),
+      said: (body: string) =>
+        `${AT}#issuecomment-${h.github.comment(pr, "henry-bot", body).id}`,
+      reviewed: (body: string) => {
+        h.github.review(pr, "henry-bot", "COMMENTED", body);
+        return `${AT}#pullrequestreview-${pr.reviews.length}`;
+      },
+      later: async () => {
+        for (let hour = 0; hour < 3; hour++) {
+          h.github.advance(45 * MINUTE);
+          await new GithubIntake(options).pollOnce();
+        }
+      },
+      mine: () => pr.comments.filter((c) => c.user === "henry-bot").length,
+      waiting: () => new GithubIntake(options).status().waiting["acme/app#7"],
+    };
+  }
+
+  it("takes a handover to an independent person for the end, where it used to try again and tell that no review comes", async () => {
+    const t = open();
+    t.github.request(t.pr, "henry-bot");
+    t.github.request(t.pr, "mary");
+    await t.poll();
+    const url = t.said(
+      `@mary Please review the exact head \`${HEAD_A}\`. I hand it to you because the change touches how this team's own decisions are checked; the request for your review is open.`,
+    );
+    t.end("run-1", "handed-over", url);
+    await t.poll();
+    await t.later();
+    expect(t.queued).toHaveLength(1);
+    expect(t.mine()).toBe(1);
+    expect(t.waiting()).toEqual({
+      kind: "handed-over",
+      on: ["mary"],
+      url,
+      since: Date.parse(t.pr.comments[0]?.at ?? ""),
+    });
+    expect(new GithubIntake(t.options).status().recent[0]).toMatchObject({
+      outcome: "concluded",
+      headSha: HEAD_A,
+    });
+
+    // The person decides: now the author is next.
+    t.github.review(t.pr, "mary", "CHANGES_REQUESTED");
+    await t.later();
+    expect(t.waiting()).toMatchObject({
+      kind: "changes-requested",
+      on: ["alice"],
+    });
+    // A new head is new work and waits on nobody.
+    t.github.push(t.pr, HEAD_B);
+    await t.poll();
+    expect(t.events().map((event) => event.head_sha)).toEqual([HEAD_A, HEAD_B]);
+    expect(t.events()[1]?.previous_attempt).toBeUndefined();
+    expect(t.waiting()).toBeUndefined();
+  });
+
+  it("takes a finished review submitted as a comment for the end when it names who is next", async () => {
+    const t = open();
+    t.github.request(t.pr, "henry-bot");
+    await t.poll();
+    const url = t.reviewed(
+      "**Blocking:** the sentence reads as a general rule.\n\nThis account does not approve rules of its own team. @mary, as the independent Owner, has to judge the exact head once the finding is settled.",
+    );
+    t.end("run-1", "commented", url);
+    await t.later();
+    expect(t.queued).toHaveLength(1);
+    expect(t.mine()).toBe(0);
+    expect(t.waiting()).toMatchObject({ kind: "commented", on: ["mary"], url });
+  });
+
+  it("takes neither a review nor a comment that leaves open who is next for a result: once more, then a person", async () => {
+    const t = open();
+    t.github.request(t.pr, "henry-bot");
+    await t.poll();
+    const url = t.reviewed(
+      "The earlier finding is fixed, no other blocking one. This account does not approve it; an independent approval by an Owner stays necessary, the request is made.",
+    );
+    t.end("run-1", "commented", url);
+    await t.later();
+    expect(t.queued).toHaveLength(2);
+    expect(t.events()[1]?.previous_attempt).toMatchObject({
+      unconfirmed_result: { kind: "commented", url },
+    });
+    t.end("run-2", "handed-over", t.said(`${HEAD_A}: an Owner is next.`));
+    await t.later();
+    expect(t.queued).toHaveLength(2);
+    expect(t.pr.comments.at(-1)?.body).toContain("ended without a verdict");
+    expect(t.waiting()).toMatchObject({
+      kind: "needs-person",
+      on: ["steward"],
+    });
+  });
+
+  it("takes a blocker with a name for the end without a comment of its own", async () => {
+    const t = open();
+    t.github.request(t.pr, "henry-bot");
+    await t.poll();
+    const url = t.said(
+      `${blockedMarker(HEAD_A)}\n@mary has to give this account access to the design files.`,
+    );
+    t.end("run-1", "blocked", url);
+    await t.later();
+    expect(t.queued).toHaveLength(1);
+    expect(t.mine()).toBe(1);
+    expect(t.waiting()).toMatchObject({ kind: "blocked", on: ["mary"] });
+  });
+
+  it("believes no claim GitHub does not bear out", async () => {
+    const stranger = `@stranger Please review ${HEAD_A}.`;
+    const fine = `@mary Please review ${HEAD_A}.`;
+    const claims: Array<
+      [string, (t: ReturnType<typeof open>) => [string, string]]
+    > = [
+      ["no such comment", () => ["handed-over", `${AT}#issuecomment-999`]],
+      [
+        "another pull request",
+        (t) => ["handed-over", t.said(fine).replace("/7#", "/8#")],
+      ],
+      [
+        "somebody else's comment",
+        (t) => [
+          "handed-over",
+          `${AT}#issuecomment-${t.github.comment(t.pr, "alice", fine).id}`,
+        ],
+      ],
+      ["a person without access", (t) => ["handed-over", t.said(stranger)]],
+      [
+        "another head",
+        (t) => ["handed-over", t.said(`@mary Please review ${HEAD_B}.`)],
+      ],
+      ["an unknown kind", (t) => ["done", t.said(fine)]],
+      ["an approval nobody gave", (t) => ["approved", t.said(fine)]],
+      [
+        "a blocker that passes by itself",
+        (t) => [
+          "blocked",
+          t.said(
+            `${blockedMarker(HEAD_A)}\n<!-- lazurio-review: retryable head=${HEAD_A} -->\n@mary checks still run.`,
+          ),
+        ],
+      ],
+      [
+        "a mention in a quote and in code",
+        (t) => [
+          "handed-over",
+          t.said(`> @mary wrote this\n\n\`@mary\` ${HEAD_A}`),
+        ],
+      ],
+    ];
+    for (const [name, claim] of claims) {
+      const t = open();
+      t.github.request(t.pr, "henry-bot");
+      await t.poll();
+      t.end("run-1", ...claim(t));
+      t.github.advance(20 * MINUTE);
+      await t.poll();
+      expect([name, t.queued.length]).toEqual([name, 2]);
+    }
+  });
+
+  it("does not take a comment an earlier run left for the result of this one", async () => {
+    const t = open();
+    t.github.request(t.pr, "henry-bot");
+    await t.poll();
+    const url = t.said(`@mary Please review ${HEAD_A}.`);
+    t.end("run-1", "handed-over", url);
+    await t.later();
+    t.github.request(t.pr, "henry-bot");
+    await t.poll();
+    expect(t.queued).toHaveLength(2);
+    expect(t.events()[1]?.previous_attempt).toBeUndefined();
+    t.end("run-2", "handed-over", url);
+    t.github.advance(20 * MINUTE);
+    await t.poll();
+    expect(t.queued).toHaveLength(3);
+  });
+
+  it("shows on whom the account's own verdicts leave a pull request", async () => {
+    for (const [verdict, body, assignee, kind, on] of [
+      ["CHANGES_REQUESTED", "", "mary", "changes-requested", "alice"],
+      ["APPROVED", "", "mary", "approved", "mary"],
+      ["APPROVED", "", undefined, "approved", "alice"],
+      [
+        "COMMENTED",
+        `${ownerApprovalMarker(HEAD_A)}\nReviewed, waiting for @mary.`,
+        undefined,
+        "commented",
+        "mary",
+      ],
+    ] as const) {
+      const t = open();
+      if (assignee) t.pr.assignees.push(assignee);
+      t.github.request(t.pr, "henry-bot");
+      await t.poll();
+      t.github.review(t.pr, "henry-bot", verdict, body);
+      t.end("run-1");
+      await t.later();
+      expect(t.queued).toHaveLength(1);
+      expect(t.waiting()).toMatchObject({
+        kind,
+        on: [on],
+        since: Date.parse(t.pr.reviews[0]?.at ?? ""),
+      });
+      t.github.change(t.pr, (p) => {
+        p.open = false;
+      });
+      await t.later();
+      expect(t.waiting()).toBeUndefined();
+    }
+  });
+
+  it("ends a completion handed over by assignment with a handover, without a recovery", async () => {
+    const t = open({ assignmentHandoff: true });
+    t.github.review(t.pr, "henry-bot", "APPROVED");
+    t.github.assign(t.pr, "henry-bot");
+    await t.poll();
+    expect(t.events()[0]?.reason).toBe("assignment_handoff");
+    t.github.advance(10 * MINUTE);
+    t.end(
+      "run-1",
+      "handed-over",
+      t.said(`@mary The merge of ${HEAD_A} is an Owner's.`),
+    );
+    await t.later();
+    expect(t.queued).toHaveLength(1);
+    expect(t.mine()).toBe(1);
+    expect(new GithubIntake(t.options).status()).toMatchObject({
+      needsRecovery: 0,
+      waiting: { "acme/app#7": { kind: "handed-over", on: ["mary"] } },
+    });
+  });
+
+  it("reads whom a text addresses", () => {
+    expect(
+      addressed(
+        "@mary and @Mary, (@al-ice) a@b.cz @acme/owners @henry-bot\n```\n@code\n```\n`@inline` <!-- @hidden -->\n> @quoted\n@last.",
+        "henry-bot",
+      ),
+    ).toEqual(["mary", "al-ice", "last"]);
+    expect(addressed("~~~\n@never closed", "henry-bot")).toEqual([]);
+  });
+
+  it("tells the instructions the line that names the result", () => {
+    expect(INTAKE_INSTRUCTIONS).toContain("LAZURIO-RESULT KIND URL");
+  });
 });

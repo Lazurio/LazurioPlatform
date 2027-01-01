@@ -164,6 +164,12 @@ function statusText(value: Awaited<ReturnType<typeof status>>): string {
       lines.push(
         `Requests it could not answer: ${untold.map(([pull, why]) => `${pull} (${why})`).join(", ")}.`,
       );
+    for (const [pull, { kind, on, since }] of Object.entries(
+      github.waiting ?? {},
+    ))
+      lines.push(
+        `${pull} (${kind}) waits on ${on.length ? on.join(", ") : "the person responsible for the bots"} since ${new Date(since).toISOString()}.`,
+      );
     if (github.needsRecovery)
       lines.push(`${github.needsRecovery} pull requests need a person.`);
   }

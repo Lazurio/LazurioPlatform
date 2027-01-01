@@ -22,6 +22,8 @@ export interface RunReceipt {
   asked?: unknown | undefined;
   error?: string | undefined;
   output?: string | undefined;
+  /** What the bot's last message names as its result: a claim, checked on GitHub (./result.ts). */
+  result?: { kind: string; url?: string | undefined } | undefined;
   /** Why it ended without the bot's own end, in Bots' fixed words (lazurio/work.md). */
   cause?: string | undefined;
 }
@@ -406,6 +408,14 @@ export function previousAttempt(
       ? new Date(run.finishedAt).toISOString()
       : null,
     error: run?.error?.slice(0, 500) ?? null,
+    ...(run?.result
+      ? {
+          unconfirmed_result: {
+            kind: run.result.kind,
+            url: run.result.url ?? null,
+          },
+        }
+      : {}),
     report: run?.output?.trim().slice(0, REVIEW_NOTE_CHARS) || null,
     progress_comment: progress
       ? {
