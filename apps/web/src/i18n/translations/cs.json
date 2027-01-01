@@ -606,6 +606,25 @@
   "33eb4434a3fe2fdc": "Zprávy lidem",
   "74908b24399b3ed6": "Schvalovat před odesláním",
   "d253b9898166cedc": "Změnit",
+  "64c7b56e8586eb9c": "Lazurio Bots",
+  "3a4c0915c2fd6270": "Ověřuje se",
+  "f5655e9e3559a718": "V pořádku",
+  "6248097d3f62d5a2": "Poslední kontrola nedopadla dobře. Za chvíli proběhne další.",
+  "0cda17de39a24417": "Boti odpovídají a zadanou práci začínají.",
+  "7835c01c8862b697": "Boti neodpovídají",
+  "c26a19251d241604": "Boti nezačínají zadanou práci",
+  "c7ebadac70baa5a9": [
+    "Od ",
+    [
+      "time"
+    ],
+    "."
+  ],
+  "fbf4d1215a161f32": "Nová práce počká a rozběhne se sama, jakmile boti začnou odpovídat.",
+  "d7af434c8bfa05dc": "Převzatá práce čeká a nic z ní se neztratí.",
+  "58295bf1ced12d44": "Pokud to potrvá, řekněte to tomu, kdo se o toto Prostředí stará.",
+  "e4a2762a03846bf7": "Kdo se o boty stará, dostal zprávu.",
+  "03ec711b0bd99f32": "Otevřít na GitHubu",
   "cdb116b848f63a2f": "Jak Buddy píše vaše jméno:",
   "6b24a7fed87fd7d7": "Totéž platí pro Buddyho.",
   "f80e67235e262e8c": "Vlastní pokyny pro agenty",

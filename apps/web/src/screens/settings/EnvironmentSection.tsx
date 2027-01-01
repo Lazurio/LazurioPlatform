@@ -9,6 +9,7 @@ import {
 } from "~/components/settings/settingsLayout";
 import { Button } from "~/components/ui/button";
 import { useCopy } from "../connections/step/copy";
+import { BotsRow } from "./BotsRow";
 import { BuddyNames } from "./BuddyNames";
 import { ContentRows } from "./ContentRows";
 import {
@@ -30,6 +31,7 @@ export function EnvironmentSection() {
   return (
     <>
       <Current />
+      <BotsRow />
       <Content />
       <AgentEntry />
       <LazurioVersion />

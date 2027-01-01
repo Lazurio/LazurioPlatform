@@ -89,15 +89,24 @@ function environment(settings?: string) {
   mkdirSync(dirname(paths.settings), { recursive: true });
   if (settings !== undefined) writeFileSync(paths.settings, settings);
   /** Lazurio Bots, or the MausBot before it, which knows no such address. */
-  const bots = { takes: true, work: [] as Array<{ id: string }> };
+  const bots = {
+    takes: true,
+    /** What answers in their place, while they take nothing. */
+    mausbot: true,
+    wrong: undefined as Response | undefined,
+    work: [] as Array<{ id: string }>,
+  };
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
       const { pathname } = new URL(request.url);
       if (pathname === "/api/health") return Response.json({ pid: 42 });
-      if (!bots.takes)
-        return Response.json({ error: "not found" }, { status: 404 });
+      if (!bots.takes) {
+        if (pathname === "/api/github-intake" && bots.mausbot)
+          return Response.json({ enabled: true });
+        return bots.wrong ?? Response.json({ error: "no" }, { status: 404 });
+      }
       if (pathname === "/api/lazurio/work")
         return Response.json({ contract: 1 });
       if (request.method === "PUT")
@@ -128,6 +137,7 @@ function environment(settings?: string) {
     entry?: string;
     assignmentHandoff?: boolean;
     free?: () => Promise<number>;
+    watchMs?: number;
   } = {}) => {
     const end = new AbortController();
     ending.push(end);
@@ -137,6 +147,7 @@ function environment(settings?: string) {
         botsData,
         digest: "d1",
         minFreeBytes: 1024,
+        alert: null,
         github: {
           bot: "Reviewer",
           scope: "requested",
@@ -151,6 +162,8 @@ function environment(settings?: string) {
       sleep: async () => {},
       firstPollMs: 0,
       waitMs: 20,
+      // It writes its address into no folder: only the handover knows it.
+      mausbot: async () => server.url.origin,
       log: (line) => logs.push(line),
       ...more,
     });
@@ -292,6 +305,64 @@ test("the run keeps the room that the settings ask for", async () => {
   await until(() => bots.work.length === 1);
   end.abort();
   await ended;
+});
+
+test("the run watches Bots beside its polls and ends with it", async () => {
+  const { start, paths, bots } = environment();
+  const { end, ended } = start({ watchMs: 10 });
+  const watch = () =>
+    existsSync(paths.watch)
+      ? JSON.parse(readFileSync(paths.watch, "utf8"))
+      : undefined;
+  await until(() => watch()?.answered);
+  bots.takes = false;
+  const { at } = watch().answered;
+  await until(() => watch().at > at + 50);
+  expect(watch().answered.at).toBeLessThan(watch().at);
+  end.abort();
+  expect(await ended).toBe("ended");
+  const last = watch().at;
+  await Bun.sleep(60);
+  expect(watch().at).toBe(last);
+});
+
+test("the run watches Bots from its start, also such as never answered, but not Lazurio MausBot in their place", async () => {
+  const { start, paths, bots, botsData } = environment();
+  const watch = () =>
+    existsSync(paths.watch)
+      ? JSON.parse(readFileSync(paths.watch, "utf8"))
+      : undefined;
+  bots.takes = false;
+  const first = start({ watchMs: 10 });
+  const written = readFileSync(join(botsData, "listen-url.json"));
+  rmSync(join(botsData, "listen-url.json"));
+  await Bun.sleep(80);
+  await until(() => watch()?.mausbot);
+  expect(watch()).not.toMatchObject({ unsure: true });
+  expect(watch().answered).toBeUndefined();
+  first.end.abort();
+  await first.ended;
+  writeFileSync(join(botsData, "listen-url.json"), written);
+
+  // Anything else that answers is broken, and so is silence.
+  bots.mausbot = false;
+  for (const wrong of [
+    () => Response.json({ error: "broken" }, { status: 500 }),
+    () => new Response("<html>"),
+    () => Response.json({ contract: 9 }),
+    () => Response.json({ error: "no route" }, { status: 404 }),
+    null,
+  ]) {
+    if (wrong === null) rmSync(join(botsData, "listen-url.json"));
+    else
+      Object.defineProperty(bots, "wrong", { get: wrong, configurable: true });
+    const { end, ended } = start({ watchMs: 10 });
+    await until(() => watch()?.unsure);
+    expect(existsSync(paths.github)).toBe(false);
+    end.abort();
+    expect(await ended).toBe("ended");
+    rmSync(paths.watch);
+  }
 });
 
 describe("the switch from the intake inside Lazurio MausBot", () => {

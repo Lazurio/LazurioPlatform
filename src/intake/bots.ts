@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { readMachineContext } from "../machine/context";
 import type { RunReceipt } from "./github/recovery";
 import {
   type WorkDoor,
@@ -19,6 +20,8 @@ const viewSchema = z.object({
   run: z.string(),
   state: z.enum(["queued", "running", "waiting", "held", "ended"]),
   waitsFor: z.enum(["person", "team"]).optional(),
+  /** Bots starts it again by itself, so it waits on purpose. */
+  retries: z.boolean().optional(),
   outcome: z.enum(["completed", "failed", "cancelled"]).optional(),
   createdAt: z.number(),
   startedAt: z.number().optional(),
@@ -38,6 +41,8 @@ const listSchema = z.object({ work: z.array(viewSchema) });
 const takenSchema = z.object({ duplicate: z.boolean(), work: viewSchema });
 const stoppedSchema = z.object({ work: viewSchema });
 const healthSchema = z.object({ contract: z.number() });
+/** What only Lazurio MausBot answers, at the address of the intake inside it. */
+const mausbotIntakeSchema = z.object({ enabled: z.boolean() });
 const refusedSchema = z.object({ error: z.string(), code: z.string() });
 
 const KNOWN: ReadonlySet<string> = new Set<WorkRefusalCode>([
@@ -72,6 +77,37 @@ export async function botsAddress(dataDir: string): Promise<string | null> {
   }
 }
 
+/** The address of Lazurio MausBot by the handover of this Environment: it writes none into its data folder. */
+export async function mausbotAddress(): Promise<string | null> {
+  try {
+    const { context } = await readMachineContext();
+    const port = context.entry?.mausbot?.listen_port;
+    return port === undefined ? null : `http://127.0.0.1:${port}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether Lazurio MausBot, which has an intake of its own, answers there. Anything else is no answer to that. */
+async function isMausbot(
+  address: string | null,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (!address) return false;
+  try {
+    const response = await fetch(`${address}/api/github-intake`, {
+      redirect: "error",
+      signal,
+    });
+    return (
+      response.ok &&
+      mausbotIntakeSchema.safeParse(await response.json()).success
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** A run as the intake's rules read it. Its conversation is Bots' own matter: what the rules ask of it goes by the run. */
 const receiptOf = (view: WorkView): RunReceipt & { id: string } => ({
   id: view.run,
@@ -95,6 +131,8 @@ export function botsDoor(options: {
   /** The source's name in Bots, such as `github`. */
   source: string;
   address: () => Promise<string | null>;
+  /** Where Lazurio MausBot would answer. */
+  mausbot?: (() => Promise<string | null>) | undefined;
 }) {
   const base = `/api/lazurio/work/${options.source}`;
   let views = new Map<string, WorkView>();
@@ -105,6 +143,7 @@ export function botsDoor(options: {
     schema: z.ZodType<T>,
     method = "GET",
     body?: unknown,
+    signal: AbortSignal = AbortSignal.timeout(TIMEOUT_MS),
   ): Promise<T> => {
     const address = await options.address();
     if (!address)
@@ -115,7 +154,7 @@ export function botsDoor(options: {
       response = await fetch(address + path, {
         method,
         redirect: "error",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal,
         ...(body === undefined
           ? {}
           : {
@@ -148,8 +187,14 @@ export function botsDoor(options: {
   };
 
   /** Throws unless a server answers that takes work by this contract. Lazurio MausBot, with an intake of its own, does not. */
-  const speaks = async (): Promise<void> => {
-    const { contract } = await call("/api/lazurio/work", healthSchema);
+  const speaks = async (signal?: AbortSignal): Promise<void> => {
+    const { contract } = await call(
+      "/api/lazurio/work",
+      healthSchema,
+      "GET",
+      undefined,
+      signal,
+    );
     if (contract !== CONTRACT)
       throw new WorkRefusal(
         "failed",
@@ -198,6 +243,45 @@ export function botsDoor(options: {
   return {
     work: door,
     speaks,
+    /** When the oldest work Bots took and has not begun was handed over; throws when all of it, finding Bots included, gave no real answer in that time. Null, only where Lazurio MausBot may still stand in their place, when it is the one that answers. */
+    async oldestWaiting(
+      withinMs: number,
+      mausbotMay = false,
+    ): Promise<number | undefined | null> {
+      const signal = AbortSignal.timeout(withinMs);
+      const late = new Promise<never>((_, reject) =>
+        signal.addEventListener("abort", () =>
+          reject(
+            new WorkRefusal(
+              "unreachable",
+              `Lazurio Bots did not answer within ${withinMs} ms`,
+            ),
+          ),
+        ),
+      );
+      const asked = (async () => {
+        try {
+          await speaks(signal);
+        } catch (error) {
+          if (
+            mausbotMay &&
+            (await isMausbot((await options.mausbot?.()) ?? null, signal))
+          )
+            return null;
+          throw error;
+        }
+        return call(base, listSchema, "GET", undefined, signal);
+      })();
+      const answer = await Promise.race([asked, late]);
+      if (answer === null) return null;
+      const { work } = answer;
+      const waiting = work.filter(
+        (view) => view.state === "queued" && !view.retries,
+      );
+      return waiting.length
+        ? Math.min(...waiting.map((view) => view.createdAt))
+        : undefined;
+    },
     /** Undefined where Bots does not know. */
     aiReady: () => (ai === undefined ? undefined : ai === "ready"),
     runState: (run: string): RunReceipt | null => {

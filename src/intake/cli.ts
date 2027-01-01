@@ -16,6 +16,7 @@ import {
   SettingsError,
 } from "./settings";
 import { intakeUnit, intakeUnitOwner, renderIntakeUnit } from "./units";
+import { type BotsWatchReport, readWatch } from "./watch";
 
 export const intakeHelp = `intake status [--json]
   The intake of work for the bots of this Environment (docs/intake.md), read
@@ -99,10 +100,12 @@ const isRunning = async (context: CliContext): Promise<boolean> =>
 /** Whether it runs is asked first and told first: an intake goes on by the
  * settings it started with, whatever became of their file. */
 async function status(context: CliContext) {
-  const [running, settings, report] = await Promise.all([
+  const paths = intakePaths(context.env);
+  const [running, settings, report, bots] = await Promise.all([
     isRunning(context),
     settingsNow(context),
-    readReport(intakePaths(context.env)),
+    readReport(paths),
+    readWatch(paths.watch),
   ]);
   const settingsState =
     settings.kind !== "on"
@@ -121,7 +124,54 @@ async function status(context: CliContext) {
           ...(running && report.waits ? { waits: report.waits } : {}),
         }
       : {}),
+    ...(running && bots
+      ? {
+          bots,
+          alerts: settings.kind === "on" && settings.settings.alert !== null,
+        }
+      : {}),
   };
+}
+
+function botsText(
+  {
+    at,
+    answered,
+    mausbot,
+    oldestWaiting,
+    unsure,
+    fault,
+    past,
+  }: BotsWatchReport,
+  alerts: boolean,
+): string[] {
+  const time = (ms: number) => new Date(ms).toISOString();
+  return [
+    fault
+      ? `Lazurio Bots ${fault.kind === "no-answer" ? "does not answer" : "takes work and does not begin it"} since ${time(fault.since)}.${fault.issue ? ` Told in ${fault.issue}.` : fault.untold ? ` Nobody could be told: ${fault.untold}.` : ""}`
+      : answered
+        ? `Lazurio Bots answered at ${time(answered.at)} in ${answered.ms} ms.`
+        : mausbot
+          ? "Lazurio MausBot still answers in the place of Lazurio Bots."
+          : `Lazurio Bots was last asked at ${time(at)}.`,
+    ...(unsure ? [`The look at ${time(at)} found something wrong.`] : []),
+    ...past
+      .filter((earlier) => earlier.endUntold)
+      .map(
+        (earlier) =>
+          `They ${earlier.kind === "no-answer" ? "did not answer" : "took work and did not begin it"} from ${time(earlier.since)} to ${time(earlier.until)}, and ${earlier.issue ? `its end is not told in ${earlier.issue} yet` : "nobody was told yet"}${earlier.untold ? `: ${earlier.untold}` : ""}.`,
+      ),
+    ...(oldestWaiting === undefined
+      ? []
+      : [
+          `The oldest work it has not begun waits since ${time(oldestWaiting)}.`,
+        ]),
+    ...(alerts
+      ? []
+      : [
+          "Nobody is named for a lasting fault of Bots (LAZURIO_INTAKE_ALERT).",
+        ]),
+  ];
 }
 
 function statusText(value: Awaited<ReturnType<typeof status>>): string {
@@ -145,6 +195,7 @@ function statusText(value: Awaited<ReturnType<typeof status>>): string {
   if (!value.running && value.settings === "current")
     lines.push("lazurio intake setup starts it.");
   if (value.waits) lines.push(`It waits ${value.waits}.`);
+  if (value.bots) lines.push(...botsText(value.bots, value.alerts === true));
   if (value.github) {
     const { github } = value;
     lines.push(

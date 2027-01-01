@@ -76,6 +76,7 @@ there. The intake from GitHub is off unless `LAZURIO_GITHUB_INTAKE=1`.
 | `LAZURIO_GITHUB_INTAKE_PERSONA` | Optional name of the persona the intake's own comments name and sign with, for example `Pablo`; at most 60 characters on one line. Unset or empty: the target bot's name. |
 | `LAZURIO_GITHUB_INTAKE_INSTRUCTIONS` | Optional absolute path of a file with your own instructions for the bot, instead of the intake's; at most 20,000 characters. Not used for advisory QA. |
 | `LAZURIO_BOTS_DATA` | The data folder of Lazurio Bots, default `~/.openmausbot`. |
+| `LAZURIO_INTAKE_ALERT` | `owner/repository@login`: where and whom a lasting fault of Lazurio Bots is told; see Watching Bots. Unset: nobody. |
 | `LAZURIO_INTAKE_MIN_FREE_MB` | Room on the disk that has to stay free for the records of the intake and of Bots, default 2048, from 256 to 51200. Below it nothing is handed over (`disk_low`) and the work waits. |
 
 An unknown value is refused with the reason.
@@ -708,6 +709,37 @@ poll waits for it, like any other refused call. An assignment handoff that ends 
   or a backup owns its data, nothing is handed over, the state says
   `bots_unreachable` and the waits grow, to five minutes at most; the work stays
   owed and requests are answered.
+
+## Watching Bots
+
+Bots that hang or stop tell nobody. The intake watches them from outside, every
+30 seconds and apart from its polls: a real request of the contract, and the
+oldest work they took and have not begun. All of it, finding Bots included, has to
+be answered within 10 seconds. It never starts, stops or restarts them.
+
+- **Two faults:** no answer, and work that waits for its beginning longer than
+  30 minutes. Work Bots starts again by itself at a later time does not count.
+- **After two minutes** a fault is on the disk (`watch.json` beside the record)
+  and `lazurio intake status` shows it, and so do Settings → Environment in Chat
+  (`GET /api/bots`), which say nothing of Bots where nobody watches them. It is over once nothing was wrong for two
+  minutes, so an answer now and then is no recovery. The last 20 are kept.
+- **After ten minutes** one person is told, by `LAZURIO_INTAKE_ALERT`: an issue
+  assigned to them in that repository. A later fault, and the end of each, is a
+  comment there as long as the issue is open; nobody but a person closes it. A
+  fault that lasted as long and was over before anybody could be told is told
+  afterwards. The issue is
+  found again by its marker, so neither a restart nor a lost file opens a second.
+- **Not told:** the repository is public, asked before every write, since the issue
+  names the Environment;
+  the person is the intake's own account, which GitHub tells nothing of its own
+  issues; or GitHub refuses. The reason stands in the status, also for a fault that is over,
+  until it is told; it is tried again every five minutes.
+- The watch begins with the intake, also where Bots never answered yet. Before the
+  switch it leaves Lazurio MausBot alone, which it knows by the
+  handover's port and the address of the intake inside it; any other answer that is not the contract's is a fault.
+  The status then says so and claims no answer of Bots; what is still owed to a
+  person is told all the same. It does not watch the intake itself: that is the service manager's and the
+  status's.
 
 ## Status
 
