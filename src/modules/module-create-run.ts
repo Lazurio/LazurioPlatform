@@ -36,6 +36,7 @@ import {
   type PlannedOrganizationModule,
   readOrganizationDocumentTexts,
 } from "./module-create-organization";
+import { type CreatorAccess, creatorAccess } from "./module-create-private";
 import {
   declareOrganizationSlots,
   type OrganizationDocumentTexts,
@@ -67,13 +68,17 @@ const appSegments = (plan: ModuleScaffoldPlan): string[] =>
 //   create   the private repository on the person's own account (or of the
 //            Organization), verified private and its owner's, or the run
 //            stops and nothing is placed;
+//   access   with `--private` only: GitHub's whole list of who reaches the
+//            repository is its creator and the Organization's Owners
+//            (`creatorAccess`), or the run stops and nothing is placed or
+//            pushed; of its data repository the same before it gets data;
 //   place    the no-replace rename into the Personalspace's (or the
 //            Organization root's) `workspace/<slug>`, or into the declared
 //            root-level application slot it founds (`mission-control`,
 //            `design-system`, #1436): a gitignored nested checkout;
 //   push     `main` to it (a failure leaves the module placed, with the exact
 //            command);
-//   grant    an Organization's module only: each named Team gets Write on
+//   grant    an Organization's module with Teams only: each named Team gets Write on
 //            the repository, read back (a failure is reported, the run goes
 //            on);
 //   declare  the slot (and, without one, the personal pool) into the task
@@ -81,7 +86,9 @@ const appSegments = (plan: ModuleScaffoldPlan): string[] =>
 //            root slot over its declared one, never a second slot of its
 //            path), and for an Organization its compatibility projection
 //            (`organization-declaration.ts`); the primary checkout's tracked
-//            files are never touched;
+//            files are never touched. A private module's slot is left
+//            undeclared and reported so: a slot without Teams reads as the
+//            default Team's (Lazurio/LazurioPlatform#675);
 //   check    the catalog lists `personalspace/<slug>`; for an Organization,
 //            the task worktree's documents declare it and the placed module
 //            reads as the Organization's (the catalog lists it after the
@@ -94,6 +101,7 @@ export const moduleCreateSteps = [
   "prepare",
   "commit",
   "create",
+  "access",
   "place",
   "push",
   "grant",
@@ -144,6 +152,11 @@ export type ModuleCreateRunHost = ModuleCreateHost &
       | "createRepository"
       | "grantTeam"
       | "remote"
+      | "declaration"
+      | "organizationRepositories"
+      | "declarationSnapshot"
+      | "read"
+      | "owners"
     >;
     git: Pick<ContentGit, "worktree" | "ignored" | "commitAll" | "push">;
     /** The directory of the per-Folder content locks. */
@@ -240,7 +253,7 @@ export async function createModule(
     }
     steps.done(
       "plan",
-      `the confirmed plan ${report.plan}, from ${module.worktree?.path}`,
+      `the confirmed plan ${report.plan}${module.worktree === null ? "" : `, from ${module.worktree.path}`}`,
     );
     return await run(report, module, host, steps);
   } finally {
@@ -265,7 +278,8 @@ async function runRefusal(
       `The plan is not the one confirmed: ${request.confirm} was confirmed, this run would create ${report.plan}.`,
       "Show the user this plan again (the same command with --dry-run) and run it with its own --confirm only after they confirm it.",
     );
-  if (module.scope === "organization") return organizationRunRefusal(module);
+  if (module.scope === "organization")
+    return module.creator === null ? organizationRunRefusal(module) : null;
   const create = `git -C '${module.space}' worktree add -b <branch> '${join(module.folder, personalspaceName, ".worktrees", "<task>")}' main`;
   if (module.worktree === null || !module.worktree.linked)
     return new ModuleCreateRefusal(
@@ -388,6 +402,8 @@ async function run(
   let created: GitHubRepository | null = null;
   // Whether a step of `fill` already reported its own failure.
   let reported = false;
+  // What the access check of a private module found instead.
+  let exposure = "";
   let workspace: string;
   steps.running("write");
   try {
@@ -500,6 +516,27 @@ async function run(
         return { kind: "failed", code: "not-private" };
       }
       steps.done("create", `${answer.repository.fullName} (private)`);
+      if (module.scope === "organization" && module.creator !== null) {
+        steps.running("access");
+        const access = await creatorAccess(
+          host.github,
+          answer.repository.fullName,
+          target.owner,
+          module.creator,
+        );
+        if (access.kind !== "creator-only") {
+          exposure = accessDetail(access);
+          const code =
+            access.kind === "others" ? "access-too-wide" : "access-unverified";
+          steps.failed("access", code, exposure);
+          reported = true;
+          return { kind: "failed", code };
+        }
+        steps.done(
+          "access",
+          `only ${module.creator} and the Organization's Owners`,
+        );
+      }
       steps.running("place");
       return { kind: "ready", value: answer.repository };
     },
@@ -510,7 +547,15 @@ async function run(
       published.kind === "occupied" ? "directory_exists" : published.code;
     if (published.kind === "occupied") steps.failed("place", code);
     else if (!reported) steps.failed(steps.current(), code);
-    return stopped(report, code, created, fullName, target.owner, module);
+    return stopped(
+      report,
+      code,
+      created,
+      fullName,
+      target.owner,
+      module,
+      exposure,
+    );
   }
   steps.done("place", module.moduleRoot);
   const repository = published.value;
@@ -530,7 +575,7 @@ async function run(
   }
 
   // grant
-  if (module.scope === "organization") {
+  if (module.scope === "organization" && module.creator === null) {
     steps.running("grant");
     const refused = await grantTeams(module, repository.fullName, host);
     issues.push(...refused);
@@ -561,16 +606,21 @@ async function run(
       : data.declare && plan.data !== null
         ? [plan.slot, plan.data.slot]
         : [plan.slot];
-  steps.running("declare");
-  const declared =
-    module.scope === "organization"
+  const undeclared = module.scope === "organization" && module.creator !== null;
+  if (!undeclared) steps.running("declare");
+  const declared = undeclared
+    ? undeclaredIssue(module, slots)
+    : module.scope === "organization"
       ? await declareOrganization(
           module,
           slots,
           founding === null ? "insert" : "replace",
         )
       : await declare(module, slots);
-  if (declared === null)
+  if (undeclared) {
+    if (declared !== null) issues.push(declared);
+    steps.skipped("declare", "a private module is not in the list yet");
+  } else if (declared === null)
     steps.done(
       "declare",
       module.scope === "organization"
@@ -586,7 +636,7 @@ async function run(
   steps.running("check");
   const checked =
     module.scope === "organization"
-      ? await checkOrganization(module, declared === null)
+      ? await checkOrganization(module, undeclared || declared === null)
       : await checkPersonal(module, host);
   if (checked.kind === "done") steps.done("check", checked.detail);
   else {
@@ -608,10 +658,37 @@ async function run(
       issue.action === undefined ? [] : [issue.action],
     ),
     ...(module.scope === "organization"
-      ? organizationCreatedSteps(module, declared === null)
+      ? module.creator === null
+        ? organizationCreatedSteps(module, declared === null)
+        : []
       : createdSteps(module, declared === null)),
   ];
   return report;
+}
+
+const accessDetail = (
+  access: Exclude<CreatorAccess, { kind: "creator-only" }>,
+) =>
+  access.kind === "others"
+    ? `also reached by ${access.who.join(", ")}`
+    : access.detail;
+
+/** A private module's slot, which the run does not declare: who has to do
+ * what is open until the Organization's list can say "no Team"
+ * (Lazurio/LazurioPlatform#675). */
+function undeclaredIssue(
+  module: PlannedOrganizationModule,
+  slots: readonly SlotDeclaration[],
+): ModuleCreateIssue {
+  const app =
+    module.plan.lease === null
+      ? ""
+      : `, and run its app from ${join(module.moduleRoot, ...appSegments(module.plan))}`;
+  return {
+    code: "declaration-pending",
+    message: `The Organization's list (modules.manifest.json of its root) does not name ${slots.map((slot) => slot.path).join(" and ")} yet, so Apps and lazurio module list do not show it. The list cannot say yet that a module has no Team: it would show this one as the default Team's.`,
+    action: `Tell the user it is created and only missing in the list. Do not add the slot by hand. Until the list can hold it (Lazurio/LazurioPlatform#675), work in ${module.moduleRoot}${app}.`,
+  };
 }
 
 /** Write for each of the module's Teams on `fullName`, read back; an issue
@@ -705,6 +782,27 @@ async function createData(
       private: true,
       create: true,
     };
+  if (module.scope === "organization" && module.creator !== null) {
+    const access = await creatorAccess(
+      host.github,
+      created.fullName,
+      target.owner,
+      module.creator,
+    );
+    if (access.kind !== "creator-only") {
+      const code =
+        access.kind === "others"
+          ? "data-access-too-wide"
+          : "data-access-unverified";
+      issues.push({
+        code,
+        message: `${created.fullName} is not proved to be only ${module.creator}'s and the Organization's Owners': ${accessDetail(access)}. It is created and empty; no data went into it.`,
+        action: `Look with the user at who has access to ${created.fullName} on GitHub. Only once it is right, mount it: ${initCommand(module, data)}`,
+      });
+      steps.failed("data", code);
+      return { issues, declare: false };
+    }
+  }
   if (module.scope === "organization")
     issues.push(...(await grantTeams(module, created.fullName, host)));
   const initialized = await host.initData({
@@ -794,6 +892,11 @@ async function checkOrganization(
   ).catch(() => null);
   if (placed?.kind !== "module-observed")
     return failed(`${module.moduleRoot} does not read as the module ${name}.`);
+  if (module.creator !== null)
+    return {
+      kind: "done",
+      detail: `${name} placed in ${module.moduleRoot}; the Organization's list does not name it yet`,
+    };
   if (!declared)
     return failed(
       `The task worktree does not declare ${name}; the catalog will not list it.`,
@@ -852,6 +955,7 @@ function stopped(
   fullName: string,
   owner: string,
   module: PlannedModule,
+  exposure: string,
 ): ModuleCreateReport {
   const messages: Readonly<Record<string, [string, string]>> = {
     "commit-failed": [
@@ -873,6 +977,14 @@ function stopped(
     "not-private": [
       `GitHub created ${created?.fullName ?? fullName} public, not private; nothing was placed or pushed.`,
       `Make ${created?.fullName ?? fullName} private on GitHub (or delete it), then run the command again with another name or after deleting it.`,
+    ],
+    "access-too-wide": [
+      `${fullName} is ${exposure}, not only by its creator and the Organization's Owners; nothing was placed or pushed. The repository is created and empty.`,
+      `Delete the empty ${fullName} on GitHub. The Organization gives others access to every new repository (its base permission, or a rule of its own); an Owner of it decides whether that changes. Then run the command again.`,
+    ],
+    "access-unverified": [
+      `Who reaches ${fullName} could not be verified: ${exposure}. Nothing was placed or pushed; the repository is created and empty.`,
+      `Delete the empty ${fullName} on GitHub, then run the command again in a moment.`,
     ],
     directory_exists: [
       `${module.moduleRoot} appeared while the module was being created; it was left untouched and nothing was placed.`,
