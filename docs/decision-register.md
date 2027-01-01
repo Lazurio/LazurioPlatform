@@ -2404,7 +2404,7 @@ A person's sign-in decides which Environments they may enter. Inside, everything
 11. **What must hold before an Environment is switched.**
     - Its machine identity reaches no more than the Organization's record gives the Environment.
     - GitHub tells it apart from the identity that reviews its changes, since an author cannot approve their own change. An Environment that reviews keeps a machine account of its own until the application is shown to count as a reviewer.
-    - What waits for a person's decision on GitHub is found and decided under that person's own account, not under the Environment's.
+    - What waits for a person on GitHub is found by that person's GitHub name, not by the account that is signed in. What is decided in the Environment is decided under the account `gh` has there, as everything else; a decision that GitHub accepts only from the person is made by them on GitHub, one click away.
     - The limits on requests that GitHub counts for one installation are measured for the Organization's Environments together.
     - A person's sign-in that is there already is removed only after the machine identity works.
 
