@@ -176,9 +176,9 @@ OpenMausBot. `hosted-organization-steward` is that Environment's preset.
 **Whose Environment it is.** The kind is called Autonomous now ([0207](decision-register.md#0207--environment-kinds-and-the-personal-product-buddy)),
 and the Organization's Henry is one example of the agent that works in it. The handover
 names the responsible user, never the agent, so the rendered texts send the agent to the
-Organization's `AGENTS.md` for who it is and what it may do. Only where that names nobody
-for the Environment and places Henry nowhere else is it the Organization's Henry. Henry's
-powers (0250) stand in a part of their own and hold for Henry alone
+Organization's `AGENTS.md` for who it is and what it may do. It is the Organization's Henry
+only where that calls it so; an agent the rules do not mention has none of Henry's powers.
+Those (0250) stand in a part of their own and hold for Henry alone
 ([F27's addendum of 2027-01-01](decisions.md#f27-addendum-of-2027-01-01-the-agent-of-an-autonomous-environment-is-not-always-henry)).
 Where the list below says Henry's account, it is the account of the agent that works there.
 

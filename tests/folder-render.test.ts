@@ -272,7 +272,7 @@ test("the Steward preset renders its agent, the agent's bots and the publication
     "## The agent and the bots of this Environment",
     // The handover never names the agent; an agent that is not Henry has none
     // of Henry's powers.
-    "Act as the Organization's Henry only where it calls you that, or where it names nobody for this Environment and places Henry nowhere else.",
+    "Act as the Organization's Henry only where it calls you that. Where it says nothing about you, you are not Henry; tell the responsible user that the entry is missing.",
     "Any other agent has none of Henry's powers: it merges, approves, releases and deploys only within a mandate the Organization recorded for it, otherwise with the explicit consent of a person who may decide that step. It only proposes a change of access and never approves one itself",
     // The assignment is the instruction (root manual/pull-request-handoff.md);
     // no `/lazurio publish` comment.
@@ -284,7 +284,7 @@ test("the Steward preset renders its agent, the agent's bots and the publication
   const cs = steward("cs");
   expect(cs).toContain("## Agent a boti tohoto Prostředí");
   expect(cs).toContain(
-    "Jako Henry Organizace jednej, jen když tě tak označuje, nebo když pro toto Prostředí nejmenuje nikoho a Henryho neuvádí ani jinde.",
+    "Jako Henry Organizace jednej, jen když tě tak označuje. Když o tobě nic neříká, Henry nejsi; řekni odpovědnému uživateli, že zápis chybí.",
   );
   expect(cs).toContain(
     "- Henry Organizace publikuje jen pull request, který mu přiřadil uživatel s právem zápisu, a to po schválení přesného headu a se zelenými kontrolami;",

@@ -5939,9 +5939,12 @@ pull requests assigned to it and approve a change of access.
 
 - **Who the agent is** stands in the Organization's `AGENTS.md`. The handover's `automation`
   assignment names the responsible user, never the agent, and a name selects nothing (above).
-  The agent acts as the Organization's Henry where `AGENTS.md` calls it that, or where it names
-  nobody for the Environment and places Henry nowhere else. An Environment where Henry works
-  today therefore keeps its rules without any change in its Organization.
+  The agent acts as the Organization's Henry only where `AGENTS.md` calls it that. An agent
+  the rules do not mention is not Henry: 0207 lets an agent publish within a mandate the
+  Organization recorded in advance, and silence records none. It tells the responsible user
+  that the entry is missing. An Organization therefore names the agent of its Autonomous
+  Environment, with the account it works under and what it may do. An agent that has worked
+  as Henry without such an entry stops merging on an assignment alone until it is there.
 - **Henry's powers** are unchanged. They stand in a section of their own in
   `manual/this-machine.md` and in one line of `AGENTS.md`, and hold for Henry alone. Any other
   agent merges, approves, releases and deploys only within the mandate the Organization
@@ -5952,7 +5955,7 @@ pull requests assigned to it and approve a change of access.
   ([record](qualification/autonomous-agent-linux-2027-01-01.json)). The cases stand as the
   questions `A01` to `A03` in `qualification/instructions/questions.yaml`.
 - **What stays.** The preset, its identifiers, the defaults of the bots, the handover and
-  every right. The interface still says Henry in the label of the frame and in the GitHub step
+  every right on GitHub. The interface still says Henry in the label of the frame and in the GitHub step
   of Začínáme; it changes with the interface's own name of the kind (0207).
 
 Template revision 240.
@@ -5961,7 +5964,7 @@ Template revision 240.
 | --- | --- |
 | Name the agent in the handover and render Henry's part only for Henry | The text would be exact, but the handover schema, every owner declaration and the re-pin would change for one sentence the Organization already keeps in its rules; rejected until the handover names the agent for a reason of its own |
 | Let Lazurio recognize Henry by the name of the Environment or by the account signed in to `gh` | A guess from names or live state, which this decision rejects; an Organization may also name its Henry as it likes (0250). The agent itself uses both only to find its entry in `AGENTS.md` |
-| No agent without an explicit entry in `AGENTS.md` | Safest for a new agent, but every Henry whose Organization names it nowhere would stop working after an update; rejected for the default |
+| Take the agent for Henry where the Organization's rules name nobody | No Organization would have to write anything, but Henry's merge and its approval of access would follow from silence; rejected in review |
 
 ## F28 — Towards people the place they work in is the Environment; a hosted one is a Remote Environment
 
