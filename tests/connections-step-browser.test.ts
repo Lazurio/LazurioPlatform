@@ -240,9 +240,13 @@ test.skipIf(!chatBrowserRuns)(
     await reaches(composio, "https://dashboard.composio.dev/");
     await answer(composio, "allow");
     await composio.close();
+    // The refused key is gone and the new sign-in is there.
     await settles(
-      () => it.composio(),
-      (state) => state.signedIn && state.key === undefined,
+      async () => {
+        const { signedIn, key } = await it.composio();
+        return signedIn && key === undefined;
+      },
+      (renewed) => renewed === true,
     );
     // The apps the person connected are still there.
     expect((await it.composio()).accounts).toEqual(before.accounts);
