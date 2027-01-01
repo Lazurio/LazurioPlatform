@@ -393,6 +393,7 @@ export async function readIntegrations(
     origin: preferences.machine?.entry?.externalOrigin ?? null,
     policy,
     composioReady,
+    composioLapsed: composioTool?.signIn?.lapsed === true,
     composioOrganization: source.organization,
     composioTarget: source.target,
     tools,

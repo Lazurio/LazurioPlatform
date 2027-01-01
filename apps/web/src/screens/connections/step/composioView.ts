@@ -20,10 +20,14 @@ export type ComposioTrouble =
   | "busy"
   | "expired"
   | "over"
+  /** Composio was not reached to check the sign-in stored here. */
+  | "unchecked"
   | "failed";
 
 export type ComposioStart =
-  | Readonly<{ kind: "install" | "sign-in"; shared: boolean }>
+  | Readonly<{ kind: "install"; shared: boolean }>
+  /** `again`: Composio refuses the sign-in there was. */
+  | Readonly<{ kind: "sign-in"; shared: boolean; again: boolean }>
   /** Signed in: only its organization is left to check. */
   | Readonly<{ kind: "signed-in" }>
   /** Signed in, but agents may not use it: its switch is off. */
@@ -45,7 +49,7 @@ export function composioStart(value: unknown): ComposioStart {
     case "signed-in":
       return { kind: tool.enabled ? "signed-in" : "off" };
     case "signed-out":
-      return { kind: "sign-in", shared };
+      return { kind: "sign-in", shared, again: tool.signIn.lapsed === true };
     default:
       return { kind: "trouble", why: "unread" };
   }
@@ -65,7 +69,7 @@ export function composioEnd(state: LoginView): ComposioTrouble | null {
         ? state.reason
         : "failed";
     case "failed":
-      return "failed";
+      return state.reason === "sign-in-unread" ? "unchecked" : "failed";
     default:
       return "over";
   }

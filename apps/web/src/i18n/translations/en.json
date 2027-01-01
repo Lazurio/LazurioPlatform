@@ -532,6 +532,7 @@
   "44e3b628023e51ae": "Connected. Update it, so that accounts can be disconnected here.",
   "aba5d5634bdb82a5": "It does not work in the organization of this Environment.",
   "28814cbc2ec70cd8": "Connected, but agents do not use it: it is off in the tools.",
+  "e78d63282803d565": "The sign-in to Composio is no longer valid, so the apps that go through it do not work here. They stay connected in Composio; sign in again.",
   "2dce20e35519f7ec": "A service through which you connect further apps, such as Outlook, Slack or Trello.",
   "9aab4d009646cee6": "A service for further apps, such as Outlook, Slack or Trello. It is off here.",
   "f43086c5880f5b5d": "Lazurio account",
@@ -1074,6 +1075,7 @@
   "a4dd7b07b8d1c817": "Preparing Composio in this Environment. It may take a few minutes.",
   "a0d51db595c3f9d5": "Checking your organization in Composio…",
   "db48b08898560576": "Composio is connected, but agents do not use it: it is off in the tools of this Environment.",
+  "e17553613c43432e": "Your sign-in to Composio is no longer valid. Sign in again with the same account; the apps you connected there stay connected.",
   "3797f8c7199281ae": "Composio is a service of another company that joins Lazurio with further apps. Sign in to it in a new tab; this page then goes on by itself.",
   "756a54a138510cd1": [
     [
@@ -1096,6 +1098,7 @@
   "5795812bf3b06d2e": "Composio could not be prepared in this Environment. Nothing that worked before has changed. Try again; if it fails again, tell an agent in Chat.",
   "e8604d61b7557410": "Composio is being prepared in this Environment already. Try again in a moment.",
   "1b204c878ba80f2e": "The sign-in to Composio expired before it was finished.",
+  "27d2d2d07c857b39": "Composio could not be reached to check the sign-in stored here, so nothing was changed. Try again in a moment.",
   "45b037e013dd8125": "This sign-in to Composio no longer runs. A newer one may have replaced it.",
   "ad2ce42b0f1c372d": "The sign-in to Composio was not finished. Try again; if it fails again, tell an agent in Chat.",
   "f9f0d40e887803c2": "You are signed in. One more step in Composio: create an organization with the name below, so that the connections of this Environment stay together.",
