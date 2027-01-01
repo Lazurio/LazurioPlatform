@@ -461,40 +461,47 @@ export async function performUpdate(
   // Never a reason for the result to change; after a refusal nothing is
   // converged or read.
   if (result.kind === "error") return result;
-  const codexAppServer =
-    environment.entryUnits === undefined
-      ? undefined
-      : await environment
-          .entryUnits()
-          .catch(() => codexAppServerFailed("unit"));
-  const environmentBrowser =
-    environment.browserUnits === undefined
-      ? undefined
-      : await environment
-          .browserUnits()
-          .catch(() => environmentBrowserFailed("unit"));
-  const computerUse =
-    environment.computerUnits === undefined
-      ? undefined
-      : await environment
-          .computerUnits()
-          .catch(() => computerUseFailed("unit"));
+  const units = await convergeUnits(environment);
   const executor =
     environment.executorReport === undefined
       ? undefined
       : await environment.executorReport().catch(() => executorReportFailed);
-  return codexAppServer === undefined &&
-    environmentBrowser === undefined &&
-    computerUse === undefined &&
-    executor === undefined
-    ? result
-    : Object.freeze({
-        ...result,
-        ...(codexAppServer === undefined ? {} : { codexAppServer }),
-        ...(environmentBrowser === undefined ? {} : { environmentBrowser }),
-        ...(computerUse === undefined ? {} : { computerUse }),
-        ...(executor === undefined ? {} : { executor }),
-      });
+  return Object.freeze({
+    ...result,
+    ...units,
+    ...(executor === undefined ? {} : { executor }),
+  });
+}
+
+export type ConvergedUnits = Readonly<{
+  codexAppServer?: CodexAppServer;
+  environmentBrowser?: EnvironmentBrowser;
+  computerUse?: ComputerUse;
+}>;
+
+/** The entry, browser and Computer Use units of a supervised hosted base, as
+ * this executable writes them. Only what there was to converge is reported,
+ * and nothing throws. */
+export async function convergeUnits(
+  environment: Pick<
+    UpdateEnvironment,
+    "entryUnits" | "browserUnits" | "computerUnits"
+  >,
+): Promise<ConvergedUnits> {
+  const codexAppServer = await environment
+    .entryUnits?.()
+    .catch(() => codexAppServerFailed("unit"));
+  const environmentBrowser = await environment
+    .browserUnits?.()
+    .catch(() => environmentBrowserFailed("unit"));
+  const computerUse = await environment
+    .computerUnits?.()
+    .catch(() => computerUseFailed("unit"));
+  return Object.freeze({
+    ...(codexAppServer === undefined ? {} : { codexAppServer }),
+    ...(environmentBrowser === undefined ? {} : { environmentBrowser }),
+    ...(computerUse === undefined ? {} : { computerUse }),
+  });
 }
 
 const updateOnce = (
