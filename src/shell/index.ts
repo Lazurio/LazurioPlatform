@@ -16,7 +16,8 @@ import { defineShellElements } from "./elements";
 // over its explanations with `provideGuides` (decision F56). An app can
 // follow the local document's language with `subscribeAppsLocale`, and a Chat
 // with its own left panel whether the shell draws in it with
-// `subscribePanel` (F36's addendum of 2026-12-23). These
+// `subscribePanel` (F36's addendum of 2026-12-23). Bots follow where their
+// Chat is with `subscribeBotsChat`. These
 // exports are part of interface v1 (`interface.ts`).
 export {
   parseShell,
@@ -28,6 +29,7 @@ export {
   provideGuides,
   provideShell,
   subscribeAppsLocale,
+  subscribeBotsChat,
   subscribePanel,
 } from "./elements";
 

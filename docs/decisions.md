@@ -10065,7 +10065,7 @@ deployed.
 **Built (2027-01).** The Launchpad lets the Chat and the Bots of its own Environment frame a screen
 (`screenPageHeaders`, `screenHostOrigins`), and nobody a step page. Requests are not a screen of the
 Platform yet: Chat draws them from its own server. Until they are, Bots lead to Chat's page of them,
-at the origin that the switch's class says (`chat` of `<lazurio-product>`, interface v1).
+at the origin that `subscribeBotsChat` of the shell's script gives them (interface v1, additive).
 
 | Alternative | Trade-off / disposition |
 | --- | --- |

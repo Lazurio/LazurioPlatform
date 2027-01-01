@@ -377,6 +377,59 @@ test.skipIf(chrome === null)(
 );
 
 test.skipIf(chrome === null)(
+  "Bots hear of a new Chat and of none while the panel stays ready",
+  async () => {
+    const { shell } = apps("cs");
+    const chat = "https://t3code.vm-03.example.lazurio.io/";
+    const moved = "https://chat.vm-03.example.lazurio.io/";
+    const { server } = await served(`<script>
+      document.documentElement.dataset.lazurioShell = "host";
+      document.documentElement.dataset.lazurioAccount = "host";
+    </script>`);
+    const browser = await headlessChrome(chrome as string);
+    try {
+      expect(
+        await browser.visit(
+          `http://127.0.0.1:${server.port}/`,
+          `(async () => {
+            const api = await import("/.lazurio/shell.js");
+            const base = {...${JSON.stringify(shell)}, chatPanel: true};
+            const give = (chat, panel = true) => {
+              const environments = base.environments.map(each =>
+                each.id === base.current ? {...each, apps: {...each.apps, chat}} : each);
+              const {chatPanel, ...rest} = base;
+              api.provideShell(api.parseShell(panel ? {...rest, environments, chatPanel} : {...rest, environments}));
+            };
+            const chats = [], panels = [];
+            give(${JSON.stringify(chat)});
+            const stop = api.subscribeBotsChat(origin => chats.push(origin));
+            api.subscribePanel(ready => panels.push(ready));
+            give(${JSON.stringify(chat)});
+            give(${JSON.stringify(moved)});
+            give(null);
+            give(${JSON.stringify(chat)});
+            const whileReady = [...panels];
+            give(${JSON.stringify(chat)}, false);
+            stop();
+            give(${JSON.stringify(moved)});
+            return {chats, whileReady};
+          })()`,
+        ),
+      ).toEqual({
+        chats: [chat, moved, null, chat, null].map(
+          (address) => address?.replace(/\/$/, "") ?? null,
+        ),
+        whileReady: [true],
+      });
+    } finally {
+      await browser.close();
+      server.stop(true);
+    }
+  },
+  120_000,
+);
+
+test.skipIf(chrome === null)(
   "returning to the same Environment refreshes the hidden launcher's frame in both directions",
   async () => {
     const owner = { subject: "https://auth.example/realms/example/1" };

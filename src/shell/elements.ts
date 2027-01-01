@@ -274,7 +274,35 @@ const permitsPanel = (shell: Shell | ShellSignedOut | null): boolean =>
   shell.chatPanel === true &&
   !onBuddysOwnPage();
 
+// The Chat that the switch in Lazurio Bots leads to (F36's addendum of
+// 2026-12-29 on the screens in Bots), by the same reads and losses as the
+// panel: it can change or go while the panel stays ready.
+let botsChat: string | null = null;
+const botsChatChanges = new EventTarget();
+
+function publishBotsChat(shell: Shell | ShellSignedOut | null): void {
+  const next =
+    !pageAway && shell?.schema === shellSchema && permitsPanel(shell)
+      ? botsChatOrigin(shell, location.origin)
+      : null;
+  if (next === botsChat) return;
+  botsChat = next;
+  botsChatChanges.dispatchEvent(new Event("change"));
+}
+
+/** Interface v1: the origin of that Chat or null, immediately and then on
+ * each change until unsubscribed. */
+export function subscribeBotsChat(
+  listener: (origin: string | null) => void,
+): () => void {
+  const notify = () => listener(botsChat);
+  notify();
+  botsChatChanges.addEventListener("change", notify);
+  return () => botsChatChanges.removeEventListener("change", notify);
+}
+
 function publishPanel(shell: Shell | ShellSignedOut | null): void {
+  publishBotsChat(shell);
   const next = !pageAway && permitsPanel(shell);
   if (next === panelReady) return;
   panelReady = next;
@@ -1727,12 +1755,6 @@ export class LazurioProfile extends PanelElement {
  * addresses from the page's document, so it asks nothing of the account. */
 export class LazurioProduct extends ShellElement {
   static observedAttributes = ["active", "lang"];
-  /** Interface v1: the origin of the Chat this switch leads to from Bots, for
-   * a page only Chat has; null where there is none. */
-  static get chat(): string | null {
-    const shell = state.drawn();
-    return shell === null ? null : botsChatOrigin(shell, location.origin);
-  }
   private drawn = "";
   constructor() {
     super(productCss);
