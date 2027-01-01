@@ -1,0 +1,28 @@
+# {{name}}
+
+V [pravidlech pro agenty](AGENTS.md) najdete, kdo o čem rozhoduje a jak
+postupovat při změně. Vlastní pokyny pro spolupráci s vámi patří do
+Nastavení v Lazuriu.
+
+## Mapa Organizace
+
+| Co hledáte | Kde to najdete |
+| --- | --- |
+| Identita, Teamy a nastavení Organizace | [lazurio.organization.json](lazurio.organization.json) |
+| Repozitáře, jejich umístění a stav | [modules.manifest.json](modules.manifest.json) |
+| Rozhodnutí a návody Organizace | `docs/decisions/` a `manual/` |
+| Skilly Organizace a skripty pro její postupy | `.agents/skills/<název>/SKILL.md` a `scripts/` |
+| Kdo posuzuje změny jednotlivých souborů | [CODEOWNERS](.github/CODEOWNERS) |
+
+Složky pro vlastní obsah vznikají s prvním souborem. Aplikace a jejich
+data mají samostatné repozitáře. Stav `planned_slot` znamená, že je pro
+repozitář zatím jen vyhrazené místo.
+
+| Samostatný repozitář | Umístění po připojení |
+| --- | --- |
+| Znalosti Organizace | `workspace/knowledgebase/` |
+| Plány a úkoly | `mission-control/`, data v `mission-control/db/` |
+| Vizuální identita | `design-system/` |
+| Infrastruktura a pravidla přístupu | `infra/` |
+
+Po úpravě manifestů ověříte kořen příkazem `lazurio organization check`.

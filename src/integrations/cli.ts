@@ -156,6 +156,13 @@ export function integrationsText(overview: IntegrationsOverview): string {
   lines.push(
     `Sources: tools ${overview.sources.tools} · Executor ${overview.sources.executor} · Composio ${overview.sources.composio}.`,
   );
+  // A key Composio refuses: signing in again is the person's, and the apps
+  // they connected are still there after it (#1946).
+  const lapsed = overview.composio.signIn;
+  if (lapsed !== undefined)
+    lines.push(
+      `Composio: the user's sign-in is no longer valid (it expired or was revoked), so no app works through Composio now. Tell them so, not that the apps are not connected, and send them to sign in again ${lapsed.renew === null ? "in the Launchpad under Settings → Tools" : `here: ${lapsed.renew}`}. The apps they connected in Composio stay connected there.`,
+    );
   // ChatGPT's apps (decision F42's addendum of 2026-10-27): a way to an app
   // only where allowed, and then only for an app the catalog does not have.
   const chatgpt = overview.chatgptApps;

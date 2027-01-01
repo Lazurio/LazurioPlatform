@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { parseAgentEntryAnswer } from "@lazurio/platform/launchpad/agent-entry-view";
+import { parseBotsAnswer } from "@lazurio/platform/launchpad/bots-view";
 import {
   type BuddyReading,
   parseBuddyReading,
@@ -94,6 +95,12 @@ export const buddyAtom = launchpadAtom(
     return status === 404 ? null : taken(ok ? parseBuddyReading(value) : null);
   },
 );
+
+/** Lazurio Bots as the intake of work sees them. */
+export const botsAtom = launchpadAtom("settings:bots", async (signal) => {
+  const { ok, value } = await ask("/api/bots", { signal });
+  return taken(ok ? parseBotsAnswer(value) : null);
+});
 
 /** The AI as Codex and Claude answer it. */
 export const aiAtom = launchpadAtom("settings:ai", async (signal) => {

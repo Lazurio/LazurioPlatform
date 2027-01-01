@@ -499,6 +499,137 @@ test("composio: the first step is a process of the session and ends with it", as
   }
 });
 
+const composioCalls = async (directory: string) =>
+  (await readFile(join(directory, "composio.calls"), "utf8"))
+    .trim()
+    .split("\n");
+
+// A Composio that holds a key, as a sign-in leaves it.
+async function composioWithKey(state?: "refused" | "offline") {
+  const opened = await home(["composio"]);
+  const stored = join(opened.directory, ".composio", "user");
+  await mkdir(join(opened.directory, ".composio"), { recursive: true });
+  await writeFile(stored, "op@example.com\n");
+  if (state !== undefined)
+    await writeFile(join(opened.directory, `composio.${state}`), "");
+  return { ...opened, stored };
+}
+
+test("composio: a stored key Composio refuses is removed first, and the sign-in then starts by itself (#1946)", async () => {
+  const opened = await composioWithKey("refused");
+  const sessions = createLoginSessions(opened.environment);
+  try {
+    const started = await sessions.start("composio");
+    expect(started).toMatchObject({
+      kind: "pending",
+      challenge: {
+        kind: "url",
+        url: `https://dashboard.composio.dev/?cliKey=${fakeCodes.composioKey}`,
+      },
+    });
+    if (started.kind !== "pending") throw new Error("not pending");
+    expect((await composioCalls(opened.directory)).slice(0, 5)).toEqual([
+      "login --no-wait --no-skill-install",
+      "whoami",
+      "orgs list",
+      "logout",
+      "login --no-wait --no-skill-install",
+    ]);
+    await opened.approve();
+    expect(await settle(sessions, "composio", started.session)).toEqual({
+      kind: "signed-in",
+      tool: "composio",
+      account: "op@example.com",
+      organization: "First",
+    });
+  } finally {
+    await sessions.close();
+    await opened.close();
+  }
+});
+
+test("composio: a sign-in that works is left alone, and the sign-in says it is there already", async () => {
+  const opened = await composioWithKey();
+  const sessions = createLoginSessions(opened.environment);
+  try {
+    expect(await sessions.start("composio")).toEqual({
+      kind: "signed-in",
+      tool: "composio",
+      account: "op@example.com",
+      organization: "First",
+      already: true,
+    });
+    expect(await composioCalls(opened.directory)).not.toContain("logout");
+    expect(await readFile(opened.stored, "utf8")).toBe("op@example.com\n");
+  } finally {
+    await sessions.close();
+    await opened.close();
+  }
+});
+
+test("composio: a key that could not be checked is left alone, and the sign-in says so", async () => {
+  const opened = await composioWithKey("offline");
+  const sessions = createLoginSessions(opened.environment);
+  try {
+    expect(await sessions.start("composio")).toEqual({
+      kind: "failed",
+      tool: "composio",
+      reason: "sign-in-unread",
+    });
+    expect(await composioCalls(opened.directory)).not.toContain("logout");
+    expect(await readFile(opened.stored, "utf8")).toBe("op@example.com\n");
+    // Composio is reached again: the same key works as before.
+    await rm(join(opened.directory, "composio.offline"));
+    expect((await sessions.start("composio")).kind).toBe("signed-in");
+  } finally {
+    await sessions.close();
+    await opened.close();
+  }
+});
+
+test("composio: a refused key the CLI does not remove ends the sign-in, and the next one tries again", async () => {
+  const opened = await composioWithKey("refused");
+  const blocked = join(opened.directory, "composio.logout.fail");
+  await writeFile(blocked, "");
+  const sessions = createLoginSessions(opened.environment);
+  try {
+    expect(await sessions.start("composio")).toEqual({
+      kind: "failed",
+      tool: "composio",
+      reason: "tool-exit",
+    });
+    await rm(blocked);
+    expect((await sessions.start("composio")).kind).toBe("pending");
+  } finally {
+    await sessions.close();
+    await opened.close();
+  }
+});
+
+test("composio organizations: no key and a refused key are no sign-in, a CLI offline is a failure", async () => {
+  const opened = await home(["composio"]);
+  const sessions = createLoginSessions(opened.environment);
+  const reason = async () => {
+    const result = await sessions.composioOrganizations();
+    return result.kind === "composio-organizations-failed"
+      ? result.reason
+      : result.kind;
+  };
+  try {
+    expect(await reason()).toBe("not-signed-in");
+    await mkdir(join(opened.directory, ".composio"), { recursive: true });
+    await writeFile(join(opened.directory, ".composio", "user"), "x\n");
+    await writeFile(join(opened.directory, "composio.refused"), "");
+    expect(await reason()).toBe("not-signed-in");
+    await rm(join(opened.directory, "composio.refused"));
+    await writeFile(join(opened.directory, "composio.offline"), "");
+    expect(await reason()).toBe("tool-exit");
+  } finally {
+    await sessions.close();
+    await opened.close();
+  }
+});
+
 test("composio: a link on another host is refused and never becomes a challenge", async () => {
   const opened = await home(["composio"]);
   await writeFile(

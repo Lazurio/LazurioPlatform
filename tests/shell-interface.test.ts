@@ -137,6 +137,7 @@ test("the promised interface v1 is exactly this", () => {
       "provideGuides",
       "subscribeAppsLocale",
       "subscribePanel",
+      "subscribeBotsChat",
     ],
     properties: [
       "--lazurio-rail-width",

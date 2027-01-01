@@ -1904,7 +1904,7 @@ Use an available, permitted connection. For an expired sign-in, offer to sign in
 
 ### 0251 — Organization roots move to new `<Organization>_GEN4` repositories, without backward compatibility
 
-- **Status:** decided, implementation in progress · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-11-20 (completed 2026-11-21, amended 2026-12-29)
+- **Status:** decided, implementation in progress · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-11-20 (completed 2026-11-21, amended 2026-12-29 and 2027-01-01)
 - **Related:** 0045, 0145, 0164, 0174, 0219, 0225, 0234, 0245
 
 **The move.** Each Organization's root moves, one Organization at a time, from `<Organization>_GEN3` to a new private repository `<Organization>_GEN4`. The new repository carries the full history of the GEN3 root's `main`, not as a GitHub fork, and only the mechanisms of GEN4: the canonical Organization manifest and the modules manifest, without the legacy projection `company.gen3.json`, the compatibility block or its digest, and with the files of the [Organization Root Standard](organization-root-standard.md). Code and texts that exist only for GEN2 or GEN3 do not move. The GEN3 root is archived after the move, never deleted, and stays readable.
@@ -1930,6 +1930,15 @@ where the GitHub plan has them, and GitHub and CI show whether the base is
 current. The checks are in
 Lazurio from v0.1.43-rc.2, which the shared workflow installs. No
 Organization calls that workflow yet; each root does from its conversion on.
+
+**The root template is part of Lazurio (2027-01-01).** Owner decision on
+2027-01-01: „Přímo do Lazuria“ ("Right into Lazurio"). The template was a
+private repository, so only people given access to it could found an
+Organization. Its texts are now in `src/organizations/root-template/` and the
+code writes both manifests. `lazurio organization create` uses them once. A
+change of the template is a change of Lazurio and reaches new roots only. The
+separate repository of the GEN4 root template ends. It stays readable while
+roots are still converted from it.
 
 **What stays.** Repositories other than Organization roots keep their names. This entry does not move a Personalspace: a GEN4 template for new Personalspace repositories is created next to the root template, and whether and how an existing person's Personalspace repository changes is left to a decision of its own, taken with that person. Access and its trust boundaries move with the root and are compared before and after (0234, 0245).
 
@@ -2358,7 +2367,7 @@ Lazurio Chat is where a person works with agents, Lazurio Bots is where bots wor
 
 **What is not decided.** The bots that upstream T3 Code prepares are not integrated now.
 
-**What runs today.** Autonomous Environments run Lazurio MausBot, open at the Chat Coordinator where it is deployed, and receive work through the intake inside MausBot's server. The Folder's manual describes this state and changes with the release that moves an Environment. The product owner decided this on 2026-12-29 and amended it on 2026-12-30; the literal wording is in the pull requests of this decision.
+**What runs today.** Autonomous Environments run Lazurio MausBot, open at the Chat Coordinator where it is deployed, and receive work through the intake inside MausBot's server. The Folder's manual describes this state, and Lazurio Bots where the handover says that they run there (`entry.mausbot.product`), so it changes with the release that moves an Environment. The product owner decided this on 2026-12-29 and amended it on 2026-12-30; the literal wording is in the pull requests of this decision.
 
 ### 0269 — An Environment is one boundary of access: whoever is inside acts in its name
 

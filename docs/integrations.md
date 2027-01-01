@@ -86,9 +86,12 @@ Only the initiating viewer receives a pending sign-in handle after a reload.
 They can cancel up to handing the code to Executor. Recheck the initiating
 viewer and offer before that handoff, then wait for the outcome.
 The Application card verifies each connected account separately with
-`get_app_context`. A successful sign-in alone does not establish a working
-connection. If Executor is still discovering tools, refresh that connection
-once on `tool_not_found` and repeat the check once.
+`get_app_context`. The account's subject identifies it. Its username only
+labels it and may be missing: the card stays active and shows the label of
+the connection in Executor. Without a valid subject the account is unknown.
+A successful sign-in alone does not establish a working connection. If
+Executor is still discovering tools, refresh that connection once on
+`tool_not_found` and repeat the check once.
 
 A confirmed removal deletes only the selected Executor connection. Read back
 the connections even if the answer was lost. Keep the server configuration
@@ -540,7 +543,13 @@ say otherwise.
   account's name from it (see [Account names](#account-names-and-composios-dashboard)).
 - `whoami` prints `{account_type, email, current_org_name, …}`: the sign-in probe
   of Settings → Tools reads the account and its current organization, and the
-  reading uses that organization for the link to Composio's dashboard.
+  reading uses that organization for the link to Composio's dashboard. It prints
+  the same line with `"email": null` for a key Composio refuses and for a CLI that
+  does not reach Composio, so `orgs list`, whose failure carries Composio's answer,
+  tells them apart: a refused key is a sign-out (`composio.signIn` of the reading is
+  then `{state: "lapsed", renew}`, `renew` being Settings → Tools, and the page offers
+  "Přihlásit znovu"), anything else is a source not read. Where no key is stored it
+  prints nothing (#1946).
 - `link <toolkit> --no-wait --no-browser [--alias <name>]` prints `{status:
   "pending", connected_account_id, redirect_url, toolkit}`. The URL must be https
   on `composio.dev`; it is answered only to the request that started the link and

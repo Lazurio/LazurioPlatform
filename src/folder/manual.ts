@@ -1,5 +1,6 @@
 import type { ChatgptAppsPolicy } from "../integrations/policy";
 import type { ToolNotes } from "../tools/catalog";
+import { inProduct, runsBots } from "./bots";
 import { deviceAgentSection } from "./device-agent";
 import {
   assignedEnvironments,
@@ -27,6 +28,7 @@ import {
   schedulingRule,
 } from "./own-instructions";
 import {
+  type BotTeam,
   githubIdentity,
   type PresetName,
   personalMemoryHere,
@@ -321,8 +323,8 @@ function ownInstructionsPassage(
     return [
       heading,
       t(
-        "Automatizace se řídí vlastním zadáním. Toto Prostředí vlastní pokyny uživatele nemá: pracuje tu víc lidí nebo Henry Organizace, takže by pokyny jednoho platily pro všechny. Mají je jen vlastní počítač uživatele, Osobní Prostředí a Pracovní Prostředí přiřazené jednomu člověku (rozhodnutí 0233). „Zapamatuj si“ tu řeš podle pravidla v `AGENTS.md`.",
-        "Automations follow their own briefs. This Environment has no own instructions of a user: several people or the Organization's Henry work here, so one person's instructions would hold for all. Only the user's own computer, a Personal Environment and a Work Environment assigned to one person have them (decision 0233). Handle a “remember this” here as the rule in `AGENTS.md` says.",
+        "Automatizace se řídí vlastním zadáním. Toto Prostředí vlastní pokyny uživatele nemá: pracuje tu víc lidí nebo agent, kterému Organizace svěřila práci, takže by pokyny jednoho platily pro všechny. Mají je jen vlastní počítač uživatele, Osobní Prostředí a Pracovní Prostředí přiřazené jednomu člověku (rozhodnutí 0233). „Zapamatuj si“ tu řeš podle pravidla v `AGENTS.md`.",
+        "Automations follow their own briefs. This Environment has no own instructions of a user: several people work here, or an agent the Organization entrusted with work, so one person's instructions would hold for all. Only the user's own computer, a Personal Environment and a Work Environment assigned to one person have them (decision 0233). Handle a “remember this” here as the rule in `AGENTS.md` says.",
       ),
     ];
   const organization = ownInstructionsOfOrganization(preset);
@@ -403,8 +405,8 @@ function ownInstructionsPassage(
           "- **The assistant's name.** The user may give their assistant a name here; it is a line of the own instructions like any other.",
         ),
     t(
-      "- **Kde nejsou.** Týmové Prostředí, Autonomní Prostředí a veřejné Prostředí vlastní pokyny nemají, protože tam pracuje víc lidí nebo Henry Organizace.",
-      "- **Where there are none.** A Team Environment, an Autonomous Environment and a public Environment have no own instructions, because several people or the Organization's Henry work there.",
+      "- **Kde nejsou.** Týmové Prostředí, Autonomní Prostředí a veřejné Prostředí vlastní pokyny nemají, protože tam pracuje víc lidí nebo agent, kterému Organizace svěřila práci.",
+      "- **Where there are none.** A Team Environment, an Autonomous Environment and a public Environment have no own instructions, because several people work there, or an agent the Organization entrusted with work.",
     ),
   ];
 }
@@ -1333,7 +1335,7 @@ const everyConnectedApplication = (
 // both keep the text without the kinds.
 function secrets(preset: PresetName, isPublic: boolean): readonly Text[] {
   const kinds = preset !== "local" && preset !== "hosted-personal" && !isPublic;
-  // A Team or Henry Environment adds no people to its vault yet
+  // A Team or Autonomous Environment adds no people to its vault yet
   // (src/vault/members.ts, `not-managed`), so only its agents use it, while
   // everyone who enters it has its passwords (root decision 0198 point 2;
   // Trezor's "?" says the same, #499).
@@ -1589,8 +1591,8 @@ const presetMeaning: Readonly<Record<PresetName, Text>> = {
     "An Organization-owned Team Remote Environment: one OS account shared by the Team's members. The user is whichever Team member is connected; the OS account is not a person. It never holds personal credentials, sessions or a Personalspace. Its provider identity is the brokered Organization identity with short-lived tokens, and changes are attributed to the Team (decisions 0147/0149). Applications are owned by the OS service manager.",
   ),
   "hosted-organization-steward": t(
-    "Autonomní Prostředí Henryho Organizace (decision 0169): Remote Environment vlastněný Organizací s jedním odpovědným uživatelem, Vlastníkem Organizace nebo Adminem Organizace, který automatizace nastavuje a odpovídá za ně. GitHub identitou je vlastní GitHub uživatelský účet Henryho Organizace (účet bota), ne účet uživatele ani Lazurio for GitHub. Lazurio MausBot tu vedle Launchpadu a T3 Code provozuje tým botů Henryho Organizace. Personalspace tu nikdy není. Repozitáře Organizací žijí v `organizations/<org>/`. Aplikace i boty vlastní OS service manager.",
-    "The Autonomous Environment of the Organization's Henry (decision 0169): an Organization-owned Remote Environment with one responsible user, an Organization Owner or Organization Admin, who configures its automation and answers for it. Its GitHub identity is the own GitHub user account of the Organization's Henry, a bot account, not the user's account and not Lazurio for GitHub. Lazurio MausBot runs the bot team of the Organization's Henry here next to the Launchpad and T3 Code. Personalspace is never present. Organization repositories live under `organizations/<org>/`. Applications and bots are owned by the OS service manager.",
+    "Autonomní Prostředí (decisions 0169 a 0207): Remote Environment vlastněný Organizací, která v něm svěřuje vymezenou práci agentovi, třeba svému Henrymu. Odpovědný uživatel, Vlastník Organizace nebo Admin Organizace, automatizace nastavuje a odpovídá za ně. GitHub identitou je vlastní GitHub uživatelský účet agenta (účet bota), ne účet uživatele ani Lazurio for GitHub. Lazurio MausBot tu vedle Launchpadu a T3 Code provozuje boty agenta. Personalspace tu nikdy není. Repozitáře Organizací žijí v `organizations/<org>/`. Aplikace i boty vlastní OS service manager.",
+    "An Autonomous Environment (decisions 0169 and 0207): an Organization-owned Remote Environment where the Organization entrusts an agent, such as its Henry, with a defined scope of work. The responsible user, an Organization Owner or Organization Admin, configures its automation and answers for it. Its GitHub identity is the agent's own GitHub user account, a bot account, not the user's account and not Lazurio for GitHub. Lazurio MausBot runs the agent's bots here next to the Launchpad and T3 Code. Personalspace is never present. Organization repositories live under `organizations/<org>/`. Applications and bots are owned by the OS service manager.",
   ),
   "hosted-organization-sensitive": t(
     "Citlivé Prostředí (plán LZD-0059): Remote Environment vlastněný Organizací a přiřazený jednomu uživateli, postavený pro důvěrná data. Není to přepínač Pracovního Prostředí, ale vlastní typ, který se nikdy nemění. Uživatel ani agenti tu nemají práva správce. Agenti pracují jen s Claude Code s přímým přihlášením a jen s modelem povoleným Organizací. Pokud takové přihlášení není dostupné, AI zůstane nedostupná. Žádné Integrace ani Composio; z Aplikací jen produkční Aplikace Organizace na jejím hostiteli Aplikací, kam agent vstupuje cestou Prostředí. Soubory se nahrávají a stahují v prohlížeči. Odchozí síť je zakázaná kromě modelu, sběru záznamů a cest, které Prostředí deklaruje. Lazurio Prostředí mění jen nasazením a samo do něj nevstupuje. Personalspace tu nikdy není.",
@@ -1703,8 +1705,8 @@ function zoneOfThisMachine(
       );
     case "hosted-organization-steward":
       return t(
-        `Tento Environment Henryho Organizace je v pracovní zóně Organizace \`${organization}\` a má jednoho odpovědného uživatele. Přes SSH se sem připojuje jen tento uživatel pro servisní zákroky. Kdo má povolený vstup, může s Henrym pracovat přímo. Ostatní s ním spolupracují přes GitHub. Do osobního Environmentu nikdy nesmí.`,
-        `This is the Environment of the Organization's Henry in the work zone of Organization \`${organization}\`, with one responsible user. Only that user connects over SSH for service interventions. Anyone admitted here can work with Henry directly. Others collaborate with Henry through GitHub. It never reaches a personal Environment.`,
+        `Toto Autonomní Prostředí je v pracovní zóně Organizace \`${organization}\` a má odpovědného uživatele. SSH slouží jen k servisu. Kdo má povolený vstup, může s agentem pracovat přímo. Ostatní s ním spolupracují přes GitHub. Do osobního Environmentu nikdy nesmí.`,
+        `This Autonomous Environment is in the work zone of Organization \`${organization}\` and has a responsible user. SSH is for service interventions only. Anyone admitted here can work with the agent directly. Others collaborate with it through GitHub. It never reaches a personal Environment.`,
       );
   }
 }
@@ -1763,21 +1765,12 @@ function boundaries(
   ];
 }
 
-// The defaults of the bot team of the Organization's Henry in Lazurio MausBot (decision 0169),
-// for the operator's service interventions and for agents that check them.
-// Declared by the preset, applied by the service that runs Lazurio MausBot.
-function botTeam(
-  preset: PresetName,
-  machine: MachineBinding | null,
-): readonly Text[] {
-  const team = workspacePreset(preset).botTeam;
-  if (team === null || machine?.owner.kind !== "organization") return [];
-  const organization = machine.owner.organization;
+/** What the bots of an Autonomous Environment start with in Lazurio MausBot. */
+function mausbotDefaults(organization: string, team: BotTeam): readonly Text[] {
   return [
-    blank,
     t(
-      "## Lazurio MausBot: tým botů Henryho Organizace",
-      "## Lazurio MausBot: the bot team of the Organization's Henry",
+      "## Lazurio MausBot: boti tohoto Prostředí",
+      "## Lazurio MausBot: the bots of this Environment",
     ),
     t(
       "Výchozí nastavení presetu pro Lazurio MausBot (fork OpenMausBotu od Lazuria) v tomto Environmentu (decision 0169). Uplatňuje je služba, která Lazurio MausBot instaluje a spouští; Lazurio je tu jen uvádí, žádné z nich neuplatňuje a uživatel je smí v Lazurio MausBotu změnit. Rozdíl nahlas uživateli; službu sám neměň.",
@@ -1795,8 +1788,8 @@ function botTeam(
       `| Team | the team \`${team.team}\` imported from the installed Lazurio MausBot release: a leader named after the persona and three workers |`,
     ),
     t(
-      "| `OMB_GITHUB_INTAKE` | `1`: napojení na GitHub bez modelu pod účtem `gh` tohoto Environmentu, tedy Henrym Organizace |",
-      "| `OMB_GITHUB_INTAKE` | `1`: the model-free GitHub intake under this Environment's `gh` account, the Organization's Henry |",
+      "| `OMB_GITHUB_INTAKE` | `1`: napojení na GitHub bez modelu pod účtem `gh` tohoto Environmentu |",
+      "| `OMB_GITHUB_INTAKE` | `1`: the model-free GitHub intake under this Environment's `gh` account |",
     ),
     t(
       "| `OMB_GITHUB_INTAKE_BOT` | jméno leadera importovaného týmu |",
@@ -1808,15 +1801,107 @@ function botTeam(
       `| \`OMB_GITHUB_INTAKE_EXCLUDE\` | repozitáře infra a productionspace Organizace \`${organization}\` jako \`${organization}/<repozitář>\`, jak je Organizace deklaruje |`,
       `| \`OMB_GITHUB_INTAKE_EXCLUDE\` | the infra and productionspace repositories of Organization \`${organization}\` as \`${organization}/<repository>\`, as the Organization declares them |`,
     ),
-    blank,
+  ];
+}
+
+/** The same in Lazurio Bots (0268): the team comes from a template, and work
+ * comes through Lazurio's own service beside it (docs/intake.md). */
+function botsDefaults(organization: string, scope: string): readonly Text[] {
+  return [
     t(
-      "**Přihlášení.** Účet Henryho Organizace je GitHub účet bota Organizace. Odpovědný uživatel ho v tomto Environmentu jednou přihlásí příkazem `lazurio tools login gh` nebo v Launchpadu (Nástroje): v prohlížeči zvolí účet Henryho a propojí s ním SSH klíč tohoto Environmentu. Dvoufázové ověření a kódy pro obnovu účtu drží uživatel mimo tento Environment. Jiný účet než Henryho přihlášený v `gh` je nález pro uživatele.",
-      "**Sign-in.** The account of the Organization's Henry is a bot GitHub user of the Organization. The responsible user signs it in once in this Environment with `lazurio tools login gh` or in the Launchpad (Tools): they choose Henry's account in the browser and link this Environment's SSH key to it. The user holds the account's two-factor authentication and recovery codes outside this Environment. An account other than Henry's signed in to `gh` is a finding for the user.",
+      "## Lazurio Bots: boti tohoto Prostředí",
+      "## Lazurio Bots: the bots of this Environment",
+    ),
+    t(
+      "Boty provozuje Lazurio Bots (decision 0268). Tabulka uvádí, s čím tým začíná; uživatel to smí změnit. Rozdíl nahlas uživateli; služby sám neměň.",
+      "Lazurio Bots runs the bots (decision 0268). The table lists what the team starts with; the user may change it. Report a difference to the user; do not change the services yourself.",
+    ),
+    blank,
+    t("| Nastavení | Výchozí hodnota |", "| Setting | Default |"),
+    same("| --- | --- |"),
+    t(
+      "| `OMB_DEFAULT_BOT_CWD` | tento Lazurio Folder: noví boti začínají tady |",
+      "| `OMB_DEFAULT_BOT_CWD` | this Lazurio Folder: new bots start here |",
+    ),
+    t(
+      "| Tým | šablona HenryBot (`openmausbot bot create --template HenryBot`): leader a tři další boti, v jednom Prostředí jen jednou |",
+      "| Team | the template HenryBot (`openmausbot bot create --template HenryBot`): a leader and three workers, once in an Environment |",
+    ),
+    t(
+      "| Příjem práce z GitHubu | služba Lazuria vedle Bots pod účtem `gh` tohoto Prostředí, bez modelu; stav řekne `lazurio intake status`, nastavení je v `~/.config/lazurio/intake.env` |",
+      "| Work from GitHub | a service of Lazurio beside Bots under this Environment's `gh` account, without a model; `lazurio intake status` tells its state, its settings are in `~/.config/lazurio/intake.env` |",
+    ),
+    same("| `LAZURIO_GITHUB_INTAKE` | `1` |"),
+    t(
+      "| `LAZURIO_GITHUB_INTAKE_BOT` | leader týmu |",
+      "| `LAZURIO_GITHUB_INTAKE_BOT` | the team's leader |",
+    ),
+    same(`| \`LAZURIO_GITHUB_INTAKE_SCOPE\` | \`${scope}\` |`),
+    same(`| \`LAZURIO_GITHUB_INTAKE_OWNERS\` | \`${organization}\` |`),
+    t(
+      `| \`LAZURIO_GITHUB_INTAKE_EXCLUDE\` | repozitáře infra a productionspace Organizace \`${organization}\` jako \`${organization}/<repozitář>\`, jak je Organizace deklaruje |`,
+      `| \`LAZURIO_GITHUB_INTAKE_EXCLUDE\` | the infra and productionspace repositories of Organization \`${organization}\` as \`${organization}/<repository>\`, as the Organization declares them |`,
     ),
     blank,
     t(
-      "**Práce.** Nečinný tým nevolá model: napojení se jen ptá GitHubu. Review se spouští na pull requestu v Ready na novém headu; publikace jen u pull requestu, který Henrymu přiřadil uživatel s právem zápisu. Vlastní pull requesty Henryho schvaluje uživatel. Kolegové se k týmu dostanou přes GitHub; Lazurio MausBot otevírá jen uživatel, aby tým nastavil.",
-      "**Work.** An idle team calls no model: the intake only asks GitHub. A review starts on a ready pull request with a new head; a publication only on a pull request a user with write access assigned to Henry. A user approves Henry's own pull requests. Colleagues reach the team through GitHub; only the user opens Lazurio MausBot, to configure the team.",
+      "**Automatizace.** Rutiny, webhooky a boty zakládáš a měníš na pokyn uživatele příkazem `openmausbot routine`, `webhook` a `bot`; podrobnosti vypíše `openmausbot help routine`.",
+      "**Automations.** You make and change routines, webhooks and bots on the user's instruction with `openmausbot routine`, `webhook` and `bot`; `openmausbot help routine` has the details.",
+    ),
+  ];
+}
+
+// The defaults of the bots of an Autonomous Environment in Lazurio MausBot
+// (decision 0169), for the operator's service interventions and for agents that
+// check them. Declared by the preset, applied by the service that runs Lazurio
+// MausBot. The mandate of the Organization's Henry (0250) stands in a section
+// of its own: it holds for Henry alone.
+function botTeam(
+  preset: PresetName,
+  machine: MachineBinding | null,
+): readonly Text[] {
+  const team = workspacePreset(preset).botTeam;
+  if (team === null || machine?.owner.kind !== "organization") return [];
+  const organization = machine.owner.organization;
+  return [
+    blank,
+    ...(runsBots(machine)
+      ? botsDefaults(organization, team.githubIntake.scope)
+      : mausbotDefaults(organization, team)),
+    blank,
+    t(
+      "**Přihlášení.** Agent má vlastní GitHub účet, účet bota Organizace. Odpovědný uživatel ho v tomto Environmentu jednou přihlásí příkazem `lazurio tools login gh` nebo v Launchpadu (Nástroje): v prohlížeči zvolí účet agenta a propojí s ním SSH klíč tohoto Environmentu. Dvoufázové ověření a kódy pro obnovu účtu drží uživatel mimo tento Environment. Jiný účet přihlášený v `gh` je nález pro uživatele.",
+      "**Sign-in.** The agent has its own GitHub account, a bot user of the Organization. The responsible user signs it in once in this Environment with `lazurio tools login gh` or in the Launchpad (Tools): they choose the agent's account in the browser and link this Environment's SSH key to it. The user holds the account's two-factor authentication and recovery codes outside this Environment. Any other account signed in to `gh` is a finding for the user.",
+    ),
+    blank,
+    inProduct(
+      machine,
+      t(
+        "**Práce.** Nečinný tým nevolá model: napojení se jen ptá GitHubu. Review se spouští na pull requestu v Ready na novém headu; k publikaci předá jen pull request, který agentovi přiřadil uživatel s právem zápisu. Jestli ho agent smí sloučit, určují jeho pravomoci níže. Vlastní pull requesty nikdy neschvaluje. Kolegové se k botům dostanou přes GitHub; Lazurio MausBot otevírá jen uživatel, aby je nastavil.",
+        "**Work.** An idle team calls no model: the intake only asks GitHub. A review starts on a ready pull request with a new head; for publication it hands over only a pull request a user with write access assigned to the agent. Whether the agent may merge it follows from its powers below. It never approves its own pull requests. Colleagues reach the bots through GitHub; only the user opens Lazurio MausBot, to configure them.",
+      ),
+    ),
+    blank,
+    t(
+      "### Kdo je agent tohoto Prostředí",
+      "### Who the agent of this Environment is",
+    ),
+    t(
+      "Určuje to `AGENTS.md` Organizace; dokud si ho nepřečteš, pravomoci Henryho nepoužívej. Která zmínka patří tobě, poznáš podle názvu tohoto Prostředí a účtu přihlášeného v `gh`. Jako Henry Organizace jednej, jen když tě tak `AGENTS.md` označuje, třeba pod jiným jménem (decision 0250). Když o agentovi tohoto Prostředí nic neříká nebo Henryho uvádí jinde, Henry nejsi. O chybějícím zápisu řekni odpovědnému uživateli a navrhni mu větu, která agenta jmenuje a říká, co smí. Platí, až ji Organizace přijme.",
+      "The Organization's `AGENTS.md` says so; until you have read it, do not use Henry's powers. This Environment's name and the account signed in to `gh` tell you which entry is yours. Act as the Organization's Henry only where `AGENTS.md` calls you that, perhaps under another name (decision 0250). Where it says nothing about the agent of this Environment, or places Henry elsewhere, you are not Henry. Tell the responsible user about a missing entry and propose a sentence that names the agent and says what it may do. It holds once the Organization has accepted it.",
+    ),
+    blank,
+    t(
+      "Jiný agent než Henry slučuje, schvaluje, vydává a nasazuje jen v mezích pověření, které má od Organizace zapsané, jinak s výslovným souhlasem člověka, který o tom kroku smí rozhodnout. Přiřazení pull requestu takovým souhlasem samo není, pokud pravidla Organizace neříkají jinak. Změnu přístupu jen navrhuje a nikdy ji sám neschvaluje. Meze role a nezávislý posudek platí vždy (decisions 0207 a 0250). Omezení z dalšího oddílu platí i pro něj, třeba že merge, který spouští nasazení, dělá vždy člověk.",
+      "An agent other than Henry merges, approves, releases and deploys only within a mandate the Organization recorded for it, otherwise with the explicit consent of a person who may decide that step. The assignment of a pull request is no such consent by itself, unless the Organization's rules say otherwise. It only proposes a change of access and never approves one itself. The limits of its role and independent review always apply (decisions 0207 and 0250). The limits in the next section hold for it too, for example that a merge that triggers a deployment is always done by a person.",
+    ),
+    blank,
+    t(
+      "### Pravomoci Henryho Organizace",
+      "### The powers of the Organization's Henry",
+    ),
+    t(
+      "Tyto pravomoci má jen Henry Organizace (decision 0250). Jeho vlastní pull requesty schvaluje uživatel.",
+      "Only the Organization's Henry has these powers (decision 0250). A user approves Henry's own pull requests.",
     ),
     blank,
     t(
@@ -2457,7 +2542,7 @@ function thisMachine(source: InstructionSource): string {
         `## Preset \`${preset}\` (verze ${presetVersion})`,
         `## Preset \`${preset}\` (version ${presetVersion})`,
       ),
-      presetMeaning[preset],
+      inProduct(machine, presetMeaning[preset]),
       ...(githubIdentity(preset, machine) === "none" ? [publicMeaning] : []),
       ...(preset === "hosted-organization-team" && isServerServices(machine)
         ? [servicesMeaning]
@@ -2558,7 +2643,11 @@ export function renderManual(
     "manual/lazurio.md": titled(same("Lazurio"), lazurio),
     "manual/this-machine.md": thisMachine(source),
     "manual/working-here.md": titled(t("Jak se tu pracuje", "Working here"), [
-      ...workingHere(source.preset, source.machine, sourceChatgptApps(source)),
+      ...workingHere(
+        source.preset,
+        source.machine,
+        sourceChatgptApps(source),
+      ).map((text) => inProduct(source.machine, text)),
     ]),
     "manual/roles.md": titled(t("Role", "Roles"), roles),
     "manual/mechanisms.md": titled(

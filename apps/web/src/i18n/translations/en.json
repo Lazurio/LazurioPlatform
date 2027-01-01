@@ -532,6 +532,7 @@
   "44e3b628023e51ae": "Connected. Update it, so that accounts can be disconnected here.",
   "aba5d5634bdb82a5": "It does not work in the organization of this Environment.",
   "28814cbc2ec70cd8": "Connected, but agents do not use it: it is off in the tools.",
+  "e78d63282803d565": "The sign-in to Composio is no longer valid, so the apps that go through it do not work here. They stay connected in Composio; sign in again.",
   "2dce20e35519f7ec": "A service through which you connect further apps, such as Outlook, Slack or Trello.",
   "9aab4d009646cee6": "A service for further apps, such as Outlook, Slack or Trello. It is off here.",
   "f43086c5880f5b5d": "Lazurio account",
@@ -582,6 +583,25 @@
   "33eb4434a3fe2fdc": "Messages to people",
   "74908b24399b3ed6": "Approve before sending",
   "d253b9898166cedc": "Change",
+  "64c7b56e8586eb9c": "Lazurio Bots",
+  "3a4c0915c2fd6270": "Being checked",
+  "f5655e9e3559a718": "Working",
+  "6248097d3f62d5a2": "The last check found something wrong. Another one follows in a moment.",
+  "0cda17de39a24417": "The bots answer and begin the work they are given.",
+  "7835c01c8862b697": "The bots do not answer",
+  "c26a19251d241604": "The bots do not begin their work",
+  "c7ebadac70baa5a9": [
+    "Since ",
+    [
+      "time"
+    ],
+    "."
+  ],
+  "fbf4d1215a161f32": "New work waits and goes on by itself once they answer again.",
+  "d7af434c8bfa05dc": "What they took waits, and nothing of it is lost.",
+  "58295bf1ced12d44": "If it lasts, tell the person who looks after this Environment.",
+  "e4a2762a03846bf7": "The person who looks after them was told.",
+  "03ec711b0bd99f32": "Open on GitHub",
   "cdb116b848f63a2f": "How Buddy writes your name:",
   "6b24a7fed87fd7d7": "The same holds for Buddy.",
   "f80e67235e262e8c": "Your instructions for agents",
@@ -1055,6 +1075,7 @@
   "a4dd7b07b8d1c817": "Preparing Composio in this Environment. It may take a few minutes.",
   "a0d51db595c3f9d5": "Checking your organization in Composio…",
   "db48b08898560576": "Composio is connected, but agents do not use it: it is off in the tools of this Environment.",
+  "e17553613c43432e": "Your sign-in to Composio is no longer valid. Sign in again with the same account; the apps you connected there stay connected.",
   "3797f8c7199281ae": "Composio is a service of another company that joins Lazurio with further apps. Sign in to it in a new tab; this page then goes on by itself.",
   "756a54a138510cd1": [
     [
@@ -1077,6 +1098,7 @@
   "5795812bf3b06d2e": "Composio could not be prepared in this Environment. Nothing that worked before has changed. Try again; if it fails again, tell an agent in Chat.",
   "e8604d61b7557410": "Composio is being prepared in this Environment already. Try again in a moment.",
   "1b204c878ba80f2e": "The sign-in to Composio expired before it was finished.",
+  "27d2d2d07c857b39": "Composio could not be reached to check the sign-in stored here, so nothing was changed. Try again in a moment.",
   "45b037e013dd8125": "This sign-in to Composio no longer runs. A newer one may have replaced it.",
   "ad2ce42b0f1c372d": "The sign-in to Composio was not finished. Try again; if it fails again, tell an agent in Chat.",
   "f9f0d40e887803c2": "You are signed in. One more step in Composio: create an organization with the name below, so that the connections of this Environment stay together.",

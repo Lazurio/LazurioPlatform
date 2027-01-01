@@ -311,6 +311,7 @@ const en = {
   toolsSignedInAsOrganization: "Connected as {account} ({organization})",
   toolsSignedIn: "Connected",
   toolsSignedOut: "Not connected",
+  toolsSignInLapsed: "The sign-in is no longer valid. Please sign in again.",
   toolsSignInUnknown: "Connection unknown",
   toolsSignInUnchecked: "Connection not checked",
   toolsUsageCatalog: "What Lazurio tells agents about this tool:",
@@ -416,6 +417,8 @@ const en = {
     "The tool ended without completing the sign-in. Try again; if it ends again, finish it with an agent.",
   toolsLoginFailureNotConfirmed:
     "The tool did not complete the sign-in: its status does not say signed in, so it was stopped. Try again; if it happens again, finish it with an agent.",
+  toolsLoginFailureUnread:
+    "A sign-in is stored {in this}, but whether it still works could not be checked, so nothing was changed. Check that {this} reaches the internet and try again.",
   toolsLoginFailureRevoked:
     "WhatsApp refused or ended the link right after pairing. On your phone, open WhatsApp, Settings, Linked devices; remove this device if it is listed there, then try again. If it happens again, finish it with an agent.",
   toolsLoginFailureSpawn:
@@ -2860,6 +2863,7 @@ const cs: Record<MessageKey, string> = {
   toolsSignedInAsOrganization: "Připojeno jako {account} ({organization})",
   toolsSignedIn: "Připojeno",
   toolsSignedOut: "Nepřipojeno",
+  toolsSignInLapsed: "Přihlášení už neplatí. Přihlaste se prosím znovu.",
   toolsSignInUnknown: "Připojení nezjištěno",
   toolsSignInUnchecked: "Připojení se nezjišťovalo",
   toolsUsageCatalog: "Co o tomto nástroji agentům říká Lazurio:",
@@ -2963,6 +2967,8 @@ const cs: Record<MessageKey, string> = {
     "Nástroj skončil, aniž by přihlášení dokončil. Zkuste to znovu; když skončí znovu, dokončete to s agentem.",
   toolsLoginFailureNotConfirmed:
     "Nástroj přihlášení nedokončil: jeho stav neříká, že je přihlášený, a proto se zastavil. Zkuste to znovu; když se to zopakuje, dokončete to s agentem.",
+  toolsLoginFailureUnread:
+    "{V tomto} je uložené přihlášení, ale nepodařilo se ověřit, jestli ještě platí, a proto se nic nezměnilo. Ověřte, že se {toto} dostane na internet, a zkuste to znovu.",
   toolsLoginFailureRevoked:
     "WhatsApp propojení hned po spárování odmítl nebo zrušil. V telefonu otevřete WhatsApp, Nastavení, Propojená zařízení; když tam toto zařízení je, odeberte ho a zkuste to znovu. Když se to zopakuje, dokončete to s agentem.",
   toolsLoginFailureSpawn:

@@ -47,6 +47,8 @@
 // (the link's `cliKey`) written into the file the JSON line names
 // `composioApprove` (its poll notices it on the CLI's schedule, up to a
 // minute later; decision F42, note of 2026-10-19). With
+// `composio-key-refused` its stored key is one Composio refuses (#1946), and
+// signing in again goes the same way. With
 // `composio-off` anywhere
 // after the mode, a hosted
 // preview's example Organization does not allow Composio (root decision
@@ -264,7 +266,9 @@ const team =
 const composioOrgMissing = process.argv
   .slice(3)
   .includes("composio-org-missing");
-const composioSignedOut = process.argv.slice(3).includes("composio-signed-out");
+const composioRefused = process.argv.slice(3).includes("composio-key-refused");
+const composioSignedOut =
+  !composioRefused && process.argv.slice(3).includes("composio-signed-out");
 const bitwardenUs = process.argv.slice(3).includes("bitwarden-us");
 const pilot0197 = process.argv.slice(3).includes("pilot-0197");
 const vaultMemberPerson = process.argv.slice(3).includes("vault-member");
@@ -848,6 +852,7 @@ await writeFile(
   join(home, ".fake-composio", "state.json"),
   JSON.stringify({
     signedIn: !composioSignedOut,
+    ...(composioRefused ? { key: "refused" } : {}),
     removeYes: false,
     next: 100,
     activateOnLink: true,
@@ -1802,7 +1807,7 @@ console.log(
     ...(agentEntryState === null ? {} : { agentEntry: agentEntryState }),
     folder,
     ...(bitwarden === null ? {} : { bitwarden }),
-    ...(composioSignedOut
+    ...(composioSignedOut || composioRefused
       ? { composioApprove: join(home, ".fake-composio", "approve") }
       : {}),
     // The person's confirmation of gh's device code on GitHub: create it.
