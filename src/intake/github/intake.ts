@@ -396,8 +396,6 @@ type Work = {
   requester: string;
   obligation?: "head" | "request" | undefined;
   requestEventId?: number | undefined;
-  notesFloor?: number | undefined;
-  reviewsFloor?: number | undefined;
   payload: Record<string, JsonValue>;
 };
 
@@ -1134,8 +1132,6 @@ export class GithubIntake {
               headSha: head,
               requester: plan.requester,
               ...plan.record,
-              notesFloor: await this.notesFloor(repo),
-              reviewsFloor: notesFloorOf(await reviews()),
               payload: {
                 ...this.payload(
                   "review",
@@ -1372,8 +1368,6 @@ export class GithubIntake {
         number,
         headSha: head,
         requester: delivery.requester,
-        notesFloor: await this.notesFloor(repo),
-        reviewsFloor: notesFloorOf(await work.reviews()),
         payload: {
           ...this.payload(
             "review",
@@ -1583,14 +1577,20 @@ export class GithubIntake {
     return notes;
   }
 
-  /** Read before every review attempt is handed over; a failed read hands nothing over in this poll. */
-  private readonly notesFloor = async (repo: string) =>
-    notesFloorOf(
-      await this.api(
+  /** What is on the pull request right before the work is handed over, read anew and after every wait, so that nothing older passes for the run's own. A failed read hands nothing over in this poll. */
+  private async floors({ repository: repo, number }: Work) {
+    const [comments, reviews] = await Promise.all([
+      this.api(
         `repos/${repo}/issues/comments?sort=created&direction=desc&per_page=10`,
         commentsSchema,
       ),
-    );
+      this.headReads(repo, number, "").reviews(),
+    ]);
+    return {
+      notesFloor: notesFloorOf(comments),
+      reviewsFloor: notesFloorOf(reviews),
+    };
+  }
 
   /** Waiting deployments this account may approve, each attempt handed over
    * once with its facts, and how each handed-over attempt ended (./deployments.ts). */
@@ -1812,8 +1812,6 @@ export class GithubIntake {
     return this.deliver(deferred, summary, {
       ...base,
       key,
-      notesFloor: await this.notesFloor(repo),
-      reviewsFloor: notesFloorOf(await reads.reviews()),
       payload: {
         ...this.payload(
           "publish",
@@ -2298,6 +2296,7 @@ export class GithubIntake {
       deferred.push({ state: "disk_low", message: full });
       return false;
     }
+    const floors = work.kind === "deployment" ? {} : await this.floors(work);
     let result: { run: string; duplicate: boolean };
     try {
       result = await this.options.work.take({
@@ -2338,10 +2337,7 @@ export class GithubIntake {
       ...(work.obligation ? { obligation: work.obligation } : {}),
       ...(work.requestEventId ? { requestEventId: work.requestEventId } : {}),
       runId: result.run,
-      ...(work.notesFloor !== undefined ? { notesFloor: work.notesFloor } : {}),
-      ...(work.reviewsFloor !== undefined
-        ? { reviewsFloor: work.reviewsFloor }
-        : {}),
+      ...floors,
     });
     if (!result.duplicate) summary.delivered++;
     this.log(

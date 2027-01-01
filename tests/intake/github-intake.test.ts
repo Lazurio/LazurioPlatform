@@ -6358,7 +6358,7 @@ describe("GitHub intake: a run ends with a result that names who is next", () =>
     const h = harness({ reviewAttempts: 2, escalate: "steward", ...config });
     h.github.permissions.set("acme/app:mary", "admin");
     h.github.permissions.set("acme/app:alice", "admin");
-    const options = {
+    const options: GithubIntakeOptions = {
       ...h.intakeOptions,
       runState: (id: string) => h.runs.get(id) ?? null,
     };
@@ -6584,6 +6584,34 @@ describe("GitHub intake: a run ends with a result that names who is next", () =>
       await t.poll();
       expect(t.waiting()).toMatchObject({ kind, url: own });
     }
+  });
+
+  it("takes nothing posted while the work waited for its handover for the run's own", async () => {
+    for (const assignment of [false, true])
+      for (const kind of ["commented", "handed-over"]) {
+        const t = open({ assignmentHandoff: assignment });
+        let url = "";
+        // The last thing asked before the handover, after all that was read to decide on it.
+        t.options.disk = async () => {
+          url ||=
+            kind === "commented"
+              ? t.reviewed("Done elsewhere. @mary is next.")
+              : t.said(`@mary Please look at ${HEAD_A}.`);
+          return null;
+        };
+        if (assignment) {
+          t.github.review(t.pr, "henry-bot", "APPROVED");
+          t.github.assign(t.pr, "henry-bot");
+        } else t.github.request(t.pr, "henry-bot");
+        await t.poll();
+        expect(t.queued).toHaveLength(1);
+        t.end("run-1", kind, url);
+        t.github.advance(20 * MINUTE);
+        await t.poll();
+        if (assignment)
+          expect(t.waiting()).toMatchObject({ kind: "needs-person" });
+        else expect([kind, t.queued.length]).toEqual([kind, 2]);
+      }
   });
 
   it("tells two completions of one head moments apart the same way", async () => {

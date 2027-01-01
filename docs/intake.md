@@ -486,8 +486,9 @@ when.
   <https address>` (`lazurio/work.md` in Lazurio/lazurio-bots). That is a claim.
   The intake reads the review or comment the address names, on this pull request,
   by this account, from this run. A review or comment is the run's own only when
-  its id is above the highest one there right before the run was handed over
-  (`reviewsFloor`, `notesFloor`), never by its time.
+  its id is above the highest one there when the run was handed over
+  (`reviewsFloor`, `notesFloor`), never by its time. Both are read anew as the last
+  step before the handover, after every wait for other work.
 - **The last three need a name:** a mention, outside code and quotes, of the
   author, an assignee, a requested reviewer or somebody with write access. A
   comment that leaves open who is next is no result, whatever it is called. The
