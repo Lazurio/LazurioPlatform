@@ -154,6 +154,11 @@ function statusText(value: Awaited<ReturnType<typeof status>>): string {
       lines.push(
         `The oldest review still owed waits ${github.oldestOwed} min.`,
       );
+    const waiting = Object.entries(github.faults ?? {});
+    if (waiting.length)
+      lines.push(
+        `Reviews that wait for a fault to pass: ${waiting.map(([pull, cause]) => `${pull} (${cause})`).join(", ")}.`,
+      );
     if (github.needsRecovery)
       lines.push(`${github.needsRecovery} pull requests need a person.`);
   }

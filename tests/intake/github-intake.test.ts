@@ -2901,6 +2901,8 @@ describe("GitHub intake: a review run that ends without a verdict is told on the
         "",
         "To get a review, push a new head, or ask the person responsible for Pablo to start the review again.",
         "",
+        "Runs: run-1.",
+        "",
         "— Pablo",
       ].join("\n"),
     ]);
@@ -2977,10 +2979,12 @@ describe("GitHub intake: a review run that ends without a verdict is told on the
         bot: { id: "bot-dispatcher", name: "Dispatcher" },
       });
       expect(
-        notices(pr).map((comment) => comment.body.split("\n").slice(-3)),
+        notices(pr).map((comment) => comment.body.split("\n").slice(-5)),
       ).toEqual([
         [
           `To get a review, push a new head, or ask @mary, the person responsible for ${name}, to start the review again.`,
+          "",
+          "Runs: run-1.",
           "",
           `— ${name}`,
         ],
@@ -3217,7 +3221,7 @@ describe("GitHub intake: a review run without a verdict is tried again, then esc
     extra: Partial<GithubIntakeOptions> = {},
   ) {
     const h = harness(
-      { bot: "Pablo", ...config },
+      { bot: "Pablo", reviewAttempts: 3, ...config },
       { bots: [{ id: "bot-pablo", name: "Pablo" }] },
     );
     const cancelled: Array<[string, string]> = [];
@@ -3263,6 +3267,247 @@ describe("GitHub intake: a review run without a verdict is tried again, then esc
     );
   const keys = (h: { queued: Handed[] }) =>
     h.queued.map((entry) => entry.id.replace(`gh:review:acme/app#7@`, ""));
+
+  const MINUTE = 60_000;
+  const waits = (pr: FakePr) =>
+    pr.comments.filter((comment) => comment.body.includes("waits for a fault"));
+
+  it.each(["server", "model", "limit", "not-started", "sign-in"])(
+    "takes a run that ended by a fault (%s) for no attempt, and waits longer after each in a row",
+    async (cause) => {
+      const h = retryHarness({ reviewAttempts: 1 });
+      const pr = h.github.pr({
+        repo: "acme/app",
+        number: 7,
+        requested: ["henry-bot"],
+      });
+      await h.intake.pollOnce();
+      for (const [run, minutes] of [
+        [1, 5],
+        [2, 10],
+        [3, 20],
+      ] as const) {
+        h.end(`run-${run}`, { status: "failed", cause });
+        await h.intake.pollOnce();
+        expect(h.intake.status()).toMatchObject({
+          state: "ok",
+          needsRecovery: 0,
+          faults: { "acme/app#7": cause },
+        });
+        h.github.advance(minutes * MINUTE - 1_000);
+        await h.intake.pollOnce();
+        expect(h.queued).toHaveLength(run);
+        h.github.advance(1_000);
+        await h.intake.pollOnce();
+        expect(h.queued).toHaveLength(run + 1);
+        expect(h.events()[run]).toMatchObject({
+          attempt: { number: 1, of: 1 },
+          previous_attempt: {
+            category: `fault-${cause}`,
+            run_id: `run-${run}`,
+          },
+        });
+      }
+      // The one attempt allowed, made at last and without a verdict, goes to a person.
+      h.end("run-4");
+      await h.intake.pollOnce();
+      expect(h.queued).toHaveLength(4);
+      expect(notices(pr)).toHaveLength(1);
+      expect(notices(pr)[0]?.body).toContain(
+        `- Attempt 1: fault-${cause}\n- Attempt 2: fault-${cause}\n- Attempt 3: fault-${cause}\n- Attempt 4: no-verdict\n`,
+      );
+      expect(notices(pr)[0]?.body).toContain("after 1 attempt, so");
+      expect(notices(pr)[0]?.body).toContain(
+        "Runs: run-1, run-2, run-3, run-4.",
+      );
+      expect(h.intake.status()).toMatchObject({
+        state: "needs_recovery",
+        faults: {},
+      });
+    },
+  );
+
+  it("tells the pull request once that a fault lasts longer than an hour, and never that the review is lost", async () => {
+    const h = retryHarness({ reviewAttempts: 1, escalate: "mary" });
+    const pr = h.github.pr({
+      repo: "acme/app",
+      number: 7,
+      requested: ["henry-bot"],
+    });
+    await h.intake.pollOnce();
+    const since = new Date(h.github.now).toISOString();
+    for (let run = 1; h.queued.length < 8; run++) {
+      h.end(`run-${run}`, { status: "failed", cause: "model" });
+      const before = h.queued.length;
+      for (let n = 0; h.queued.length === before && n < 70; n++) {
+        h.github.advance(MINUTE);
+        await h.intake.pollOnce();
+        if (h.github.now - Date.parse(since) < 60 * MINUTE)
+          expect(waits(pr)).toHaveLength(0);
+      }
+      expect(h.queued).toHaveLength(before + 1);
+    }
+    expect(notices(pr)).toHaveLength(0);
+    expect(waits(pr)).toHaveLength(1);
+    expect(waits(pr)[0]?.body).toMatch(
+      new RegExp(
+        `^The review of \`${HEAD_A}\` waits for a fault to pass since ${since}: the AI did not answer \\(run run-4\\)\\.`,
+      ),
+    );
+    expect(waits(pr)[0]?.body).toContain("@mary");
+    h.github.review(pr, "henry-bot", "APPROVED");
+    await h.intake.pollOnce();
+    expect(h.intake.status()).toMatchObject({ state: "ok", faults: {} });
+  });
+
+  it("does not try again while the AI is signed out, tells a person after an hour, and goes on once somebody signed in", async () => {
+    let ready: boolean | undefined = false;
+    const h = retryHarness({ reviewAttempts: 1 }, { aiReady: () => ready });
+    const pr = h.github.pr({
+      repo: "acme/app",
+      number: 7,
+      requested: ["henry-bot"],
+    });
+    await h.intake.pollOnce();
+    h.end("run-1", { status: "failed", cause: "sign-in" });
+    for (let hour = 0; hour < 30; hour++) {
+      await h.intake.pollOnce();
+      h.github.advance(60 * MINUTE);
+    }
+    expect(h.queued).toHaveLength(1);
+    expect(waits(pr)).toHaveLength(1);
+    expect(waits(pr)[0]?.body).toContain("has to sign it in");
+    ready = true;
+    await h.intake.pollOnce();
+    expect(h.queued).toHaveLength(2);
+  });
+
+  it("remembers a fault after Bots forgot the run, also across a restart", async () => {
+    const h = retryHarness({ reviewAttempts: 1 });
+    h.github.pr({ repo: "acme/app", number: 7, requested: ["henry-bot"] });
+    await h.intake.pollOnce();
+    h.end("run-1", { status: "failed", cause: "server" });
+    await h.intake.pollOnce();
+    h.runs.delete("run-1");
+    const restarted = new GithubIntake(h.options);
+    h.github.advance(5 * MINUTE);
+    await restarted.pollOnce();
+    expect(h.queued).toHaveLength(2);
+    expect(restarted.status().state).toBe("ok");
+  });
+
+  it("tells the pull request how each run ended also after Bots forgot them all, and counts no fault", async () => {
+    const h = retryHarness({ reviewAttempts: 2 });
+    const pr = h.github.pr({
+      repo: "acme/app",
+      number: 7,
+      requested: ["henry-bot"],
+    });
+    await h.intake.pollOnce();
+    let intake = h.intake;
+    for (const [run, end] of [
+      ["run-1", { status: "failed", cause: "server" }],
+      ["run-2", { cause: "no-result" }],
+      ["run-3", { status: "failed", error: "/home/somebody is missing" }],
+    ] as const) {
+      h.end(run, end);
+      await intake.pollOnce();
+      // Archived at once, and the intake starts anew with what it wrote.
+      h.runs.delete(run);
+      intake = new GithubIntake(h.options);
+      h.github.advance(20 * MINUTE);
+      await intake.pollOnce();
+    }
+    expect(h.queued).toHaveLength(3);
+    expect(notices(pr)).toHaveLength(1);
+    expect(notices(pr)[0]?.body).toContain(
+      "after 2 attempts, so no review of this head is on its way.\n\n- Attempt 1: fault-server\n- Attempt 2: no-verdict\n- Attempt 3: failed\n",
+    );
+    expect(readFileSync(h.options.file, "utf8")).not.toContain("somebody");
+  });
+
+  it("remembers why it stopped a run after Bots forgot it", async () => {
+    const h = retryHarness({ reviewAttempts: 2 });
+    const pr = h.github.pr({
+      repo: "acme/app",
+      number: 7,
+      requested: ["henry-bot"],
+    });
+    await h.intake.pollOnce();
+    h.runs.set("run-1", {
+      status: "running",
+      startedAt: h.github.now,
+      threadId: "lead-1",
+    });
+    h.github.advance(480 * MINUTE);
+    await h.intake.pollOnce();
+    await h.intake.pollOnce();
+    h.runs.delete("run-1");
+    h.github.advance(20 * MINUTE);
+    await h.intake.pollOnce();
+    h.end("run-2");
+    await h.intake.pollOnce();
+    expect(notices(pr)[0]?.body).toContain(
+      "- Attempt 1: time-limit\n- Attempt 2: no-verdict\n",
+    );
+  });
+
+  it("does not take the team's own blocked comment for a fault, whatever became of its run", async () => {
+    const h = retryHarness({ reviewAttempts: 3 });
+    const pr = h.github.pr({
+      repo: "acme/app",
+      number: 7,
+      requested: ["henry-bot"],
+    });
+    await h.intake.pollOnce();
+    h.github.comment(
+      pr,
+      "henry-bot",
+      `${blockedMarker(HEAD_A)}\nThe repository is missing; its owner has to add it.`,
+    );
+    h.end("run-1", { status: "failed", cause: "server" });
+    await h.intake.pollOnce();
+    h.github.advance(120 * MINUTE);
+    await h.intake.pollOnce();
+    expect(h.queued).toHaveLength(1);
+    expect(notices(pr)).toHaveLength(1);
+  });
+
+  it("tries a run that ended without a result once more by itself, and then asks a person", async () => {
+    const h = retryHarness({ reviewAttempts: undefined });
+    const pr = h.github.pr({
+      repo: "acme/app",
+      number: 7,
+      requested: ["henry-bot"],
+    });
+    await h.intake.pollOnce();
+    h.end("run-1", { cause: "no-result" });
+    h.github.advance(10 * MINUTE);
+    await h.intake.pollOnce();
+    expect(h.queued).toHaveLength(2);
+    h.end("run-2", { cause: "no-result" });
+    h.github.advance(24 * 60 * MINUTE);
+    await h.intake.pollOnce();
+    expect(h.queued).toHaveLength(2);
+    expect(notices(pr)).toHaveLength(1);
+  });
+
+  it("hands nothing over while the disk is short of room, says so, and keeps the work", async () => {
+    let full: string | null = "only 100 MB are free";
+    const h = retryHarness({}, { disk: async () => full });
+    for (const number of [7, 8])
+      h.github.pr({ repo: "acme/app", number, requested: ["henry-bot"] });
+    await h.intake.pollOnce();
+    expect(h.queued).toHaveLength(0);
+    expect(h.intake.status()).toMatchObject({
+      state: "disk_low",
+      lastError: "only 100 MB are free",
+    });
+    full = null;
+    await h.intake.pollOnce();
+    expect(h.queued).toHaveLength(2);
+    expect(h.intake.status().state).toBe("ok");
+  });
 
   it.each(["PASS", "FAIL", "BLOCKED", "N/A"])(
     "accepts QA: %s as a report, never a code review",
@@ -3546,6 +3791,8 @@ describe("GitHub intake: a review run without a verdict is tried again, then esc
         "- Attempt 3: receipt-missing",
         "",
         "To get a review, push a new head, or ask @mary, the person responsible for Pablo, to start the review again.",
+        "",
+        "Runs: run-1, run-2, run-3.",
         "",
         "— Pablo",
       ].join("\n"),

@@ -50,7 +50,9 @@ export function intakePaths(env: Env): IntakePaths {
 export class SettingsError extends Error {}
 
 /** Variables beside the GitHub intake's own. */
-const SHARED = new Set(["LAZURIO_BOTS_DATA"]);
+const SHARED = new Set(["LAZURIO_BOTS_DATA", "LAZURIO_INTAKE_MIN_FREE_MB"]);
+/** Room kept for the records of the intake and of Bots: below it no more work is handed over. */
+const MIN_FREE_MB = { default: 2_048, min: 256, max: 51_200 };
 const GITHUB = /^LAZURIO_GITHUB_INTAKE(?:_[A-Z_]+)?$/;
 const KNOWN_GITHUB: ReadonlySet<string> = new Set([
   "LAZURIO_GITHUB_INTAKE",
@@ -99,6 +101,7 @@ export function parseSettings(text: string): Record<string, string> {
 export type IntakeSettings = Readonly<{
   /** The data folder of this Environment's Lazurio Bots. */
   botsData: string;
+  minFreeBytes: number;
   /** Tells one text of the settings from another. */
   digest: string;
   /** Null while the intake from GitHub is off. */
@@ -120,6 +123,15 @@ export async function readSettings(env: Env): Promise<IntakeSettings | null> {
     values.LAZURIO_BOTS_DATA ?? join(env.HOME ?? homedir(), ".openmausbot");
   if (!isAbsolute(botsData))
     throw new SettingsError("LAZURIO_BOTS_DATA must be an absolute path");
+  const free = values.LAZURIO_INTAKE_MIN_FREE_MB ?? String(MIN_FREE_MB.default);
+  if (
+    !/^\d+$/.test(free) ||
+    Number(free) < MIN_FREE_MB.min ||
+    Number(free) > MIN_FREE_MB.max
+  )
+    throw new SettingsError(
+      `LAZURIO_INTAKE_MIN_FREE_MB must be a whole number from ${MIN_FREE_MB.min} to ${MIN_FREE_MB.max}`,
+    );
   let github: GithubIntakeConfig | null;
   try {
     github = githubIntakeConfigFromEnv(values);
@@ -152,5 +164,10 @@ export async function readSettings(env: Env): Promise<IntakeSettings | null> {
     .update("\0")
     .update(github?.instructions ?? "")
     .digest("hex");
-  return Object.freeze({ botsData, digest, github });
+  return Object.freeze({
+    botsData,
+    minFreeBytes: Number(free) * 1024 * 1024,
+    digest,
+    github,
+  });
 }

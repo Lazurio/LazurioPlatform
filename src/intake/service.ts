@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, open, readFile, realpath } from "node:fs/promises";
+import { mkdir, open, readFile, realpath, statfs } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import {
   FolderOperationBusyError,
@@ -99,6 +99,11 @@ export async function makeSwitch(
   return state.records.length;
 }
 
+const freeBytes = async (path: string): Promise<number> => {
+  const { bavail, bsize } = await statfs(path);
+  return bavail * bsize;
+};
+
 export async function runIntake(input: {
   paths: IntakePaths;
   settings: IntakeSettings & {
@@ -113,6 +118,7 @@ export async function runIntake(input: {
   sleep?: ((ms: number) => Promise<void>) | undefined;
   firstPollMs?: number | undefined;
   waitMs?: number | undefined;
+  free?: ((path: string) => Promise<number>) | undefined;
 }): Promise<"ended" | "newer"> {
   const { paths, settings, signal } = input;
   const log = input.log ?? ((line: string) => console.log(line));
@@ -166,6 +172,14 @@ export async function runIntake(input: {
       file: paths.github,
       work,
       ...runs,
+      disk: async () => {
+        for (const path of [paths.state, settings.botsData]) {
+          const free = await (input.free ?? freeBytes)(path).catch(() => null);
+          if (free !== null && free < settings.minFreeBytes)
+            return `only ${Math.floor(free / 1024 / 1024)} MB are free on the disk, ${settings.minFreeBytes / 1024 / 1024} MB have to stay (LAZURIO_INTAKE_MIN_FREE_MB); the work waits`;
+        }
+        return null;
+      },
       log,
       ...(input.sleep ? { sleep: input.sleep } : {}),
       polled: async (status) => {

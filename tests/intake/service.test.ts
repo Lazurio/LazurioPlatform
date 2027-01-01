@@ -127,6 +127,7 @@ function environment(settings?: string) {
   }: {
     entry?: string;
     assignmentHandoff?: boolean;
+    free?: () => Promise<number>;
   } = {}) => {
     const end = new AbortController();
     ending.push(end);
@@ -135,6 +136,7 @@ function environment(settings?: string) {
       settings: {
         botsData,
         digest: "d1",
+        minFreeBytes: 1024,
         github: {
           bot: "Reviewer",
           scope: "requested",
@@ -223,6 +225,10 @@ describe("settings", () => {
       botsData: own.botsData,
       github: { bot: "Henry", instructions: "Our own rules." },
     });
+    for (const wrong of ["1", "x", "99999999"]) {
+      write(`LAZURIO_INTAKE_MIN_FREE_MB=${wrong}`);
+      await expect(readSettings(own.env)).rejects.toThrow("MIN_FREE_MB");
+    }
     write("LAZURIO_GITHUB_INTAKE=1");
     await expect(readSettings(own.env)).rejects.toThrow(
       "LAZURIO_GITHUB_INTAKE_BOT",
@@ -274,6 +280,18 @@ describe("the run", () => {
     end.abort();
     await ended;
   });
+});
+
+test("the run keeps the room that the settings ask for", async () => {
+  const { start, status, bots } = environment();
+  let free = 1_023;
+  const { end, ended } = start({ free: async () => free });
+  await until(() => status()?.github?.state === "disk_low");
+  expect(bots.work).toEqual([]);
+  free = 1_024;
+  await until(() => bots.work.length === 1);
+  end.abort();
+  await ended;
 });
 
 describe("the switch from the intake inside Lazurio MausBot", () => {
