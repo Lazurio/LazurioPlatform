@@ -118,6 +118,11 @@ import {
   catalogHelp,
   runCatalogCommand,
 } from "./organizations/cli";
+import {
+  CreateUsageError,
+  createHelp,
+  runOrganizationCreateCommand,
+} from "./organizations/create-cli";
 import { readOrganizationApplications } from "./organizations/read-applications";
 import {
   RoleUsageError,
@@ -130,6 +135,7 @@ import {
   SkillsUsageError,
   skillsHelp,
 } from "./organizations/skills-cli";
+import { appHelp, runAppCommand } from "./production/cli";
 import { recoverHelp, recoverySource, runRecoverCommand } from "./recover/cli";
 import { runServiceCommand, serviceHelp } from "./service/cli";
 import { runThemeCommand, themeHelp } from "./theme/cli";
@@ -155,6 +161,10 @@ import {
 import { selectActivator } from "./update/launchpad-activation";
 import { layout } from "./update/layout";
 import { detectServiceControl } from "./update/service-control";
+import {
+  convergeAfterUpdater,
+  runningUpdater,
+} from "./update/units-after-update";
 import { runVaultCommand, vaultHelp } from "./vault/cli";
 import { runWorkshopCommand, workshopHelp } from "./workshop/cli";
 
@@ -194,6 +204,8 @@ async function installedLaunchpad(explicitBase: string, folder: string) {
         supervised: environment.service !== null,
       }),
     }),
+    // What converges the units of a base that an older version updated.
+    units: environment,
     executorAtStart: executorAtStart(context, base),
     // The person's brain (plan LZD-0033 R11a): after Executor's setup at
     // start, `lazurio brain setup` in a child process of this very
@@ -446,6 +458,15 @@ async function runOtherCommand(args: string[]): Promise<number> {
   // of the Environment browser by its one-time hand-over.
   if (args[0] === "apps")
     return emit(await runAppsCommand(args.slice(1), processContext()));
+  // A Repository Maintainer's own Applications in production (root decision
+  // 0239): the output of `app exec` goes out as it comes.
+  if (args[0] === "app")
+    return emit(
+      await runAppCommand(args.slice(1), {
+        ...processContext(),
+        print: (line) => console.log(line),
+      }),
+    );
   // The Environment's vault (decisions F43, F53): `vault env` prints the
   // shell exports alone on stdout, for `eval "$(lazurio vault env)"`;
   // setup's steps and every refusal go to stderr.
@@ -669,6 +690,20 @@ async function runOtherCommand(args: string[]): Promise<number> {
       return 2;
     }
   }
+  if (args[0] === "organization" && args[1] === "create") {
+    try {
+      const { code, text } = await runOrganizationCreateCommand(
+        args.slice(2),
+        processContext(),
+      );
+      console.log(text);
+      return code;
+    } catch (error) {
+      if (!(error instanceof CreateUsageError)) throw error;
+      console.error(`${error.message}\n${createHelp}`);
+      return 2;
+    }
+  }
   if (args[0] === "organization" && args[1] === "role") {
     try {
       const { code, text } = await runOrganizationRoleCommand(
@@ -834,6 +869,7 @@ Per-module conflicts remain explicit even when other modules are observed.`);
     console.log(skillsHelp);
     console.log(routeHelp);
     console.log(checkHelp);
+    console.log(createHelp);
     console.log(contentHelp);
     console.log(moduleHelp);
     console.log(moduleReadinessHelp);
@@ -846,6 +882,7 @@ Per-module conflicts remain explicit even when other modules are observed.`);
     console.log(browserHelp);
     console.log(browserBuildHelp);
     console.log(appsHelp);
+    console.log(appHelp);
     console.log(filesHelp);
     console.log(workshopHelp);
     console.log(serviceHelp);
@@ -1000,6 +1037,10 @@ Per-module conflicts remain explicit even when other modules are observed.`);
       values.base === undefined
         ? undefined
         : await installedLaunchpad(values.base, folder);
+    // Before the Launchpad answers its health, while the updater that
+    // restarted it waits for that answer and holds the update lock.
+    const updater =
+      installed === undefined ? null : await runningUpdater(installed);
     // The Recovery page and the Recovery view of Settings: `lazurio recover
     // --json` for this Launchpad's Folder and base (docs/recovery.md).
     const recovery = recoverySource(processContext(), {
@@ -1045,8 +1086,31 @@ Per-module conflicts remain explicit even when other modules are observed.`);
             },
       ),
     );
+    let closing = false;
+    // The units of this release, which the older updater does not know (#1446).
+    if (
+      installed !== undefined &&
+      updater !== null &&
+      started.mode !== "recovery"
+    )
+      void convergeAfterUpdater({
+        ...installed,
+        updater,
+        closing: () => closing,
+      })
+        .catch(() => null)
+        .then((units) =>
+          console.log(
+            JSON.stringify({
+              scope: "units-after-update",
+              event: units === null ? "left" : "converged",
+              ...units,
+            }),
+          ),
+        );
     for (const signal of ["SIGINT", "SIGTERM"] as const)
       process.once(signal, async () => {
+        closing = true;
         try {
           const result = await close();
           process.exit(result.kind === "closed" ? 0 : 1);

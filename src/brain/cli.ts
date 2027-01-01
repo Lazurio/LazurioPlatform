@@ -64,7 +64,7 @@ brain take-over [--json]
   take-over again. A consent an earlier release recorded counts for nothing.
 In an Organization's Work Environment or one with automations, the same
 commands look after the Brain of its coordinator, only where the coordinator's
-folder switches it on: ~/Koordinator/coordinator.json names the Organization's
+folder switches it on: ~/Coordinator/coordinator.json names the Organization's
 private repository that keeps its vault,
 {"gbrain":{"repository":{"github_repo":"<organization>/<name>"}}}. There is no
 Buddy to wait for there, and the other agents get no instruction to use it.`;
@@ -80,7 +80,7 @@ const reasons = {
   "not-personal":
     "the person's Brain belongs to a Personal Environment, and this one is not",
   "coordinator-vault":
-    "~/Koordinator/coordinator.json switches the coordinator's Brain on, but gbrain.repository.github_repo there does not name a repository of this Environment's Organization other than its root",
+    "~/Coordinator/coordinator.json switches the coordinator's Brain on, but gbrain.repository.github_repo there does not name a repository of this Environment's Organization other than its root",
   "folder-unreadable":
     "the Folder's state cannot be read right now (an update or another change may be writing it); run it again in a moment",
 } as const;

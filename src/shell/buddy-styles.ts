@@ -37,6 +37,10 @@ import { baseCss, hostTokens } from "./base-styles";
 // 2026-10-25) his place waits empty, only his ground, dashed. Less motion
 // keeps him still.
 //
+// Where he does not reach the page (F60's addendum of 2026-12-30) he stands
+// grey and still with an "i" at his feet, and the window is a small panel of
+// words as tall as they are.
+//
 // Before the person met Buddy (F60's addendum of 2026-10-26; the prototype
 // of prototypes-lazurio #92, `.buddyw__unread` and `buddy-meet.css`): his "1"
 // on the launcher's corner in the design system's red, and his window as a
@@ -61,6 +65,9 @@ export const buddyPanelSize = Object.freeze({
   height: 600,
   gap: 12,
 });
+/** The width of the explanation where Buddy does not reach the page (F60's
+ * addendum of 2026-12-30); its words give the height. */
+export const buddyExplanationWidth = 340;
 /** The layer of the launcher and the panel. */
 export const buddyLayer = 45;
 
@@ -105,6 +112,10 @@ const bubbleCss = `
 .launcher[data-sign="answered"] .badge { min-width: 12px; width: 12px; height: 12px; padding: 0; top: 0; right: 0; }
 .launcher[data-sign="unavailable"] .figure { filter: grayscale(1); opacity: 0.6; }
 .launcher[data-sign="unavailable"] .badge { min-width: 12px; width: 12px; height: 12px; padding: 0; top: 0; right: 0; background: linear-gradient(135deg, transparent 42%, var(--lz-white) 42%, var(--lz-white) 58%, transparent 58%), var(--lz-gray-500); }
+/* Washed out by contrast rather than by opacity alone, so that a dark figure stays visible on a dark page. */
+.launcher[data-out] .figure { filter: grayscale(1) contrast(0.45) brightness(1.25); opacity: 0.8; }
+.launcher[data-out] img { animation: none; }
+.info { position: absolute; right: -3px; bottom: -3px; display: grid; width: 24px; height: 24px; place-items: center; border-radius: 50%; background: var(--shell-raised); box-shadow: 0 0 0 1px var(--shell-line-strong); color: var(--shell-ink); pointer-events: none; }
 .launcher[data-spot] { background: var(--lz-white); box-shadow: 0 0 0 2px var(--lz-blue-500), var(--lz-shadow-float); pointer-events: none; animation: buddy-hop 1.6s ease-in-out 0.3s infinite; }
 .launcher[data-spot]::after { position: absolute; inset: -8px; box-sizing: border-box; border: 2px solid var(--lz-blue-500); border-radius: 50%; content: ""; pointer-events: none; animation: buddy-ring 1.6s ease-out 0.3s infinite; }
 @keyframes buddy-ring { from { opacity: 0.9; transform: scale(0.9); } to { opacity: 0; transform: scale(1.3); } }
@@ -113,6 +124,19 @@ const bubbleCss = `
 .window:modal { inset: 0; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 .window iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
 .window[data-meeting="shown"] iframe { display: none; }
+.window[data-explains="shown"] iframe { display: none; }
+.window[data-explains="shown"] { width: min(${buddyExplanationWidth}px, calc(100vw - 2 * var(--buddy-x))); height: auto; max-height: calc(100dvh - var(--buddy-y) - ${above + 16}px); overflow: auto; overscroll-behavior: contain; }
+.explain { display: grid; gap: 10px; padding: 18px; font-size: 14px; line-height: 1.45; }
+.explain h2 { margin: 0; outline: none; font-family: var(--lz-font-heading, var(--lz-font-sans)); font-size: 17px; font-weight: var(--lz-weight-title); line-height: 1.3; }
+.explain p { margin: 0; overflow-wrap: anywhere; }
+.explain summary { width: max-content; max-width: 100%; padding: 8px 0; border-radius: var(--lz-radius-sm); color: var(--shell-ink); font-weight: var(--lz-weight-akce); cursor: pointer; }
+.explain details p { padding-bottom: 4px; color: var(--shell-ink-muted); }
+.explain-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.explain-acts button { min-height: 36px; padding: 0 16px; border: 1px solid var(--shell-line-strong); border-radius: var(--lz-radius-pill); background: transparent; color: var(--shell-ink); font-size: 14px; font-weight: var(--lz-weight-akce); cursor: pointer; touch-action: manipulation; }
+.explain-acts .explain-retry { border-color: transparent; background: var(--shell-ink); color: var(--shell-raised); }
+.explain-acts button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+@media (hover: hover) and (pointer: fine) { .explain-acts button:hover { background: var(--shell-hover); } .explain-acts .explain-retry:hover:not([aria-disabled="true"]) { background: var(--shell-ink); opacity: 0.85; } }
+@media (pointer: coarse) { .explain summary { padding: 12px 0; } .explain-acts button { min-height: 44px; } }
 .meet { display: flex; height: 100%; box-sizing: border-box; flex-direction: column; background: linear-gradient(to bottom, var(--shell-raised) 60%, color-mix(in srgb, var(--lz-accent) 9%, var(--shell-raised))); }
 .meet[hidden] { display: none; }
 .meet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 10px 16px; font-family: var(--lz-font-heading, var(--lz-font-sans)); font-size: 14px; }

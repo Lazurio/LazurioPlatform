@@ -24,7 +24,7 @@ let folder: string;
 beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), "brain-coordinator-")));
   home = join(root, "home");
-  folder = join(home, "Koordinator");
+  folder = join(home, "Coordinator");
   await mkdir(folder, { recursive: true, mode: 0o700 });
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
@@ -170,6 +170,6 @@ test("the refusal says which file and member to correct, and no value from it", 
     state: "unsupported",
     reason: "coordinator-vault",
   });
-  expect(text).toContain("~/Koordinator/coordinator.json");
+  expect(text).toContain("~/Coordinator/coordinator.json");
   expect(text).toContain("gbrain.repository.github_repo");
 });

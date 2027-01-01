@@ -77,8 +77,6 @@ export type AppsGroup = Readonly<{
   /** Null for an Organization the Folder does not have yet. */
   group: CatalogGroupEntry | null;
   name: string;
-  /** The Organization's page in the Dashboard. */
-  dashboard: string | null;
   /** What is to be said of the whole: why it cannot be read, or that it is
    * empty. */
   note: string | null;
@@ -224,7 +222,6 @@ function beforeCheckout(
         shell?.organizations.find(
           (each) => each.slug.toLowerCase() === organization.toLowerCase(),
         )?.name ?? organization,
-      dashboard: dashboardOf(shell)(organization),
       note: null,
       favorites: [],
       sections: [{ key: "all", title: null, cards }],
@@ -327,15 +324,13 @@ export function appsGroups(
       });
     const sections = [{ key: "all", title: null, cards: plain }, ...named];
     const unavailable = toldApart(closed);
-    const heading = appsHeading(group, copy, dashboard);
     const nothing =
       favorites.length === 0 &&
       sections.every((section) => section.cards.length === 0);
     return {
       key: group.organization.directory,
       group,
-      name: heading.text,
-      dashboard: heading.link?.href ?? null,
+      name: appsHeading(group, copy, dashboard).text,
       note:
         group.organization.reason !== undefined
           ? group.status.text

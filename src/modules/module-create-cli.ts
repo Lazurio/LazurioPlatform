@@ -65,9 +65,9 @@ module create <Organization>/<module> --stack <stack> --teams <team,team> [--nam
   repository <GitHub login>/<module> of the Organization, Write for each Team
   of --teams (required; Teams of lazurio.organization.json that exist on
   GitHub: unknown_team, team-not-on-github, team-binding-mismatch), checked out
-  in the Organization root's workspace/<module>. Verify the Organization Admin
-  appointment separately before proceeding. The command also requires a GitHub
-  Organization Owner (organization-owner-required) and rejects a Team
+  in the Organization root's workspace/<module>. It requires an active
+  GitHub Organization Owner (organization-owner-required), not an Organization
+  Admin appointment, and rejects a Team
   Environment (team-environment; a Folder whose preset cannot be read is
   folder-unavailable); the Organization root resolves cleanly
   (organization_not_found, organization_manifest_not_mutation_safe) and its
@@ -97,8 +97,9 @@ module create <Organization>/<module> --stack <stack> --teams <team,team> [--nam
   Teams and the data mount where the slot does not say them yet), never adding
   a second one. A declared slot that names another repository, slug, branch
   or mount is refused (root-slot-mismatch), and one that names Teams takes
-  exactly those in --teams (root-slot-teams-differ). A personal module never
-  takes these names.
+  exactly those in --teams (root-slot-teams-differ). A slot workspace/<module>
+  the root plans (planned_slot) is founded in place the same way. A personal
+  module never takes these names.
   --json prints one JSON line per
   step, then the report (lazurio.module_create.report.v1). Exit status: 0
   planned or created, 1 created with a step left to you (its next step says

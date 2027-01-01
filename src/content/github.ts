@@ -84,6 +84,20 @@ export type DeclarationAnswer =
   | Readonly<{ kind: "missing" }>
   | Readonly<{ kind: "unavailable" }>;
 
+/** The parsed answer of one GET, and nothing inferred from it: `missing` is
+ * GitHub's 404, which it also gives for what this identity may not see. */
+export type ReadAnswer =
+  | Readonly<{ kind: "read"; value: unknown }>
+  | Readonly<{ kind: "missing" }>
+  | Readonly<{ kind: "unavailable" }>;
+
+/** What GitHub did with one write. `detail` is its own message; whether an
+ * `unavailable` write happened is not known until it is read. */
+export type WriteAnswer =
+  | Readonly<{ kind: "done" }>
+  | Readonly<{ kind: "refused"; detail: string }>
+  | Readonly<{ kind: "unavailable" }>;
+
 export type ContentGitHub = Readonly<{
   /** Who gh works as on this Environment. */
   viewer(): Promise<ViewerAnswer>;
@@ -97,6 +111,15 @@ export type ContentGitHub = Readonly<{
   rateLimit?(): Promise<GithubLimit | undefined>;
   /** The OAuth scopes of this sign-in's token (`parseTokenScopes`). */
   tokenScopes(): Promise<readonly string[] | null>;
+  /** One GET of a REST path. Only `lazurio organization create` uses it. */
+  read?(path: string): Promise<ReadAnswer>;
+  /** One write of a REST path that has no operation of its own here. The
+   * caller reads back what it wrote. Only `lazurio organization create`. */
+  write?(
+    method: "POST" | "PATCH" | "PUT" | "DELETE",
+    path: string,
+    body?: Readonly<Record<string, unknown>>,
+  ): Promise<WriteAnswer>;
   repository(owner: string, name: string): Promise<RepositoryAnswer>;
   /** Whether the repository can have branch rules, by its own answer (root
    * decision 0232): its rulesets answer at all (`available`), or GitHub
@@ -488,6 +511,7 @@ export function ghContentGitHub(
   const run = async (
     args: readonly string[],
     extra: Readonly<Record<string, string>> = {},
+    stdin?: string,
   ): Promise<GhAnswer> => {
     const executable = await gh();
     if (executable === undefined || !environment.home)
@@ -497,7 +521,10 @@ export function ghContentGitHub(
         [executable, ...args],
         timeoutMs,
         { ...env(), ...extra },
-        { cwd: outside(environment.home) },
+        {
+          cwd: outside(environment.home),
+          ...(stdin === undefined ? {} : { stdin }),
+        },
       );
       if (result === "timeout") return { kind: "unavailable" };
       if (result.exitCode === 0) return { kind: "ok", stdout: result.stdout };
@@ -582,6 +609,37 @@ export function ghContentGitHub(
     async tokenScopes() {
       const answer = await run(["api", "--include", "user"]);
       return answer.kind === "ok" ? parseTokenScopes(answer.stdout) : null;
+    },
+    async read(path): Promise<ReadAnswer> {
+      const answer = await run(["api", "--method", "GET", path]);
+      if (answer.kind === "error" && answer.status === "404")
+        return { kind: "missing" };
+      if (answer.kind !== "ok") return { kind: "unavailable" };
+      try {
+        return { kind: "read", value: parseUniqueJson(answer.stdout) };
+      } catch {
+        return { kind: "unavailable" };
+      }
+    },
+    async write(method, path, body): Promise<WriteAnswer> {
+      const answer = await run(
+        [
+          "api",
+          "--method",
+          method,
+          path,
+          ...(body === undefined ? [] : ["--input", "-"]),
+        ],
+        {},
+        body === undefined ? undefined : JSON.stringify(body),
+      );
+      if (answer.kind === "ok") return { kind: "done" };
+      return answer.kind === "error" && answer.status !== null
+        ? {
+            kind: "refused",
+            detail: `HTTP ${answer.status} ${errorMessage(answer.stdout)}`,
+          }
+        : { kind: "unavailable" };
     },
     async repository(owner, name): Promise<RepositoryAnswer> {
       // The repository named to gh, as the brokered gh needs it (a person's

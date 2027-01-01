@@ -3,6 +3,7 @@ import { environmentCss } from "./identity-styles";
 import {
   type EnvironmentIdentity,
   type IdentityLook,
+  identityOrganization,
   identityText,
   type OrganizationBadge,
 } from "./view";
@@ -57,7 +58,14 @@ export function personMark(
   organization?: OrganizationBadge,
 ): HTMLSpanElement {
   const photo = pictureMark("org-mark person-mark", avatar, initials);
-  if (organization === undefined) return photo;
+  return organization === undefined ? photo : badgedMark(photo, organization);
+}
+
+/** A person's picture with the badge of an Organization on its corner. */
+export function badgedMark(
+  photo: HTMLElement,
+  organization: OrganizationBadge,
+): HTMLSpanElement {
   const holder = span("person-badged");
   // One letter: two do not read at a badge's size; the name is in its
   // label and in the head's tooltip.
@@ -185,7 +193,13 @@ export function environmentElement(
       }
       const box = span("identity");
       box.title = identityText(identity);
-      box.append(...drawIdentity(identity));
+      const [glyph, text] = drawIdentity(identity);
+      // For a surface without the mark, the phone's header of a Chat
+      // (panel-styles.ts): whose Environment it is, in words.
+      const organization = identityOrganization(identity);
+      if (organization !== null)
+        text.prepend(span("identity-organization", `${organization} · `));
+      box.append(glyph, text);
       this.root.replaceChildren(box);
     }
   };

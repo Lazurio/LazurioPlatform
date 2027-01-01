@@ -443,6 +443,9 @@ remain per Organization. The Module roles are verified live at the provider. An
 Organization Admin requires a verified appointment (decision 0245).
 GitHub ownership alone grants neither that appointment nor Environment access.
 If the appointment cannot be verified, stop before administrative work.
+Creating an Organization's module and changing a Module role are decided by GitHub
+until decisions 0231 and 0254 are deployed: they need a live Organization Owner,
+not an appointment (decision 0186, F52).
 Keep these roles separate from Machine kinds and product distributions.
 
 A hosted human environment is one of two first-class kinds (decision F2, upstream

@@ -44,6 +44,7 @@ import {
   parseShell,
   type Shell,
   type ShellAccount,
+  type ShellBuddy,
   type ShellBuddySignal,
   type ShellSignedOut,
   shellSchema,
@@ -66,6 +67,7 @@ import {
 import { createGuideLayer } from "./guide-layer";
 import { icon, type ShellIcon, tileIcon, tilePaints } from "./icons";
 import {
+  badgedMark,
   drawIdentity,
   environmentElement,
   organizationMark,
@@ -101,11 +103,13 @@ import {
   columnHead,
   elementIdentity,
   environmentName,
+  environmentOrganization,
   environmentSettingsHref,
   hereOf,
   identityOrganization,
   identityText,
   initialsOf,
+  organizationBadge,
   type Product,
   panelTools,
   personalSpace,
@@ -1561,13 +1565,35 @@ export class LazurioProfile extends PanelElement {
     const copy = this.copy(shell);
     const environment = currentEnvironment(shell);
     const person = shell.operator.login ?? copy.account;
+    // Whose Environment it is comes first: people have several, often of the
+    // same name.
+    const organization =
+      environment === null
+        ? undefined
+        : environmentOrganization(shell, environment);
+    const where =
+      environment === null
+        ? null
+        : [organization?.name, environmentName(environment, copy)]
+            .filter((part) => part !== undefined)
+            .join(" · ");
+    const photo = () => {
+      const picture = accountPhoto(shell);
+      if (organization === undefined) return picture;
+      const mark = badgedMark(picture, organizationBadge(organization));
+      // The words beside it name the Organization.
+      mark.setAttribute("aria-hidden", "true");
+      return mark;
+    };
     const words = () => {
       const text = element("span", "profile-words");
       text.append(element("span", "profile-name", person));
-      if (environment !== null)
-        text.append(
-          element("span", "profile-where", environmentName(environment, copy)),
-        );
+      if (where !== null) {
+        const place = element("span", "profile-where", where);
+        // A narrow panel cuts it at the end.
+        place.title = where;
+        text.append(place);
+      }
       return text;
     };
     // A newer Lazurio stands on its card; where there is none, or it was put
@@ -1579,10 +1605,10 @@ export class LazurioProfile extends PanelElement {
         : copy.updateWaits.replace("{version}", version);
     this.button.setAttribute(
       "aria-label",
-      `${copy.profile}: ${person}${dot === null ? "" : `. ${dot}`}`,
+      `${copy.profile}: ${[person, where].filter((part) => part !== null).join(", ")}${dot === null ? "" : `. ${dot}`}`,
     );
     this.button.title = dot ?? "";
-    this.button.replaceChildren(accountPhoto(shell), words());
+    this.button.replaceChildren(photo(), words());
     if (dot !== null) this.button.append(element("span", "update-dot"));
     this.announce(
       carded && environment !== null ? version : null,
@@ -1642,7 +1668,7 @@ export class LazurioProfile extends PanelElement {
           ];
     const own = theirs.map((entry) => accountRow(this, entry, "user", close));
     const head = element("div", "profile-head");
-    head.append(accountPhoto(shell), words());
+    head.append(photo(), words());
     const list = element("div", "switcher-list");
     list.append(head, ...rows, element("hr"), ...own);
     // The account may answer while the menu or the list is open.
@@ -2205,8 +2231,8 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
 
   // Coming back to this page, perhaps from Buddy's own page where the
   // person signed in: while Buddy is not available here the page asks
-  // again, and his bubble comes back on a yes (F60's addendum of
-  // 2026-12-09).
+  // again, and his bubble gets its colours back on a yes (F60's addenda of
+  // 2026-12-09 and 2026-12-30).
   private readonly cameBack = () => {
     if (document.visibilityState === "visible") this.bubble?.returned();
   };
@@ -2390,7 +2416,12 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
     if (origin === null && this.bubble === null) return;
     this.bubble ??= createBuddyBubble({
       origin: () => this.origin(),
+      otherNetwork: () => this.named()?.otherNetwork === true,
       probe: (probe) => this.view?.probe(probe),
+      later: (run, ms) => {
+        const timer = setTimeout(run, ms);
+        return () => clearTimeout(timer);
+      },
       facts: () => {
         const shell = state.drawn();
         if (shell === null && !this.onApplication()) return null;
@@ -2425,6 +2456,7 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
             logo,
             toggle: () => this.clickLauncher(),
             escape: () => this.bubble?.escape() ?? false,
+            retry: () => this.bubble?.retry(),
             follow: (href, event) => this.followMeeting(href, event),
             store: browserStore(),
             menu: () => this.noticeMenu(),
@@ -2665,6 +2697,8 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
     // A page that sets `open` without the person's click: the browser would
     // refuse, and this origin would never ask again.
     if (navigator.userActivation?.isActive === false) return;
+    // Greyed, he may only explain himself: no moment to ask for notices.
+    if (this.bubble?.model()?.launcher.outOfReach != null) return;
     if (
       !shouldAskBuddyNotices({
         permission: notificationPermission(),
@@ -2746,16 +2780,18 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
   /** Buddy's origin while this is the page's bubble; none on Buddy's own
    * page, where no Buddy is drawn inside Buddy. */
   private origin(): string | null {
+    return this.named()?.origin ?? null;
+  }
+  /** Buddy as the page's documents name him, for `origin`. */
+  private named(): ShellBuddy | null {
     if (!this.isConnected || bubbleHost !== this || onBuddysOwnPage())
       return null;
     const drawn = state.drawn();
-    if (drawn !== null) return drawn.buddy?.origin ?? null;
+    if (drawn !== null) return drawn.buddy ?? null;
     // An Organization's Application has no shell document: Buddy's origin
     // comes from the person's verified account, only on a page its
     // deliverer named the Application's (plan B2 of #1554).
-    return this.onApplication()
-      ? (state.viewer()?.buddy?.origin ?? null)
-      : null;
+    return this.onApplication() ? (state.viewer()?.buddy ?? null) : null;
   }
 
   /** Whether this is an Organization's Application's page, as its origin and

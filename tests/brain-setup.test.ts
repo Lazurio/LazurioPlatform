@@ -245,7 +245,7 @@ describe("brain setup", () => {
     expect((await brainSetup(setupHost)).vault).toBe("local");
     const declaration = {
       state: "declared",
-      directory: join(paths.home, "Koordinator"),
+      directory: join(paths.home, "Coordinator"),
       repo: "Example/example-coordinator-gbrain",
     } as const;
     const vault = {

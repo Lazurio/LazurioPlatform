@@ -495,10 +495,15 @@ describe("refusals, before anything is written", () => {
       { kind: "member", state: "pending", role: "admin" },
       { kind: "none" },
     ] as const) {
-      const { setup } = await refusal(
+      const { report, setup } = await refusal(
         { membership },
         "organization-owner-required",
       );
+      // A person without the role gets a way on that can be taken: whom to
+      // ask, never an appointment nobody can verify (#1863).
+      const next = report.next_steps.join("\n");
+      expect(next).toContain("lazurio organization role Acme lists them");
+      expect(next).not.toContain("appointment");
       expect(setup.calls.map((call) => call.kind)).toEqual([
         "viewer",
         "membership",
@@ -535,7 +540,6 @@ describe("refusals, before anything is written", () => {
   test("the name, the directory and the repository", async () => {
     await refusal({}, "reserved_slug", { selector: "acme/infra" });
     await refusal({}, "directory_exists", { selector: "acme/web" });
-    await refusal({}, "slot_exists", { selector: "acme/later" });
     // GitHub has it already (letter case ignored).
     const taken = await scenario({
       worktree: true,
@@ -1472,6 +1476,49 @@ describe("a declared root-level application slot (#1436)", () => {
     expect(
       merged?.modules.find((entry) => entry.module === "mission-control"),
     ).toMatchObject({ organization: "acme", executable: true });
+  });
+
+  test("a planned workspace slot, the template's workspace/knowledgebase, is founded in place", async () => {
+    const planned = {
+      path: "workspace/knowledgebase",
+      slug: "knowledgebase",
+      category: "knowledge",
+      default_access: "expected",
+      required_roles: ["*"],
+      source_of_truth: "git-native",
+      status: "planned_slot",
+    };
+    const setup = await scenario({ worktree: true, rootSlots: [planned] });
+    const { report } = await created(setup, {
+      selector: "acme/knowledgebase",
+      stack: "astro-starlight",
+    });
+    expect(report).toMatchObject({
+      status: "completed",
+      module_root: join(setup.root, "workspace", "knowledgebase"),
+      slot: { ...planned, status: "active", space: "workspace" },
+    });
+    // Its own slot written over, never a second one.
+    const slots = await slotsAt(setup.worktree);
+    expect(slots.filter((slot) => slot.path === planned.path)).toEqual([
+      report.slot as never,
+    ]);
+    expect(await resolveOrganizationRoot(setup.worktree)).toMatchObject({
+      state: "transition",
+      issues: [],
+    });
+
+    // Active, it is a module that is there: its slug stays taken.
+    const active = await scenario({
+      worktree: true,
+      rootSlots: [{ ...planned, status: "active" }],
+    });
+    expect(
+      await dryRun(active, {
+        selector: "acme/knowledgebase",
+        stack: "astro-starlight",
+      }),
+    ).toMatchObject({ status: "blocked", reason: "slot_exists" });
   });
 
   test("design-system without data: its slot alone, Mission Control's left planned", async () => {

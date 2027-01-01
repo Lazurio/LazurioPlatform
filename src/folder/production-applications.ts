@@ -110,8 +110,8 @@ export const productionRepair: readonly Text[] = [
     "The Organization answers for running its Applications in PROD. When an Application does not work, the Organization Admin and their agents find and repair the cause without waiting for Lazurio. For that they have full entry, `sudo` included, from their administrative station to the application hosts (`apps-NN`) of their Organization (decision 0239, turned on in each Organization separately). The same rule holds for the container hosts (`containers-NN`, decision 0209), where the entry is not deployed yet. It gives no entry to the physical server, the Conglomerate Host or another person's Environment.",
   ),
   t(
-    "**Ověř, že je vstup zapnutý.** V repozitáři nasazení jmenuje `admin_stations` u serveru s Aplikacemi toto Prostředí a nasazení té změny doběhlo. Vstup vede jen odsud, ne z jiného Prostředí, počítače ani telefonu. Server není Prostředí, proto místo pravidla `ssh <id Prostředí>` platí postup níže. Když vstup zapnutý není, připrav ho podle Zapnutí vstupu a jinou cestu nehledej.",
-    "**Check that the entry is on.** In the Deployment Repo `admin_stations` of the application host names this Environment, and the deployment of that change has finished. The entry leads only from here, not from another Environment, a computer or a phone. The host is not an Environment, so the steps below apply instead of the rule `ssh <environment id>`. When the entry is off, prepare it by Turning the entry on and look for no other way.",
+    "**Ověř, že je vstup zapnutý.** V repozitáři nasazení (samostatný repozitář na GitHubu, obvykle `<org>/infra`, soubor `machines/<server>/owner-overlay.json`) jmenuje `admin_stations` u serveru s Aplikacemi (položka s `kind: apps`) toto Prostředí a nasazení té změny doběhlo. Vstup vede jen odsud, ne z jiného Prostředí, počítače ani telefonu. Server není Prostředí, proto místo pravidla `ssh <id Prostředí>` platí postup níže. Když vstup zapnutý není, připrav ho podle Zapnutí vstupu a jinou cestu nehledej.",
+    "**Check that the entry is on.** In the Deployment Repo (a repository of its own on GitHub, usually `<org>/infra`, the file `machines/<server>/owner-overlay.json`) `admin_stations` of the application host (the item with `kind: apps`) names this Environment, and the deployment of that change has finished. The entry leads only from here, not from another Environment, a computer or a phone. The host is not an Environment, so the steps below apply instead of the rule `ssh <environment id>`. When the entry is off, prepare it by Turning the entry on and look for no other way.",
   ),
   t(
     "**Zadání stačí.** „Aplikace nejede, oprav ji“ tě opravňuje vstoupit, číst, restartovat a opravovat. „Zjisti proč“ znamená jen číst. Zeptej se, než smažeš data nebo uděláš jiný krok, který nejde vrátit.",
@@ -119,8 +119,20 @@ export const productionRepair: readonly Text[] = [
   ),
   blank,
   t(
-    "1. Zjisti rozsah v prohlížeči. Když nejede jedna Aplikace, hledej u ní. Když nejedou všechny, hledej u brány nebo serveru.",
-    "1. Find the extent in a browser. If one Application is down, look at that one. If all are down, look at the gateway or the host.",
+    "1. Zjisti, co přesně lidé vidí a jestli se to týká jednoho člověka, jedné Aplikace, nebo všech. Najdi příznak v tabulce Co je vidět níže. Když jde jen o přístup, na server nechoď. Do Aplikace se z Prohlížeče Prostředí nepřihlásíš, proto se na obrazovku zeptej člověka. Co jde poznat bez přihlášení, ukáže:",
+    "1. Find out what exactly people see and whether it concerns one person, one Application or all of them. Find the symptom in the table What people see below. When it is only about access, stay off the host. The Environment browser cannot sign in to an Application, so ask the person about the screen. What can be told without signing in is shown by:",
+  ),
+  blank,
+  same("```sh"),
+  t(
+    "curl -sSL -b '' -o /dev/null -w '%{http_code} %{url_effective}\\n' https://<adresa Aplikace>/",
+    "curl -sSL -b '' -o /dev/null -w '%{http_code} %{url_effective}\\n' https://<the Application's address>/",
+  ),
+  same("```"),
+  blank,
+  t(
+    "   `200` na přihlašovací stránce znamená, že brána i přihlášení odpovídají, o samotné Aplikaci to neříká nic. `400` na `auth.lazurio.ai` je chybějící záznam modulu, jen když stránka zmiňuje `redirect_uri` (bez `-o /dev/null` ji vypíšeš). `503` je zavřený vstup.",
+    "   `200` on a sign-in page means that the gateway and the sign-in answer; it says nothing about the Application itself. `400` at `auth.lazurio.ai` is a missing module record only when the page names `redirect_uri` (leave out `-o /dev/null` to print it). `503` is a closed entry.",
   ),
   t(
     "2. Přihlas se `ssh -F ~/.ssh/config_apps-01 apps-01` a přečti postupně stav Aplikace, její log, poslední nasazení, bránu s přihlašováním a server:",
@@ -143,12 +155,73 @@ export const productionRepair: readonly Text[] = [
   same("```"),
   blank,
   t(
-    "3. Zastavená služba sama není závada: Aplikace, kterou nikdo nepoužívá, může spát a probudí ji první otevření. Restartuj jen to, co opravdu selhalo: `sudo systemctl restart lazurio-app-<slug>.service`.",
-    "3. A stopped service alone is no fault: an Application nobody uses may sleep, and the first opening wakes it. Restart only what really failed: `sudo systemctl restart lazurio-app-<slug>.service`.",
+    "3. Spí jen Aplikace, která má v deklaraci `idle_minutes` nebo její server `application_idle_minutes`, a probudí ji první otevření. U ostatních je zastavená služba závada. Restartuj jen to, co opravdu selhalo: `sudo systemctl restart lazurio-app-<slug>.service`.",
+    "3. Only an Application with `idle_minutes` in its declaration, or `application_idle_minutes` on its host, sleeps, and the first opening wakes it. For any other a stopped service is a fault. Restart only what really failed: `sudo systemctl restart lazurio-app-<slug>.service`.",
   ),
   t(
-    "4. Ověř v prohlížeči, že Aplikace odpovídá. Napiš, co bylo příčinou, co jsi změnil a kde je trvalá oprava.",
-    "4. Check in a browser that the Application answers. Report the cause, what you changed and where the lasting repair is.",
+    "4. Ověř na serveru, že Aplikace odpovídá cestou, kterou používá brána. Její `health` je v `/var/lib/lazurio/apps/<slug>.json` a zdravá Aplikace vrátí kód `2xx`, třeba `200` nebo `204`:",
+    "4. Check on the host that the Application answers on the way the gateway uses. Its `health` is in `/var/lib/lazurio/apps/<slug>.json`, and a healthy Application returns a `2xx` code, such as `200` or `204`:",
+  ),
+  blank,
+  same("```sh"),
+  t(
+    "sudo curl -sS -o /dev/null -w '%{http_code}\\n' --unix-socket /run/lazurio-apps/<slug>.sock -H 'Host: <adresa Aplikace>' http://localhost<health>",
+    "sudo curl -sS -o /dev/null -w '%{http_code}\\n' --unix-socket /run/lazurio-apps/<slug>.sock -H 'Host: <the Application's address>' http://localhost<health>",
+  ),
+  same("```"),
+  blank,
+  t(
+    "5. Popros člověka, ať Aplikaci otevře. Napiš mu, co bylo příčinou, co jsi změnil a kde je trvalá oprava.",
+    "5. Ask the person to open the Application. Tell them the cause, what you changed and where the lasting repair is.",
+  ),
+  blank,
+  t("**Co je vidět**", "**What people see**"),
+  blank,
+  t(
+    "| Co je vidět | Co to znamená | Co udělat |",
+    "| What people see | What it means | What to do |",
+  ),
+  same("| --- | --- | --- |"),
+  t(
+    "| „K této aplikaci nemáte přístup“ | Aplikace ani server nejsou rozbité. Člověku chybí role v aplikaci nebo aktivní členství. | Na serveru nic neměň. Roli dá Admin Organizace, viz Role v Aplikaci. |",
+    "| “No access to this application” | Neither the Application nor the host is broken. The person lacks an application role or active membership. | Change nothing on the host. The Organization Admin gives the role, see Roles in an Application. |",
+  ),
+  t(
+    "| „Přihlášení nemůže pokračovat“ a v textu `redirect_uri` | Aplikace běží, ale chybí její záznam modulu, takže přihlášení nezná její adresu. | Na serveru nic neměň. Admin Organizace otevře Role v aplikaci a zvolí Přidat ke sdílení. Potom tam dá lidem role. |",
+    "| The sign-in cannot continue and the text names `redirect_uri` | The Application runs, but its module record is missing, so the sign-in does not know its address. | Change nothing on the host. The Organization Admin opens Application roles and adds the Application for sharing. Then they give people their roles there. |",
+  ),
+  t(
+    "| „Tato aplikace v Organizaci zatím neběží“ nebo chyba certifikátu jen u této adresy | Server tuto adresu nezná. | Porovnej ji s `applications` v repozitáři nasazení. |",
+    "| “This application is not running in your Organization yet”, or a certificate error at this address alone | The host does not know this address. | Compare it with `applications` in the Deployment Repo. |",
+  ),
+  t(
+    "| „Aplikace se právě aktualizuje“ | Běží nasazení, nebo po něm zůstal zavřený vstup. | Počkej několik minut. Když to trvá, postupuj podle odstavce Zavřený vstup. |",
+    "| “Aplikace se právě aktualizuje” (the Application is being updated) | A deployment is running, or it left the entry closed. | Wait a few minutes. If it lasts, follow the paragraph Closed entry. |",
+  ),
+  t(
+    "| „Přihlášení se nepodařilo dokončit“ | Brána, nebo přihlášení Lazurio účtem. | Přečti log `lazurio-auth.service`. Když služba běží a chyba trvá ve všech Aplikacích, předej ji Lazuriu. |",
+    "| “Sign-in could not be finished” | The gateway, or the sign-in with the Lazurio account. | Read the log of `lazurio-auth.service`. If the service runs and the error lasts in every Application, hand it to Lazurio. |",
+  ),
+  t(
+    "| Jiná chyba nebo prázdná stránka (`502`) | Aplikace neběží, padá, nebo má chybu v kódu. | Rozhodne její stav a log. |",
+    "| Another error or an empty page (`502`) | The Application does not run, keeps crashing or has a fault in its code. | Its state and log decide. |",
+  ),
+  t(
+    "| Neukládá | Plný disk, nedostupný GitHub, nebo konflikt v datech. | Přečti `df -h`, log Aplikace a `sudo journalctl -u 'lazurio-apps-data@*' -n 100 --no-pager`. Konflikt řeš v Aplikaci a data nemaž. |",
+    "| It does not save | A full disk, GitHub out of reach, or a conflict in the data. | Read `df -h`, the Application's log and `sudo journalctl -u 'lazurio-apps-data@*' -n 100 --no-pager`. Resolve a conflict in the Application and delete no data. |",
+  ),
+  t(
+    "| Je pomalá nebo se sama restartuje | Často dochází paměť. První otevření po spánku trvá déle a závada to není. | Porovnej `systemctl show lazurio-app-<slug>.service -p MemoryPeak -p MemoryMax -p NRestarts`. Limit se mění v repozitáři nasazení. |",
+    "| It is slow or restarts by itself | Often it runs out of memory. The first opening after sleep takes longer and is no fault. | Compare `systemctl show lazurio-app-<slug>.service -p MemoryPeak -p MemoryMax -p NRestarts`. The limit changes in the Deployment Repo. |",
+  ),
+  t(
+    "| Chybí nová verze | Nasazení čeká, selhalo, nebo se vrátilo. | Postupuj podle oddílu Nová verze a návrat. |",
+    "| The new version is missing | The deployment waits, failed or returned. | Follow the section A new version and the way back. |",
+  ),
+  blank,
+  t(
+    "**Zavřený vstup.** Při nasazení server Aplikaci zavře a otevře ji, až nová verze prokáže, že běží. Po přerušeném nebo neúspěšném nasazení může zůstat zavřená. Když `/var/lib/lazurio-apps-closed/<slug>` existuje i po několika minutách, spusť `sudo python3 /usr/local/lib/lazurio/apps-runtime.py open <slug>`. Příkaz počká na běžící nasazení, ověří zdraví Aplikace a její data a teprve pak ji otevře. Když odmítne, vypíše kód důvodu: odstraň příčinu a soubor nikdy nemaž ručně. Volby `resolve` a `--remote-head` potvrzují, že jsou data v pořádku, proto se před nimi zeptej.",
+    "**Closed entry.** During a deployment the host closes the Application and opens it once the new version has proven that it runs. After an interrupted or failed deployment it may stay closed. When `/var/lib/lazurio-apps-closed/<slug>` still exists after a few minutes, run `sudo python3 /usr/local/lib/lazurio/apps-runtime.py open <slug>`. It waits for a running deployment, checks the Application's health and its data and only then opens it. When it refuses, it prints a reason code: remove the cause and never delete the file by hand. `resolve` and `--remote-head` confirm that the data are in order, so ask before you use them.",
   ),
   blank,
   t(
@@ -159,6 +232,10 @@ export const productionRepair: readonly Text[] = [
   t("| Příčina | Trvalá oprava |", "| Cause | Lasting repair |"),
   same("| --- | --- |"),
   t(
+    "| Jednorázové zastavení nebo pád, který se neopakuje | žádná, stačí zapsat příčinu a čas |",
+    "| A one-off stop or crash that does not repeat | none, record the cause and the time |",
+  ),
+  t(
     "| Kód Aplikace | pull request v repozitáři Aplikace, sloučí a vydá ho Správce modulu |",
     "| The Application's code | a pull request in the Application's repository, merged and released by the Module Maintainer |",
   ),
@@ -167,13 +244,62 @@ export const productionRepair: readonly Text[] = [
     "| The deployed version, a limit, a secret or another setting of the host | a pull request in the Deployment Repo, a secret only through the Organization's vault |",
   ),
   t(
-    "| Část, kterou dodává Lazurio | issue pro Lazurio podle `manual/troubleshooting.md`: čas, příznak, chybový výpis a co už jsi zkusil, bez tajných údajů a dat lidí |",
-    "| A part Lazurio delivers | an issue for Lazurio by `manual/troubleshooting.md`: the time, the symptom, the error output and what you already tried, without secrets and people's data |",
+    "| Část, kterou dodává Lazurio: přihlášení účtem, brána, nasazování, síť a server, na který se nedostaneš | issue pro Lazurio podle `manual/troubleshooting.md`: čas, příznak, chybový výpis a co už jsi zkusil, bez tajných údajů a dat lidí |",
+    "| A part Lazurio delivers: the sign-in with the account, the gateway, deploying, the network and a host you cannot reach | an issue for Lazurio by `manual/troubleshooting.md`: the time, the symptom, the error output and what you already tried, without secrets and people's data |",
   ),
   blank,
   t(
     "Na serveru se dostaneš k živým datům Aplikací, jejich tajným údajům i klíčům brány. Čti jen to, co k opravě potřebuješ, a nic z toho nekopíruj do chatu, issue ani logu. Pravidla firewallu na serveru ani ve stanovišti ručně neměň, zastavilo by to každé další nasazení. Při útoku nebo výpadku smí provozovatel serverů vstup dočasně zavřít. Hned to oznámí Vlastníkovi Organizace a jen ten rozhodne o novém otevření.",
     "On the host you reach the Applications' live data, their secrets and the gateway's keys. Read only what the repair needs and copy none of it into a chat, an issue or a log. Never change firewall rules by hand, on the host or on the station: it would stop every later deployment. During an attack or an outage the operator of the servers may close the entry temporarily. They tell the Organization Owner at once, and only the Owner decides when it opens again.",
+  ),
+  blank,
+  t("### Nová verze a návrat", "### A new version and the way back"),
+  t(
+    "Režim Aplikace je v `applications` v repozitáři nasazení. Pevná verze má `tag` a `commit`. Nasazení po merge má `release.mode: on-merge` a platí jen tam, kde ho deklarace má.",
+    "The Application's mode is in `applications` in the Deployment Repo. A pinned version has `tag` and `commit`. Deployment after a merge has `release.mode: on-merge` and holds only where the declaration has it.",
+  ),
+  blank,
+  t("| | Pevná verze | Po merge |", "| | Pinned version | After a merge |"),
+  same("| --- | --- | --- |"),
+  t(
+    "| Vydání | Pull request v repozitáři nasazení s novým `tag` a `commit` podle oddílu Aplikace. | Merge do větve `release.branch`. Server ji čte zhruba po pěti minutách a nasadí ji, až projdou `required_checks`. Kontroly musí proběhnout i na výsledném commitu ve větvi, ne jen v pull requestu. |",
+    "| Release | A pull request in the Deployment Repo with the new `tag` and `commit`, by the section Applications. | A merge to the branch `release.branch`. The host reads it about every five minutes and deploys it once `required_checks` pass. The checks must run on the resulting commit of the branch too, not only in the pull request. |",
+  ),
+  t(
+    "| Návrat | Pull request s předchozím `tag` a `commit`. Když spěchá, nejdřív na serveru `sudo python3 /usr/local/lib/lazurio/apps-runtime.py rollout <slug> <předchozí commit>`. Další nasazení vrátí verzi z deklarace, proto pull request otevři hned. | Commit, který změnu ruší (`git revert`), stejnou cestou jako vydání. Ruční `rollout` tu server odmítne. |",
+    "| The way back | A pull request with the previous `tag` and `commit`. When it is urgent, first run on the host `sudo python3 /usr/local/lib/lazurio/apps-runtime.py rollout <slug> <previous commit>`. The next deployment brings the declared version back, so open the pull request at once. | A commit that undoes the change (`git revert`), the same way as a release. The host refuses a manual `rollout` here. |",
+  ),
+  blank,
+  t(
+    "**Co opravdu běží,** řekne `readlink /srv/lazurio/apps/<slug>/current`: cesta končí commitem. Výsledek posledního nasazení po merge je v `sudo cat /var/lib/lazurio/apps/<slug>/trigger.json`:",
+    "**What really runs** is told by `readlink /srv/lazurio/apps/<slug>/current`: the path ends with the commit. The outcome of the last deployment after a merge is in `sudo cat /var/lib/lazurio/apps/<slug>/trigger.json`:",
+  ),
+  blank,
+  t(
+    "- `deployed` nebo `up-to-date`: běží nejnovější commit větve.",
+    "- `deployed` or `up-to-date`: the branch's newest commit runs.",
+  ),
+  t(
+    "- `checks-pending` nebo `checks-failed`: čeká se na kontroly na GitHubu, nebo neprošly. Oprav je v repozitáři Aplikace.",
+    "- `checks-pending` or `checks-failed`: the checks on GitHub are not finished, or did not pass. Repair them in the Application's repository.",
+  ),
+  t(
+    "- `returned`: nová verze nenaběhla a server vrátil předchozí. Lidem ale může zůstat zavřená, když se nepotvrdilo, že mezitím neodešla žádná data. Než řekneš, že funguje, ověř, že `/var/lib/lazurio-apps-closed/<slug>` neexistuje, a v nejnovějším záznamu v `/var/lib/lazurio/apps/<slug>/rollouts/` přečti `entry` a `data_hold` (`reason` musí být prázdný). Jinak postupuj podle odstavce Zavřený vstup. Příčinu hledej v logu Aplikace z času nasazení a v její odpovědi na kontrolu zdraví (`health`). Stejný commit už server znovu nezkusí (`held`), oprava je nový commit.",
+    "- `returned`: the new version did not start and the host returned the previous one. It may stay closed to people, though, when it was not confirmed that no data were sent meanwhile. Before you say that it works, check that `/var/lib/lazurio-apps-closed/<slug>` does not exist, and in the newest record in `/var/lib/lazurio/apps/<slug>/rollouts/` read `entry` and `data_hold` (`reason` must be empty). Otherwise follow the paragraph Closed entry. Look for the cause in the Application's log from the time of the deployment and in its answer to the health check (`health`). The host does not try the same commit again (`held`); the repair is a new commit.",
+  ),
+  t(
+    "- `paused` nebo `error`: důvod je v `code` a Aplikace může být zavřená, ověř to stejně. Když jde o připojení ke GitHubu nebo o server, předej ho Lazuriu.",
+    "- `paused` or `error`: the reason is in `code` and the Application may be closed, check it the same way. When it is about the connection to GitHub or about the host, hand it to Lazurio.",
+  ),
+  blank,
+  t(
+    "**Návrat kódu nevrací data.** Data, která nová verze změnila jen při nepovedeném startu, vrátí server sám. Co zapsala potom, zůstává i po návratu. Příkaz pro obnovu dat zatím není: zjisti rozsah, nic nepřepisuj a postup předlož Adminovi Organizace k rozhodnutí.",
+    "**Returning the code does not return the data.** Data that the new version changed only during a failed start are returned by the host itself. What it wrote later stays even after the return. There is no command for restoring data yet: find the extent, overwrite nothing and put the steps to the Organization Admin to decide.",
+  ),
+  blank,
+  t(
+    "**Změny zkoušej mimo server,** v DEV a STAGING podle skillů `new-module` a `module-standard`. Pozor na STAGING: dokud zápis dat nepřevzala Aplikace, zapisuje do skutečných dat.",
+    "**Try changes away from the host,** in DEV and STAGING by the skills `new-module` and `module-standard`. Mind STAGING: until the Application has taken over writing the data, it writes to the real ones.",
   ),
   blank,
   t("### Zapnutí vstupu", "### Turning the entry on"),
@@ -249,16 +375,16 @@ export const productionApplicationRoles: readonly Text[] = [
     "An authorized person manages roles in the Organization overview. Open the verified page and explain the steps. Never substitute your token or call Auth directly. Without authorization prepare an Admin request.",
   ),
   t(
-    "Ověř nasazenou správu rolí, veřejné cesty Auth, adresář, scope, členství, klienta Hostitele aplikací a skutečně běžící Aplikaci. Ověř autoritu podle začátku této kapitoly. Cesta `admin` čeká na podporované přihlášení a živé ověření. U `owner` Auth znovu ověřuje Vlastníka na GitHubu.",
-    "Verify deployed role management, public Auth routes, directory, scope, membership, Application host client and running Application. Check authority at the start of this chapter. The `admin` route requires supported sign-in and live verification. Under `owner` Auth rechecks GitHub ownership.",
+    "Ověř nasazenou správu rolí, veřejné cesty Auth, adresář, scope, členství, klienta Hostitele aplikací a skutečně běžící Aplikaci. Ověř autoritu podle začátku této kapitoly. Cesta `admin` čeká na podporované přihlášení a živé ověření. U `owner` Auth znovu ověřuje Vlastníka na GitHubu a zároveň ho musí jako Vlastníka vést samo Lazurio. Odpověď „Tuto změnu udělat nemůžete“ znamená, že ho tak nevede: změnu udělá jiný Vlastník, kterému projde, jinak ji předej Lazuriu.",
+    "Verify deployed role management, public Auth routes, directory, scope, membership, Application host client and running Application. Check authority at the start of this chapter. The `admin` route requires supported sign-in and live verification. Under `owner` Auth rechecks GitHub ownership, and Lazurio itself must also hold the person as an Owner. The answer “You can't make this change” means that it does not: another Owner whose change passes makes it, otherwise hand it to Lazurio.",
   ),
   t(
     "Admin Organizace spravuje všechny moduly. Jen on poprvé potvrdí záznam z `modules.manifest.json` s číselným ID repozitáře. Záznam nedokládá nasazení. Správce nebo Přispěvatel modulu smí spravovat role jen vlastního už evidovaného modulu s nasazeným `module_role_observer_*` a živým grantem (`gh api repos/<org>/<repo> --jq .permissions`). Členství, Čtenář ani Admin aplikace nestačí.",
     "The Organization Admin manages all modules and alone confirms a new record from `modules.manifest.json` with its numeric repository ID. A record does not prove deployment. Module Maintainers and Contributors can manage roles only for their own recorded module with deployed `module_role_observer_*` and live grant (`gh api repos/<org>/<repo> --jq .permissions`). Membership, Module Reader or Application Admin alone is insufficient.",
   ),
   t(
-    "V Přehledu Organizace otevři Moduly → Role v aplikaci. Ověř Organizaci z registrace a modul podle `id` v `lazurio.module.json`. Člověk vybere správného aktivního člena s Lazurio účtem a roli Uživatel aplikace nebo Admin aplikace. Celou Organizaci jen na výslovný pokyn, nikdy místo Teamu. Nepodporovaný grant přiznej.",
-    "In the Organization overview open Modules → Application roles. Verify registration and module `id` in `lazurio.module.json`. The person selects the correct active member with a Lazurio account and Application User or Application Admin. Whole Organization requires explicit instruction and never replaces a Team. Report unsupported grants.",
+    "V Přehledu Organizace otevři Moduly → Role v aplikaci. Člověku pošli přímý odkaz `https://dashboard.lazurio.ai/orgs/<Organizace>/applications/<modul>`, Organizaci piš malými písmeny podle adresy Přehledu. Otevře ho ve vlastním prohlížeči. Ověř Organizaci z registrace a modul podle `id` v `lazurio.module.json`. Člověk vybere správného aktivního člena s Lazurio účtem a roli Uživatel aplikace nebo Admin aplikace. Celou Organizaci jen na výslovný pokyn, nikdy místo Teamu. Nepodporovaný grant přiznej.",
+    "In the Organization overview open Modules → Application roles. Send the person the direct link `https://dashboard.lazurio.ai/orgs/<organization>/applications/<module>`, the Organization in lower case as in the overview's address. They open it in their own browser. Verify registration and module `id` in `lazurio.module.json`. The person selects the correct active member with a Lazurio account and Application User or Application Admin. Whole Organization requires explicit instruction and never replaces a Team. Report unsupported grants.",
   ),
   t(
     "Po přihlášení a potvrzení ověř účinnou roli i její zdroj. Vyšší role vyhrává. Při konfliktu `generation` nebo `incarnation` znovu načti stav. I po odebrání prověř zděděný přístup. Ověř novou relaci a skutečné odmítnutí po doběhnutí tokenů a spojení (až 5 minut, u MCP do konce platnosti tokenu). Diagnostický `environment-full` vyžaduje samostatný grant Admina Organizace. Výsledek nebo překážku zapiš do žádosti bez tokenů.",

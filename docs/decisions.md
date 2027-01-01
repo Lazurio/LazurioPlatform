@@ -9883,7 +9883,13 @@ handover permits it** (point 1), so no page changes without that permission.
    `signOut`, the sign-out as a plain link. `show()` opens its menu and
    `showEnvironments()` that list, for a control of the host such as a button in its
    header. The list is the rail's own (`Switcher`), and ⌘⇧E / Ctrl+Shift+E opens it once,
-   before the app sees the keys.
+   before the app sees the keys. Since 2026-12-30 the line under the person's name says
+   whose the Environment is before what it is called ("Example Works · Work"), and the
+   Organization's mark stands on their picture, on the row and at the head of the menu, as
+   the Lazurio prototype draws them: a Chat with its own panel has no rail that would show
+   the Organization. The header of a phone, where `<lazurio-environment>` is alone and
+   without its mark, says the Organization first too ("Example Works · ada"). A personal
+   Environment has only its name.
 5. **Only what is verified now.** Both elements draw the document merged with the account
    the page was just answered, never the account this origin remembers. After every
    return the account is asked again (`refreshFrame`); until it answers, and when it
@@ -15736,7 +15742,7 @@ an Organization's Environment has a Brain of its own from the start.
 `lazurio brain` therefore also runs there, and nothing else about the Brain
 moves out of the Personal Environment.
 
-- **Switched on by the coordinator's folder.** `~/Koordinator/coordinator.json`
+- **Switched on by the coordinator's folder.** `~/Coordinator/coordinator.json`
   names the vault under the member `personal.gen3.json` uses,
   `gbrain.repository.github_repo`. It must be a private repository of the
   Environment's Organization, never the root repository its handover names. No
@@ -15750,7 +15756,7 @@ moves out of the Personal Environment.
   Environment, one whose handover states no assignment and a person's own
   computer stay as they were, whatever that file says.
 - **The vault** is a checkout in the coordinator's folder
-  (`~/Koordinator/gbrain`), read and decided on as a person's. A Personalspace
+  (`~/Coordinator/gbrain`), read and decided on as a person's. A Personalspace
   is never read for it.
 - **No turn is waited for.** Point 6 waits for Buddy, and there is none. An
   agent whose call meets a restart gets an error and calls again, as every
@@ -15774,7 +15780,8 @@ of an Organization's Environment has no Brain of its own any more, which ends
 the two addenda above. An Organization has one Brain, its repository `brain`,
 which its Environments read (root decision 0046). The code of the addendum of
 2026-12-27 (`src/brain/coordinator.ts`) stays until that Brain replaces it: it
-does nothing without `~/Koordinator/coordinator.json`. The next design has to
+does nothing without `~/Coordinator/coordinator.json` (the folder was
+`~/Koordinator` until 2026-12-30). The next design has to
 settle where the vault's name comes from, how every agent of the Environment
 reads it and how a write is refused until a person approved the exact words.
 
@@ -18482,6 +18489,15 @@ stack templates here are the only ones that change.
    Environment never (`team-environment`): it acts under its Team's brokered identity.
    A member whom the Organization lets create repositories is not admitted; widening
    it changes the tile and the command together.
+   *Clarified 2026-12-30 by an Organization Owner
+   ([decision](https://github.com/Lazurio/LazurioPlatform/issues/1863#issuecomment-8237517062)):*
+   an Organization Owner whom GitHub confirms live may found a module and change access
+   to modules without a check of the Organization Admin appointment, and nothing else is
+   allowed by this. The generated instructions follow it, because GitHub decides both
+   until 0231 and 0254 are deployed (root 0186). Ownership still authorizes none of the
+   Admin's administrative acts (root 0245), and no deployed authority answers who is an
+   appointed Admin, so `organization role` keeps `adminStatus: "unverified"`. A member
+   founding a module (0254, point 10) is separate work.
 2. **The command.** `lazurio module create <Organization>/<slug> --stack <stack> --teams
    <team,team> [--name] [--port] (--dry-run | --confirm <plan>) [--folder] [--json]`.
    `<Organization>` selects as the Launchpad does (`selectCatalogOrganization`: the
@@ -23534,18 +23550,22 @@ dostupný. Když je nedostupný, ať se vůbec neukazuje.“ This replaces the c
 0210's addendum of 2026-12-02 (#1382) and the neutral guide's mark that stood in for his picture
 after the meeting.
 
+> **Amended by [the addendum of 2026-12-30](#f60-addendum-of-2026-12-30-buddy-is-greyed-where-he-does-not-reach-the-page).**
+> It replaces points 2 and 3: where Buddy does not reach the page he is greyed and explains
+> himself instead of being left out. Points 1, 4 and 5 stay.
+
 1. **Available.** Buddy is available from a page when his picture,
    `<origin>/assets/avatar.webp`, loads there. His T3 Code serves it behind his Osobní
    Prostředí's gateway, so it loads only where three things hold at once: his T3 Code answers,
    this browser has a session at his Osobní Prostředí, and the page's network reaches it. The
    check already existed (root decision 0210's addendum of 2026-11-25: the picture's load, its
    failure, or `buddyReachMs` without either); only what follows from it changes.
-2. **Nothing while not available.** Until the picture loaded, and from the moment a check says it
+2. **Nothing while not available** (replaced on 2026-12-30). Until the picture loaded, and from the moment a check says it
    does not, the bubble is not on the page: no launcher, no grey mark, no card and no frame. The
    element keeps it hidden (`BuddyBubbleModel.shown`, `.bubble[hidden]`) so that the picture
    still loads and can tell, the page keeps no corner free for it (`launcherOnPage`), and no click
    reaches it. A window that shows when a check fails closes with it.
-3. **Checks.** As before, every open asks afresh (review of #1253), and only that probe's answer
+3. **Checks** (replaced on 2026-12-30). As before, every open asks afresh (review of #1253), and only that probe's answer
    opens the window; a no now takes the bubble away instead of opening the card. When the person
    comes back to the page (the tab shows or it gets the focus) while Buddy is not available, the
    page asks once more, and a yes brings the launcher back, closed, without a reload. There is no
@@ -23800,6 +23820,68 @@ bubble draws is not promised (point 6), so any redrawing of the button would bre
 **Verified by** `tests/shell-buddy.test.ts` (when the page hears it and what closing leaves),
 `tests/shell-buddy-window-browser.test.ts` (the real element of the built shell in headless Chrome)
 and `tests/shell-interface.test.ts` (the promised names).
+
+### F60 addendum of 2026-12-30: Buddy is greyed where he does not reach the page
+
+**Decided by the product owner on 2026-12-30:** where Buddy does not reach, he is greyed with an
+explanation and a way to more information, everywhere, instead of not being shown. This replaces
+points 2 and 3 of the addendum of 2026-12-09 (Buddy's bubble only where he is available). The
+separation of the networks, access and `frame-ancestors` do not change.
+
+**Why.** A person's device may be in two networks. Then his picture loads on a page of another
+Organization's Environment and he counts as available, but his Environment's gateway refuses his
+frame there (`frame-ancestors`), and the window stays empty. And where he was left out, nobody
+said why.
+
+1. **The account says it.** `buddy` of `lazurio.account.v1` may carry `otherNetwork: true`: the
+   requesting Environment and the person's Osobní Prostředí are in two known, different networks.
+   Absent means the same network, or not known. Any other value counts as absent and never
+   refuses the document. Nothing else about the networks is sent, and an older shell ignores it.
+2. **Three looks of the launcher.** In his colours while he is available, as before. Greyed where
+   he does not reach the page. Nothing while it is not known yet, as before.
+3. **Another network** (`otherNetwork`). Greyed at once, with no check, no way through a sign-in
+   and never a frame. His picture is only a picture there. A click explains.
+4. **Not answering.** Greyed when his picture did not load or a check failed. A click checks
+   again first: a yes opens his window as before, a no explains and offers to try again. Coming
+   back to the page still asks once; a yes brings his colours back, and opens his window only
+   where the explanation shows.
+5. **An opened frame that stays silent.** A browser does not tell a page that a frame was
+   refused. A frame that does not say `lazurio.buddy.ready` within 8 seconds (`buddyReadyMs`)
+   gives way to the explanation and he is greyed. The frame stays behind it, so a late `ready`
+   brings his window back. Trying again makes a new frame.
+6. **The explanation** stands in his window's place, in the same `<dialog>`: a small panel with a
+   title, a sentence, "More information" to unfold, and Close, with "Try again" only where it can
+   help. So `open`, its event and `close` of interface v1 hold for it as for his window. His frame
+   hears that it is not shown, and notices are not held back.
+7. **Greyed is said without colour too:** an "i" at his feet and the launcher's name in words.
+   Escape and Close give the focus back to the launcher. Without his picture the neutral mark
+   stands in, as before the meeting. His sign (Buddy GEN4) does not show while he is greyed.
+8. **Unchanged:** the bubble before the meeting, the one way through the sign-in (the addendum of
+   2026-12-10), the guide, `spotlight`, the protocol `lazurio.buddy.*` v1, and no Buddy on the
+   Dashboard nor inside his own window.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Tell another network from the page alone | A device in both networks loads his picture, and a refused frame looks like a loaded one; rejected |
+| Send the networks' names and compare them in the shell | The page needs one fact, not the names; rejected |
+| Leave the frame's load as the sign that it opened | Browsers fire it for a refused frame too; rejected for the frame's own `ready` |
+
+**Verified by** `tests/shell-buddy.test.ts` (the documents, every state and its way out),
+`tests/shell-buddy-reach-browser.test.ts` and `tests/shell-buddy-window-browser.test.ts` in
+headless Chromium with the built shell: another network without a frame, a silent frame and its
+late `ready`, a frame refused by `frame-ancestors`, the focus, Escape and the keyboard.
+
+**Honest limits.**
+- The narrowed `viewer`, which Modules' and Applications' pages read, has no requesting Environment
+  and so no `otherNetwork`. There points 4 and 5 apply: he is said not to answer, not that the
+  network is another one.
+- A page cannot tell a missing sign-in from a missing network or a stopped Environment, so the
+  explanation names them together.
+- A frame that needs more than 8 seconds shows the explanation until it is ready. A frame that
+  never sends `ready` is taken for silent, so whatever serves Buddy's origin has to send it.
+- A person who has not met Buddy yet sees him greyed on other Environments' pages, where the
+  meeting is not known.
+- Not yet checked live.
 
 ## F61 — Buddy's chat is a thread of the Environment's shared T3 Code
 
@@ -26291,6 +26373,11 @@ the addendum of 2026-12-27; points 2 and 4 hold.
 7. **The old places in Apps stay**: `skills` and `preferences` say that they are in Settings and
    lead there, `templates` is the choice in New app, which now shows the pictures of a template
    and what it can do.
+8. **The heading of an Organization is its name alone.** It is shown where the page has more
+   than one Organization and left to the screen reader where it has one. The link to the
+   Dashboard came here from the Launchpad's own page, which keeps it (F36's addendum of
+   2026-10-06, point 8). An owner called it a mistake on 2026-12-30: the prototype has none. In
+   Chat the way to the Dashboard is the switcher of Organizations and Environments.
 
 Writing a skill in the window and sending it for review from there is a next step, not part of
 this one.

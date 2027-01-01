@@ -2,6 +2,11 @@ import { vendorText } from "./vendor-text" with { type: "macro" };
 
 const symbol = vendorText("symbol-color.svg");
 
+/** Where an Integration's sign-in returns in the person's own browser. One that
+ * does not reach it belongs to a person of Lazurio App as often as to one with
+ * Tailscale off, so there the page does not send them to Tailscale (#1633). */
+const signInReturnPath = "/api/integrations/oauth/callback";
+
 // The offline guide page (DEV-6651). The Environment's service worker keeps it
 // from the last visit and shows it at the address that failed, so it must
 // stand alone: styles, logo and sketch are inside, nothing is loaded from the
@@ -47,6 +52,9 @@ type Copy = {
   phone: string;
   /** Before the fallback, on Windows only: the icon is right-clicked and may hide. */
   windows: string;
+  /** Where a service returned the person after a sign-in of an Integration. */
+  returned: string;
+  returnedHelp: string;
   failed: string;
   docs: string;
   or: string;
@@ -72,6 +80,9 @@ const copy: Record<"cs" | "en", Copy> = {
     phone: "Otevřete Tailscale a vyberte síť",
     windows:
       "Na ikonu Tailscale klikněte pravým tlačítkem. Nevidíte ji? Je schovaná pod šipkou ^ vedle hodin. ",
+    returned: "Přihlášení se odsud nedokončí",
+    returnedHelp:
+      "Tento prohlížeč se do Prostředí nedostane. Používáte Lazurio App? Vraťte se do ní a aplikaci připojte v Composiu, nebo Lazurio App aktualizujte a zkuste to znovu. Tailscale k tomu nepotřebujete. Máte-li ho, zapněte ho a stránka naváže sama.",
     failed: "Nepovedlo se? Pomůže",
     docs: "podrobný návod",
     or: ", nebo se vraťte do",
@@ -91,6 +102,9 @@ const copy: Record<"cs" | "en", Copy> = {
     phone: "Open Tailscale and choose the network",
     windows:
       "Right-click the Tailscale icon. Don't see it? It hides under the ^ arrow by the clock. ",
+    returned: "The sign-in cannot finish here",
+    returnedHelp:
+      "This browser does not reach the Environment. Do you use Lazurio App? Go back to it and connect the app in Composio, or update Lazurio App and try again. You do not need Tailscale for that. If you have it, turn it on and this page continues by itself.",
     failed: "Didn't work? Read the",
     docs: "detailed guide",
     or: ", or go back to the",
@@ -273,6 +287,7 @@ a:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:4
  */
 const script = `
 (function(){
+  if(location.pathname==="${signInReturnPath}"){document.title=document.querySelector("[data-returned] h1").textContent;document.querySelectorAll("main > *").forEach(function(el){if(el.hasAttribute("data-returned"))el.removeAttribute("hidden");else el.setAttribute("hidden","")})}
   var ua=navigator.userAgent, p=/iPhone|iPad|iPod/.test(ua)?"ios":/Android/.test(ua)?"android":/Windows/.test(ua)?"windows":"macos";
   var group=p==="ios"||p==="android"?"phone":p;
   document.querySelectorAll("[data-show]").forEach(function(el){if(el.getAttribute("data-show").split(" ").indexOf(p)<0)el.setAttribute("hidden","");else el.removeAttribute("hidden")});
@@ -339,6 +354,7 @@ export function renderOfflineGuide(input: OfflineGuideInput): string {
 <html lang="${input.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${c.title} · ${c.place(environment, organization)}</title><style>${style}</style></head>
 <body><nav class="rail" aria-label="Lazurio">${home}</nav>${defs(c)}<main>
 <figure class="scene" aria-hidden="true" style="margin:0">${sketches(c, tailnet)}</figure>
+<section class="say" data-returned hidden><h1>${c.returned}</h1><p class="help">${c.returnedHelp}</p></section>
 <section class="say">
 <h1><span data-show="macos windows">${c.desktop}</span><span data-show="ios android" hidden>${c.phone}</span><br><code class="net">${tailnet}</code></h1>
 <p class="help"><span data-show="windows" hidden>${c.windows}</span>${c.failed} <a href="${escapeHtml(input.docs)}" target="_blank" rel="noreferrer">${c.docs}</a>${back}</p>

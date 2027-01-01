@@ -180,7 +180,9 @@ export const shellElementInterface = Object.freeze({
   }),
   /** Properties (of the element object, not of CSS) a host reads and sets.
    * `open`, a boolean: whether Buddy's window is in view, the panel or full
-   * screen; false without Buddy and while the element is `hidden`. Set to
+   * screen, or in its place the explanation of why he does not reach the page
+   * (F60's addendum of 2026-12-30); false without Buddy and while the element
+   * is `hidden`. Set to
    * false it closes the window and moves no focus, and what is written inside
    * stays. Set to true it does what a click on the launcher does: his origin
    * is asked first, so it reads true only once the window shows
