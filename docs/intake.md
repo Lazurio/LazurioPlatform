@@ -250,6 +250,8 @@ instruction comment when all of these hold:
   complete event history: a pull request with more than 1 000 issue events
   fails closed (`error`) instead of trusting an older assignment.
 
+An instruction waits while a review, another publication or anything they handed
+on still works on the pull request, so instructions are carried out one by one.
 With assignment handoff disabled, assignment alone does not publish. An instruction that fails a check is
 recorded as `ignored` with the reason and is never retried; the person asks
 again with a new comment. The bot still checks approvals and required checks
@@ -487,12 +489,11 @@ comment counts (Blocked ends it, below). Any other ending, a comment like
 - **Hung runs end, with all their work.** A review, handoff or approval run
   the intake handed over is stopped when it has shown no sign of progress for
   `LAZURIO_GITHUB_INTAKE_RUN_IDLE_MINUTES`, or has been active (or held by live
-  work) for `LAZURIO_GITHUB_INTAKE_RUN_MAX_MINUTES` since it started. The stop
-  cancels the topmost live nodes of the run's tree first (each cancel settles
-  everything under it and aborts its running turns), then the routine run
-  through the routines manager. While any of that work is still live the run
-  keeps holding the pull request, and a later poll stops it again; the log
-  says so once per run. Progress is the latest runtime event in the run's
+  work) for `LAZURIO_GITHUB_INTAKE_RUN_MAX_MINUTES` since it started. The intake
+  asks Bots to end the run and everything it handed on. Asked for is not done:
+  until a later poll reads that all of it has ended, the run keeps holding the
+  pull request and is asked to stop again. A stop that did not get through makes
+  the poll an `error`; the log names each stopped run once. Progress is the latest runtime event in the run's
   conversation or in any thread of its tree, and the tree's own activity in
   the coordinator. Runtime events live in memory (the 10 000 threads heard
   from most recently), so a known signal counts no earlier than the intake's

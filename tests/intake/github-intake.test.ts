@@ -3727,6 +3727,10 @@ describe("GitHub intake: a review run without a verdict is tried again, then esc
     h.github.advance(45 * 60_000);
     await lost.pollOnce();
     expect(h.cancelled.map(([id]) => id)).toEqual(["run-1"]);
+    // Asked for in this poll, known to have ended in the next.
+    expect(h.queued).toHaveLength(1);
+    await lost.pollOnce();
+    expect(h.cancelled).toHaveLength(1);
     expect(h.events().map((event) => event.head_sha)).toEqual([HEAD_A, HEAD_B]);
   });
 
@@ -3848,7 +3852,7 @@ describe("GitHub intake: a review run without a verdict is tried again, then esc
     await h.intake.pollOnce();
     expect(h.cancelled.map(([id]) => id)).toEqual(["run-1", "run-1", "run-1"]);
     expect(
-      h.logs.filter((line) => line.includes("stopped run run-1")),
+      h.logs.filter((line) => line.includes("stopping run run-1")),
     ).toHaveLength(1);
     expect(h.queued).toHaveLength(1);
 

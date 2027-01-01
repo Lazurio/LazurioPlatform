@@ -89,9 +89,7 @@ export function botsDoor(options: {
   /** The source's name in Bots, such as `github`. */
   source: string;
   address: () => Promise<string | null>;
-  log?: (line: string) => void;
 }) {
-  const log = options.log ?? ((line: string) => console.log(line));
   const base = `/api/lazurio/work/${options.source}`;
   let views = new Map<string, WorkView>();
 
@@ -192,22 +190,14 @@ export function botsDoor(options: {
       })),
     progressAt: (run: string) => views.get(run)?.progressAt,
     workLive: live,
-    /** Asked for and not waited for: the next reading says whether it ended. */
-    cancelRun(run: string, reason: string): void {
+    /** Asks Bots to end the run and all it handed on. Whether it ended is for the next reading to say. */
+    async cancelRun(run: string, reason: string): Promise<void> {
       const view = views.get(run);
       if (!view) return;
-      void call(`${base}/stop`, stoppedSchema, "POST", {
+      await call(`${base}/stop`, stoppedSchema, "POST", {
         id: view.id,
         reason: reason.slice(0, 300),
-      }).then(
-        ({ work }) => {
-          if (views.get(run) === view) views.set(run, work);
-        },
-        (error: unknown) =>
-          log(
-            `[intake] run ${run} could not be stopped, trying again next poll: ${error instanceof Error ? error.message : String(error)}`,
-          ),
-      );
+      });
     },
   };
 }

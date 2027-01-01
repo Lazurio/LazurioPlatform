@@ -56,13 +56,11 @@ function start(answers: Record<string, Answer | (() => Answer)> = {}) {
     },
   });
   servers.push(server);
-  const logs: string[] = [];
   const bots = botsDoor({
     source: "github",
     address: async () => server.url.origin,
-    log: (line) => logs.push(line),
   });
-  return { asked, bots, logs, server };
+  return { asked, bots, server };
 }
 const source = { bot: "Reviewer", instructions: "Review.", maxPending: 6 };
 const work = {
@@ -119,25 +117,28 @@ describe("how work stands", () => {
     },
   );
 
-  test("is stopped by its own id, and told once it ended", async () => {
-    const { bots, asked, logs } = start({
-      "GET /github": { body: { work: [view({ progressAt: 5_000 })] } },
+  test("is stopped by its own id, and is no earlier over than the next reading says", async () => {
+    let state: Partial<WorkView> = { progressAt: 5_000 };
+    const { bots, asked } = start({
+      "GET /github": () => ({ body: { work: [view(state)] } }),
       "POST /github/stop": {
         body: { work: view({ state: "ended", outcome: "cancelled" }) },
       },
     });
     await bots.work.open(source);
     expect(bots.progressAt("r1")).toBe(5_000);
-    bots.cancelRun("r1", "no sign of progress");
-    bots.cancelRun("unknown", "nothing");
-    while (bots.runState("r1")?.status !== "cancelled") await Bun.sleep(5);
+    await bots.cancelRun("r1", "no sign of progress");
+    await bots.cancelRun("unknown", "nothing");
     expect(asked.filter(({ call }) => call.startsWith("POST"))).toEqual([
       {
         call: "POST /github/stop",
         body: { id: work.id, reason: "no sign of progress" },
       },
     ]);
-    expect(logs).toEqual([]);
+    expect(bots.runState("r1")?.status).toBe("running");
+    state = { state: "ended", outcome: "cancelled" };
+    await bots.work.open(source);
+    expect(bots.runState("r1")?.status).toBe("cancelled");
   });
 });
 

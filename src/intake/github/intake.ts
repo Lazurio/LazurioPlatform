@@ -62,7 +62,6 @@ import { pollDelayMs, refusalLine, spacedSearches } from "./pace";
 import { INTAKE_INSTRUCTIONS, QA_INTAKE_INSTRUCTIONS } from "./prompts";
 import {
   type AttemptFloor,
-  afterStop,
   answeredKey,
   attemptCategories,
   endedReview,
@@ -287,7 +286,9 @@ export interface GithubIntakeOptions {
       >)
     | undefined;
   /** Stops a native run past its limit and every piece of work its conversation handed out; without it a run is never cut short. */
-  cancelRun?: ((runId: string, reason: string) => void) | undefined;
+  cancelRun?:
+    | ((runId: string, reason: string) => unknown | Promise<unknown>)
+    | undefined;
   /** The latest sign of progress of a run's conversation and the work it handed out; unknown means only the hard cap stops a run. */
   progressAt?: ProgressAt | undefined;
   /** Whether work a run's conversation handed out is still live: until it ends, the run holds its pull request. */
@@ -368,7 +369,8 @@ export class GithubIntake {
   private readonly notes = new Map<string, TeamNotes>();
   /** Progress signals live in memory, so none before this start counts as idleness. */
   private readonly startedAt: number;
-  private readonly stoppedRuns = new Set<string>();
+  /** The stops asked for in this poll, once each; the poll waits for their answers. */
+  private readonly stopping = new Map<string, Promise<unknown>>();
 
   constructor(options: GithubIntakeOptions) {
     this.options = options;
@@ -602,6 +604,11 @@ export class GithubIntake {
         }
       }),
     ]);
+
+    // A stop that did not get through is a problem of this poll; the next one reads the run again and asks again.
+    for (const stop of await Promise.allSettled(this.stopping.values()))
+      if (stop.status === "rejected") errors.push(stop.reason);
+    this.stopping.clear();
 
     // Keep only the pull requests this poll still saw: closed ones drop out.
     if (candidates) this.state.settled = Object.fromEntries(settled);
@@ -997,14 +1004,19 @@ export class GithubIntake {
       },
     );
     if (!stop || !this.options.cancelRun) return standing;
-    this.state.stops = { ...this.state.stops, [runId]: stop };
-    this.options.cancelRun(runId, stop);
-    if (!this.stoppedRuns.has(runId))
-      this.log(
-        `[github-intake] stopped run ${runId} and the work it handed out: ${stop}`,
-      );
-    this.stoppedRuns.add(runId);
-    return afterStop(run, stop, this.now(), this.options.workLive);
+    if (!this.stopping.has(runId)) {
+      if (this.state.stops?.[runId] === undefined)
+        this.log(
+          `[github-intake] stopping run ${runId} and the work it handed out: ${stop}`,
+        );
+      this.state.stops = { ...this.state.stops, [runId]: stop };
+      const { cancelRun } = this.options;
+      const asked = Promise.resolve().then(() => cancelRun(runId, stop));
+      asked.catch(() => {}); // told at the end of the poll
+      this.stopping.set(runId, asked);
+    }
+    // Asked for is not done: the run holds its pull request until Bots says that it, and all it handed on, has ended.
+    return standing;
   }
 
   private async afterAttempt(work: {
@@ -1568,6 +1580,11 @@ export class GithubIntake {
           `[github-intake] ${repo}#${number}: ignored a publish instruction by ${requester || "an unknown user"}, who cannot write to the repository`,
         );
         continue;
+      }
+      // One piece of work on a pull request at a time: the instruction waits for the review, or the publication, before it.
+      if (this.hasActiveRun(repo, number)) {
+        done = false;
+        break;
       }
       done =
         (await this.deliver(deferred, summary, {

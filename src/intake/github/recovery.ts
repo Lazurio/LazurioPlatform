@@ -117,26 +117,6 @@ export function runStanding(
   return stop ? { run: standing, stop } : { run: standing };
 }
 
-/** The run once the intake has stopped it and its delegated work: still
- * waiting while any of that work is live, otherwise ended. */
-export function afterStop(
-  run: RunReceipt,
-  stop: string,
-  now: number,
-  workLive?: WorkLive,
-): RunReceipt {
-  const since = run.startedAt ?? run.createdAt;
-  if (
-    run.threadId !== undefined &&
-    since !== undefined &&
-    workLive?.(run.threadId, since)
-  )
-    return { ...run, status: "waiting", startedAt: since };
-  return ACTIVE_RUN.includes(run.status)
-    ? { ...run, status: "cancelled", error: stop, finishedAt: now }
-    : run;
-}
-
 /** A fixed word for how an attempt ended; never the run's own text, since the
  * escalation comment may be on a public repository. */
 export function attemptCategory(run: RunReceipt | null): string {
