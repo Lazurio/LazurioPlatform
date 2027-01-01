@@ -204,6 +204,14 @@ if (command === "login" && args.includes("--poll")) {
   end(1);
 }
 
+// Forgets the key here; the person's accounts stay at Composio.
+if (command === "logout") {
+  state.signedIn = false;
+  delete state.key;
+  save();
+  end(0);
+}
+
 if (command === "whoami") {
   requireAuth();
   // The CLI swallows why it has no account: exit 0 and no email.

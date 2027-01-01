@@ -76,6 +76,8 @@ async function launchpad() {
     post,
     app,
     approve: () => writeFile(join(home, "approve"), ""),
+    /** Signed out elsewhere: a composio that is signed in starts no login. */
+    signOut: () => rm(join(home, ".composio", "user")),
     cleanup: () => rm(parent, { recursive: true, force: true }),
   };
 }
@@ -130,6 +132,7 @@ test("overlapping sign-ins of one tool: each answer waits for its own switch, ne
 
     // A second sign-in ends meanwhile (the approval holds) and its own
     // switch settles at once: its answer comes without the first switch.
+    await opened.signOut();
     const secondStart = opened.post("/api/tools/login/start", {
       tool: "composio",
     });
@@ -166,6 +169,7 @@ test("a closing Launchpad waits for every switch under way, also one that anothe
     await until(() => opened.switches.length === 1);
     // Nobody polls the first sign-in. A second one ends and its switch
     // settles while the first switch still runs.
+    await opened.signOut();
     const secondStart = opened.post("/api/tools/login/start", {
       tool: "composio",
     });

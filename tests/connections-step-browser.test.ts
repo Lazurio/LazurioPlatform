@@ -14,6 +14,7 @@ import {
   says,
   settles,
 } from "./fixtures/chat-browser";
+import { writeComposioState } from "./fixtures/integrations-world";
 
 // Connecting an app from Chat in a real browser (F36's addendum of
 // 2026-12-29): the screen in Chat's frame, the step in a tab of its own, a
@@ -217,6 +218,41 @@ test.skipIf(!chatBrowserRuns)(
     await answer(further, "allow");
     await says(it.chat.frame, "Práce");
     await further.close();
+    neverAnOldPage();
+  },
+  90_000,
+);
+
+test.skipIf(!chatBrowserRuns)(
+  "a sign-in to Composio that is no longer valid: Chat says so, and signing in again needs no other step (#1946)",
+  async () => {
+    const before = await it.composio();
+    expect(before).toMatchObject({ signedIn: true });
+    await writeComposioState(it.world.home, { ...before, key: "refused" });
+    it.state.ahead += 61_000;
+    await open("");
+    await says(it.chat.frame, "Přihlášení do Composia už neplatí");
+    await press(it.chat.frame, "Přihlásit znovu");
+    const step = await it.opened();
+    await says(step.page, "Vaše přihlášení do Composia už neplatí");
+    await press(step.page, "Přihlásit se do Composia");
+    const composio = await it.opened();
+    await reaches(composio, "https://dashboard.composio.dev/");
+    await answer(composio, "allow");
+    await composio.close();
+    await settles(
+      () => it.composio(),
+      (state) => state.signedIn && state.key === undefined,
+    );
+    // The apps the person connected are still there.
+    expect((await it.composio()).accounts).toEqual(before.accounts);
+    await settles(
+      () =>
+        it.chat.frame(
+          "document.body.innerText.includes('Přihlášení do Composia už neplatí')",
+        ),
+      (still) => still === false,
+    );
     neverAnOldPage();
   },
   90_000,
