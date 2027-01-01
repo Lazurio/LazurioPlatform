@@ -40,6 +40,9 @@ Since the Organization form moved here too (decision F52's addendum of
 2026-10-14), these are the only templates that change; the root's generator
 retires (root decision 0171's addendum of 2026-10-13, point 3).
 
+The files are MIT-0, so a new Module carries no licence of Lazurio; the few that
+match public starters are named in [LICENSE](LICENSE) (`docs/licensing.md`).
+
 ## Layers
 
 A module's files are the layers overlaid in order: `_common`, then `_bun`

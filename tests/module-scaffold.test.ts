@@ -934,7 +934,8 @@ describe("the embedded templates", () => {
     const onDisk = new Map<string, string>();
     for (const path of await walk(root)) {
       const name = relative(root, path);
-      if (name === "README.md") continue;
+      // About the templates, for readers of this repository; never written.
+      if (name === "README.md" || name === "LICENSE") continue;
       onDisk.set(name, (await readFile(path, "utf8")).replace(/\r\n/g, "\n"));
     }
     const embedded = new Map<string, string>();

@@ -1,9 +1,9 @@
 Lazurio Platform
 Copyright 2026 Human and Machine s.r.o.
 
-Newly authored Platform code, documentation and supplied first-party templates
-are provided under Elastic License 2.0. Third-party components retain their
-original licenses and notices; see docs/licensing.md.
+Newly authored Platform code and documentation are provided under Elastic
+License 2.0. Third-party components retain their original licenses and
+notices; see docs/licensing.md.
 
 The Environment browser's contract is provided under the MIT License instead
 (decision F50 point 6, 2026-10-12); its terms are in
@@ -28,5 +28,12 @@ Lazurio's icons, the file apps/web/src/icons/paths.ts, are provided under the
 MIT License too (decision F76 point 3, 2026-12-27), for anyone to use; their
 terms are in apps/web/src/icons/LICENSE. One drawing in it, `key`, is Lucide's
 and stays under Lucide's licence, which that file carries as well.
+The templates of an Organization's root and of a new Module, and what the code
+composes into the files written from them, are provided under MIT No
+Attribution (MIT-0; owner decision on 2027-01-01): whoever receives those files
+owes the licensor no notice. The terms are in
+src/organizations/root-template/LICENSE and src/modules/templates/LICENSE. The
+latter also names the few files that match public starters of others; what is
+theirs stays under their MIT licences.
 Everything else, the repository's root LICENSE included, stays under Elastic
 License 2.0.

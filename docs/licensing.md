@@ -6,6 +6,8 @@ first-party templates on 2026-09-08. The [LICENSE](../LICENSE) is the unmodified
 [official Elastic text](https://github.com/elastic/elasticsearch/blob/a92a647b9f17d1bddf5c707490a19482c273eda3/licenses/ELASTIC-LICENSE-2.0.txt).
 Its SHA-256 is `48255018b41fc0e965b1115af7e6779bc218bb8a6747d561da800d5022622aa2`.
 The licensor and copyright notice name the registered company Human and Machine s.r.o.
+Since 2027-01-01 the templates written into repositories are
+[MIT-0](#templates-of-a-root-and-a-module-mit-0) instead.
 
 This is source-available software, not OSI open source. There is no automatic
 two-year transition to Apache. Personal and internal company use, including a
@@ -34,11 +36,40 @@ optional company services, not required dependencies of a self-hosted Lazurio En
 | Newly owned Platform code and documentation | Elastic-2.0 and the accompanying copyright notice |
 | The Environment browser's contract: `src/browser/contract/`, the shell artifact's `browserContract` files and the functions T3 Code's overlay copied from `holds.ts` at 49d54c9 | MIT, the module's own licence file ([below](#the-environment-browsers-contract-mit)) |
 | Lazurio's icons: `apps/web/src/icons/paths.ts` | MIT, their own [LICENSE](../apps/web/src/icons/LICENSE) beside them, for anyone to use (decision F76 point 3, 2026-12-27). One drawing, `key`, is Lucide's `key-round` with its numbers rounded and stays under Lucide's ISC licence, which the same file carries |
-| Supplied first-party runtime and embedded templates | Elastic-2.0; retain the license and notices when copying these portions into generated outputs |
+| Templates of an Organization's root and of a new Module, as files here and as written into a repository | MIT-0, no conditions of the licensor; a few lines of public starters stay MIT ([below](#templates-of-a-root-and-a-module-mit-0)) |
+| Supplied first-party runtime and the instructions, skills and manual Lazurio writes into the Folder | Elastic-2.0; retain the license and notices when copying these portions |
 | Existing reused code/assets | Exact original license and provenance; separate permission for intended reuse |
 | Binaries and dependencies | First-party parts under Elastic-2.0; bundled third-party components retain their original licenses and notices |
-| User-authored data, custom profiles and projects | Running the generator does not relicense the user's content; copied supplied templates retain their own terms |
+| User-authored data, custom profiles and projects | Running the generator does not relicense the user's content; what it writes from the templates carries no conditions of the licensor |
 | Marketplace submissions | Authors' own licenses and submission terms; catalog membership does not relicense them |
+
+## Templates of a root and a Module: MIT-0
+
+Owner decision on 2027-01-01. Asked whether the files that Lazurio writes into an
+Organization's repositories should belong to the Organization without conditions,
+the ten files of its founding and the base of a new Module, the Owner answered:
+„Ano, bez podmínek“ ("Yes, without conditions"). MIT-0 is the MIT License without
+the duty to carry its notice, so nobody has to keep a licence file or a mention of
+Lazurio. It covers:
+
+1. `src/organizations/root-template/`, under its own
+   [LICENSE](../src/organizations/root-template/LICENSE), and the two manifests
+   of a root that `src/organizations/founding-plan.ts` composes.
+2. `src/modules/templates/`, a personal Module's layer included, under its own
+   [LICENSE](../src/modules/templates/LICENSE), `src/modules/readiness-job.yml.tmpl`
+   and what `src/modules/scaffold.ts` composes for a new Module:
+   `lazurio.module.json`, its slots in the manifests and what `--data` adds.
+
+The grant is for the text that lands in the repository. The code that composes it,
+the workflows and packages it calls and the rest of the Platform keep their own
+terms. The licence files stay here: neither command writes them.
+
+**From others.** The root's template holds nothing from outside. In the Module's
+templates a few files match the public starters of their frameworks, all MIT:
+`content.config.ts` (Starlight's, the same but for formatting), the `tsconfig.json`
+of both Astro stacks, and `index.html` and `main.tsx` of `vite-react`
+(create-vite's). What is theirs stays under their licences, whose notices the
+Module templates' LICENSE carries.
 
 ## The Environment browser's contract: MIT
 
@@ -68,8 +99,8 @@ mixed-licence, and it can go upstream with them. Its terms are the module's own
    `replaceOwnerFile`, `processAlive` and `watchHolds` (there
    `watchDirectories`). They are the contract's code in an earlier place.
 
-Everything else stays Elastic-2.0, the repository's root LICENSE included, and
-so does every other Platform file an artifact ships. Platform code that
+The repository's root LICENSE stays Elastic-2.0, and so does every other Platform
+file the shell artifact ships. Platform code that
 imports the module carries the parts it uses into the files built from it,
 and those parts stay under the module's MIT terms and notice (its LICENSE, of
 the same licensor) inside files that are otherwise Elastic-2.0:
