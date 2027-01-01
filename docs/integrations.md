@@ -86,9 +86,12 @@ Only the initiating viewer receives a pending sign-in handle after a reload.
 They can cancel up to handing the code to Executor. Recheck the initiating
 viewer and offer before that handoff, then wait for the outcome.
 The Application card verifies each connected account separately with
-`get_app_context`. A successful sign-in alone does not establish a working
-connection. If Executor is still discovering tools, refresh that connection
-once on `tool_not_found` and repeat the check once.
+`get_app_context`. The account's subject identifies it. Its username only
+labels it and may be missing: the card stays active and shows the label of
+the connection in Executor. Without a valid subject the account is unknown.
+A successful sign-in alone does not establish a working connection. If
+Executor is still discovering tools, refresh that connection once on
+`tool_not_found` and repeat the check once.
 
 A confirmed removal deletes only the selected Executor connection. Read back
 the connections even if the answer was lost. Keep the server configuration
