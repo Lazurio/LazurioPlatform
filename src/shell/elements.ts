@@ -98,6 +98,7 @@ import {
 import { installShellTokens } from "./tokens";
 import { vendorText } from "./vendor-text" with { type: "macro" };
 import {
+  botsChatOrigin,
   type ColumnNotice,
   type ColumnSetupPrompt,
   columnHead,
@@ -1726,6 +1727,12 @@ export class LazurioProfile extends PanelElement {
  * addresses from the page's document, so it asks nothing of the account. */
 export class LazurioProduct extends ShellElement {
   static observedAttributes = ["active", "lang"];
+  /** Interface v1: the origin of the Chat this switch leads to from Bots, for
+   * a page only Chat has; null where there is none. */
+  static get chat(): string | null {
+    const shell = state.drawn();
+    return shell === null ? null : botsChatOrigin(shell, location.origin);
+  }
   private drawn = "";
   constructor() {
     super(productCss);

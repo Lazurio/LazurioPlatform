@@ -20,6 +20,7 @@ import {
   stepPagePaths,
   stepUrl,
 } from "../src/shell/screen-protocol";
+import { botsChatOrigin } from "../src/shell/view";
 
 // F36's addendum of 2026-12-26: a screen of the Platform inside Chat. The
 // element and the page read every message field by field, the element from
@@ -327,4 +328,14 @@ describe("the screen protocol", () => {
     expect(isDarkScheme("light dark", true)).toBe(true);
     expect(isDarkScheme("light dark", false)).toBe(false);
   });
+});
+
+test("Bots know the origin of their own Chat, and of none where they have no switch to it", () => {
+  const chat = "https://t3code.vm-01.example.lazurio.io";
+  const here = "https://mausbot.vm-01.example.lazurio.io";
+  const withPanel = (apps = {}) =>
+    ({ ...shellOf(apps), chatPanel: true }) as const;
+  expect(botsChatOrigin(withPanel(), here)).toBe(chat);
+  expect(botsChatOrigin(withPanel({ chat: null }), here)).toBeNull();
+  expect(botsChatOrigin(shellOf(), here)).toBeNull();
 });

@@ -1255,6 +1255,18 @@ export function products(
   });
 }
 
+/** The origin of the Chat the switch in Lazurio Bots leads to, null where it
+ * leads to none. */
+export function botsChatOrigin(shell: Shell, base: string): string | null {
+  const chat = botsChat(shell, "automate");
+  if (chat === null) return null;
+  try {
+    return new URL(chat, base).origin;
+  } catch {
+    return null;
+  }
+}
+
 /** The Chat whose switch Lazurio Bots shows and whose Settings it leads to;
  * null where the Bots page keeps the switch Chat · Apps · Automate. */
 function botsChat(shell: Shell, active: string | null): string | null {
