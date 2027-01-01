@@ -6165,6 +6165,41 @@ describe("GitHub intake: every request is begun or answered within 15 minutes", 
     ]);
   });
 
+  for (const [name, state, told] of [
+    ["had not begun", "queued", 1],
+    ["had begun", "running", 0],
+  ] as const)
+    it(`${told ? "tells" : "does not tell"} a request whose run ${name} when Bots stopped answering, also across a restart`, async () => {
+      for (const seen of [false, true]) {
+        // Without a further reading nobody knows that a run began.
+        if (!seen && !told) continue;
+        const h = harness();
+        const options = {
+          ...h.intakeOptions,
+          runState: (id: string) => h.runs.get(id) ?? null,
+        };
+        const pr = asked(h, { repo: "acme/app", number: 7 });
+        const since = Date.parse(pr.events[0]?.at ?? "");
+        const intake = new GithubIntake(options);
+        await intake.pollOnce();
+        expect(h.queued).toHaveLength(1);
+        h.runs.set("run-1", { status: state });
+        if (seen) await pass(h, 1, intake);
+        h.source.down = true;
+        await pass(h, 3, intake);
+        await pass(h, 40, new GithubIntake(options));
+        expect(notes(pr)).toHaveLength(told);
+        if (told) {
+          expect(notes(pr)[0]).toContain("Lazurio Bots does not answer");
+          const at = pr.comments.find((c) => c.user === "henry-bot")?.at;
+          expect(Date.parse(at ?? "") - since).toBeLessThanOrEqual(15 * MINUTE);
+        }
+        h.source.down = false;
+        await pass(h, 3, new GithubIntake(options));
+        expect([h.queued.length, notes(pr).length]).toEqual([1, told]);
+      }
+    });
+
   it("tells in time also an assignment whose completion waits for its turn in Bots", async () => {
     const h = harness({ assignmentHandoff: true });
     h.github.permissions.set("acme/app:alice", "admin");

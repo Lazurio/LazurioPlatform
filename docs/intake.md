@@ -123,7 +123,8 @@ the settings; the decision is.
   Bots to answer, or for its bot to exist. The comment says it in the intake's
   fixed words, never in those of an error, which may name a person's files.
 - While Bots does not answer, the intake still looks for requests and answers
-  them. Work it handed over before is left to Bots: how it stands is unknown.
+  them, also those whose work it handed over but Bots had not begun when it last
+  said so. Work that had begun is left to Bots: how it stands is unknown.
 - One comment answers all requests that stand for the account; a later request
   gets its own. It is found again by its first words, so neither a restart nor a
   lost record repeats it. It never counts as a note of the team.

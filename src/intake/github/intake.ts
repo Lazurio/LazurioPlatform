@@ -228,6 +228,8 @@ const stateSchema = z.object({
   settled: z.record(z.string(), z.string()),
   /** Why this intake stopped a run, for as long as a record names it. */
   stops: z.record(z.string(), z.string()).optional(),
+  /** Runs that had not begun when Bots last said how they stand, so an outage does not make them look begun. */
+  queued: z.array(z.string()).optional(),
   /** How each run ended, for as long as a record names it: Bots forgets a run sooner. */
   ends: z
     .record(
@@ -643,8 +645,15 @@ export class GithubIntake {
         message: errorText(error),
       };
     }
-    if (!closed) this.current.bot = { id: bot.id, name: bot.name };
-    else if (this.current.bot) bot = this.current.bot;
+    if (!closed) {
+      this.current.bot = { id: bot.id, name: bot.name };
+      const runs = new Set(
+        this.state.records.flatMap((record) => record.runId ?? []),
+      );
+      this.state.queued = [...runs].filter(
+        (run) => this.runState(run)?.status === "queued",
+      );
+    } else if (this.current.bot) bot = this.current.bot;
 
     // The deployments are read beside the pull request searches, not after their pauses; a failed search fails the poll afterwards.
     const errors: unknown[] = [];
@@ -968,8 +977,7 @@ export class GithubIntake {
           reads.events,
         ).then(() => false);
       else if (handoff !== null) {
-        const run = this.queuedRun(candidate);
-        if (run === undefined) return true;
+        if (this.queuedRun(candidate) === undefined) return true;
         return this.answerWaiting(
           candidate,
           pr,
@@ -977,14 +985,12 @@ export class GithubIntake {
           bot,
           "queued",
           reads.events,
-          run,
         );
       }
     }
     let done = true;
     /** Why what was asked for has not started, when it has not. */
     let waits: string | undefined;
-    let queued: string | undefined;
 
     if (
       roles.has("requested") ||
@@ -1054,10 +1060,7 @@ export class GithubIntake {
               deferred,
               reviews,
             });
-          } else if (receipt?.status === "queued") {
-            waits = "queued";
-            queued = plan.record.runId;
-          }
+          } else if (receipt?.status === "queued") waits = "queued";
         } else if (this.hasActiveRun(repo, number)) {
           waits = "earlier";
           done = false; // one review at a time: earlier work on this pull request finishes first
@@ -1098,7 +1101,6 @@ export class GithubIntake {
           bot,
           waits,
           reads.events,
-          queued,
         )) && done;
 
     if (
@@ -1847,8 +1849,6 @@ export class GithubIntake {
     bot: { name: string },
     wait: string,
     events: () => Promise<Events>,
-    /** The run that only waits for its turn, so it has begun nothing. */
-    queued?: string | undefined,
   ): Promise<boolean> {
     const { repo, number } = candidate;
     const ask = this.ask(candidate, pr, account, await events());
@@ -1857,7 +1857,7 @@ export class GithubIntake {
     if (
       this.state.records.some(
         (record) =>
-          (queued === undefined || record.runId !== queued) &&
+          !this.state.queued?.includes(record.runId ?? "") &&
           HANDED_OVER.includes(record.outcome) &&
           record.repository.toLowerCase() === repo.toLowerCase() &&
           record.number === number &&
@@ -2160,6 +2160,9 @@ export class GithubIntake {
       return false;
     }
     const outcome: IntakeOutcome = result.duplicate ? "duplicate" : "delivered";
+    // Handed over is not begun: that is for the next reading of Bots to say.
+    if (this.options.runState)
+      this.state.queued = [...(this.state.queued ?? []), result.run];
     this.record({
       key: work.key,
       kind: work.kind,
