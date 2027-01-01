@@ -667,9 +667,11 @@ test("folder-init derives the Steward preset from the automation assignment and 
       const document = await readFile(join(folder, "AGENTS.md"), "utf8");
       expect(document).toContain("`hosted-organization-steward`");
       expect(document).toContain(
-        "own GitHub user account of the Organization's Henry, a bot account",
+        "the agent's own GitHub user account, a bot account",
       );
-      expect(document).toContain("## The bot team of the Organization's Henry");
+      expect(document).toContain(
+        "## The agent and the bots of this Environment",
+      );
       const manual = await readFile(
         join(folder, "manual", "this-machine.md"),
         "utf8",

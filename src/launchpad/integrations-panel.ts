@@ -39,6 +39,7 @@ import {
   accountView,
   appsPreview,
   attentionCount,
+  browserSignInText,
   type CardAction,
   type ComposioSignInAnswer,
   type ComposioTrip,
@@ -81,6 +82,7 @@ import {
   toolStatesKey,
   visibleApps,
 } from "./integrations-view";
+import { appCarriesSignIns, lazurioAppTokens } from "./lazurio-app";
 import type { MessageKey } from "./messages";
 import {
   customServerPath,
@@ -279,6 +281,14 @@ export function createIntegrationsPanel(
     const link = element("a", className, content);
     link.href = href;
     link.dataset.route = "";
+    return link;
+  };
+  /** A page outside Lazurio, in a new tab of the person's browser. */
+  const outside = (to: NonNullable<Note["link"]>) => {
+    const link = element("a", "button", to.label);
+    link.href = to.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
     return link;
   };
   /** A notice's icon, then its text and actions, which wrap beside the
@@ -610,6 +620,65 @@ export function createIntegrationsPanel(
     await load(true);
   }
 
+  /** Lazurio App opens a sign-in in the computer's own browser, which this
+   * page cannot see: nothing here tells that the person closed it, so they
+   * can end the sign-in themselves. */
+  const shownByApp = lazurioAppTokens(navigator.userAgent).length > 0;
+  const byApp: Readonly<{ browser?: "app" }> = appCarriesSignIns(
+    navigator.userAgent,
+  )
+    ? { browser: "app" }
+    : {};
+  /** A window for the sign-in, claimed in the click. The app needs none: an
+   * empty one it would close at once, which looked like the person giving up
+   * (#1633). */
+  const claimWindow = () =>
+    shownByApp ? null : window.open("about:blank", "_blank");
+  const waitingInBrowser = (
+    session: string,
+    /** A sign-in the app does not carry: of which app, and the answer. */
+    uncarried?: Readonly<{ app: string; setup: unknown }>,
+  ): Note => {
+    const direct =
+      uncarried !== undefined &&
+      overview?.apps.find((item) => item.id === uncarried.app)?.path.path !==
+        "composio";
+    const composio =
+      direct && catalogOf(uncarried.app)?.composio !== undefined
+        ? (overview?.composio.apps ?? null)
+        : null;
+    return {
+      text: direct
+        ? browserSignInText(
+            {
+              direct,
+              carries: byApp.browser !== undefined,
+              setup: uncarried.setup,
+              composio,
+            },
+            options.copy(),
+          )
+        : options.copy().integrationsWaitingInBrowser,
+      tone: "info",
+      ...(composio === null
+        ? {}
+        : {
+            link: {
+              label: options.copy().integrationsComposioApps,
+              href: composio,
+            },
+          }),
+      action: {
+        label: options.copy().integrationsCancel,
+        run: () => {
+          void options
+            .post("/api/integrations/cancel", { session })
+            .catch(() => undefined);
+        },
+      },
+    };
+  };
+
   /** The answer of a connect: a window to open, the panel, done, refused. */
   async function started(
     app: string,
@@ -634,8 +703,17 @@ export function createIntegrationsPanel(
         reserved?.close();
         options.showBrowser(value.view);
         note = { text: copy.integrationsFinishInEnvironment, tone: "info" };
+      } else if (typeof value.handOver === "string") {
+        // Lazurio App stops this navigation and takes the sign-in over, so
+        // the page stays and follows it.
+        note = waitingInBrowser(session.id);
+        location.assign(value.handOver);
       } else if (typeof value.url === "string") {
-        if (reserved === null)
+        if (shownByApp && !app.startsWith("application:")) {
+          // The app hands the address to the computer's browser.
+          window.open(value.url, "_blank", "noopener");
+          note = waitingInBrowser(session.id, { app, setup: value.setup });
+        } else if (reserved === null)
           note = { text: copy.integrationsPopupBlocked, tone: "danger" };
         else {
           reserved.opener = null;
@@ -645,6 +723,9 @@ export function createIntegrationsPanel(
       }
       forming = null;
       render();
+      // The person comes back from another program to this line, and its
+      // Cancel is the only way to end the wait.
+      if (shownByApp && note?.action) alert.scrollIntoView({ block: "center" });
       void follow(session);
       return;
     }
@@ -722,9 +803,7 @@ export function createIntegrationsPanel(
     // Claimed in the click, before anything is awaited; closed again where
     // the server answers no address for it. The Environment browser needs
     // no window of the person's own.
-    const reserved = inEnvironment
-      ? null
-      : window.open("about:blank", "_blank");
+    const reserved = inEnvironment ? null : claimWindow();
     busy = new Set([...busy, app.id]);
     note = null;
     render();
@@ -735,7 +814,7 @@ export function createIntegrationsPanel(
         ...(again?.path === "direct" && again.selector !== null
           ? { account: again.selector }
           : {}),
-        ...(inEnvironment ? { browser: "environment" } : {}),
+        ...(inEnvironment ? { browser: "environment" } : byApp),
       });
       await started(app.id, answer, reserved, {
         name,
@@ -1697,13 +1776,14 @@ export function createIntegrationsPanel(
    * window of this browser, claimed in the click, as a new server's. */
   async function reconnectServer(server: CustomServer) {
     if (busy.has(server.id)) return;
-    const reserved = window.open("about:blank", "_blank");
+    const reserved = claimWindow();
     busy = new Set([...busy, server.id]);
     render();
     let answer: { value: unknown; ok: boolean };
     try {
       answer = await options.post("/api/integrations/custom/reconnect", {
         id: server.id,
+        ...byApp,
       });
     } catch {
       reserved?.close();
@@ -2226,7 +2306,7 @@ export function createIntegrationsPanel(
       input.type === "http" &&
       input.bearer === null &&
       input.headers.length === 0
-        ? window.open("about:blank", "_blank")
+        ? claimWindow()
         : null;
     custom = { ...page, saving: true, status: "" };
     refreshCustom();
@@ -2235,7 +2315,9 @@ export function createIntegrationsPanel(
         form.id === null
           ? "/api/integrations/custom/add"
           : "/api/integrations/custom/update",
-        customBody(form),
+        input.type === "http"
+          ? { ...customBody(form), ...byApp }
+          : customBody(form),
       );
       const value = (answer.value ?? {}) as Record<string, unknown>;
       if (custom !== page && custom?.server !== page.server) {
@@ -2339,18 +2421,17 @@ export function createIntegrationsPanel(
     alert.replaceChildren(
       ...(note === null
         ? []
-        : noticeParts(
-            note.tone,
-            note.text,
-            action === undefined
+        : noticeParts(note.tone, note.text, [
+            ...(note.link === undefined ? [] : [outside(note.link)]),
+            ...(action === undefined
               ? []
               : [
                   button(action.label, "", () => {
                     note = null;
                     action.run();
                   }),
-                ],
-          )),
+                ]),
+          ])),
     );
     const problems: HTMLElement[] = [];
     if (applicationFailed && route.tab !== "custom")

@@ -182,6 +182,14 @@ test("the Launchpad's own page serves no screen, and the shell's script, which e
   );
   expect(policy("/step/connections", null)).not.toContain("frame-src");
   expect(policy("/screen/connections", browser)).not.toContain("frame-src");
+  // Bots of the same Environment place a screen too, and never a step.
+  const both = { ...entry, mausbotOrigin: "https://mausbot.example.test" };
+  const framed = (path: string) =>
+    screenPageHeaders(both, path)["Content-Security-Policy"];
+  expect(framed("/screen/apps")).toEndWith(
+    "frame-ancestors https://t3code.example.test https://mausbot.example.test",
+  );
+  expect(framed("/step/connections")).toEndWith("frame-ancestors 'none'");
   for (const name of ["react", "effect/", "gt-react", "tailwind"])
     expect(shellSource).not.toContain(name);
 });

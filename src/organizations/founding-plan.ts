@@ -36,22 +36,14 @@ import {
   readOrganizationDocuments,
 } from "./read-documents";
 import { legacyManifestIssues } from "./root-resolution";
+import { rootTexts } from "./root-template";
 
 // The plan of founding an Organization (LZD-0045 Z1, docs/organization-
-// founding.md): what GitHub holds now, by GET only, the published release of
-// the root template, the app templates the Marketplace offers, and the end
-// state that follows from them. Nothing is created here or on GitHub. The
-// root's manifests come from the template's own and from the generator of
-// `lazurio module create`, and the whole root passes the very check its CI
-// runs, so there is no second generator and no second rule.
-
-/** The root template by GitHub's id, as the shared check names it
- * (`.github/workflows/organization-check.yml`): a rename or a look-alike
- * repository never takes its place. */
-export const rootTemplate = Object.freeze({
-  repository: "TemplatesRozjedeme-ai/OrganizationTemplate_GEN4",
-  id: 1467800861,
-});
+// founding.md): what GitHub holds now, by GET only, the app templates the
+// Marketplace offers, and the end state that follows from them. Nothing is
+// created here or on GitHub. The root comes from the template this Lazurio
+// carries (root-template.ts), its slots from the generator of `lazurio module
+// create`.
 
 /** Where an Organization's ports lie and how many it gets. */
 export const organizationPorts = Object.freeze({
@@ -84,8 +76,6 @@ export type FoundingRequest = Readonly<{
   team: string;
   /** The first of the Organization's ports; without it the first free range. */
   firstPort?: number | undefined;
-  /** The root template's version; without it the latest release. */
-  templateVersion?: string | undefined;
   folder: string;
 }>;
 
@@ -111,7 +101,8 @@ export type FoundingRepository = Readonly<{
   /** Where the root places it; `.` is the root itself. */
   path: string;
   branch: string;
-  /** Null for a data repository, which starts empty. */
+  /** Null for the root, whose template is this Lazurio's own, and for data,
+   * which starts from its Module's release. */
   template: Release | null;
   stack: string | null;
   port: number | null;
@@ -218,16 +209,7 @@ export async function planOrganizationFounding(
     );
   const organization = await observeOrganization(request.login, host.github);
   const login = organization?.login ?? request.login;
-  const template = await publishedRelease(
-    host.github,
-    `repositories/${rootTemplate.id}`,
-    rootTemplate.repository,
-    request.templateVersion === undefined
-      ? null
-      : `v${request.templateVersion}`,
-  );
-  const [files, catalog, taken] = await Promise.all([
-    releaseFiles(host.github, template.commit),
+  const [catalog, taken] = await Promise.all([
     currentOffers(host),
     takenPorts(request.folder, login),
   ]);
@@ -239,8 +221,6 @@ export async function planOrganizationFounding(
       team,
       ports: choosePorts(taken, request.firstPort),
     },
-    template,
-    files,
     catalog,
     taken.leases,
     host,
@@ -297,8 +277,7 @@ async function currentOffers(host: FoundingHost): Promise<MarketplaceCatalog> {
   return catalog;
 }
 
-/** The end state of a founding with these choices. `files` are the root
- * template's and become the root's. */
+/** The end state of a founding with these choices. */
 async function compose(
   organization: Observed | null,
   chosen: Readonly<{
@@ -307,16 +286,14 @@ async function compose(
     team: Readonly<{ slug: string; name: string }>;
     ports: PortPool;
   }>,
-  template: Release,
-  files: Files,
   catalog: MarketplaceCatalog,
   leases: readonly number[],
   host: FoundingHost,
 ): Promise<FoundingPlan> {
   const { login, name, team, ports } = chosen;
+  const files = newRoot(login, name, team, ports);
   let founded: FoundingRepository[];
   try {
-    fillRoot(files, login, name, team, ports);
     founded = await foundRepositories(files, host.github, catalog, {
       login,
       team: team.slug,
@@ -331,7 +308,6 @@ async function compose(
       throw refused(error.code, error.message);
     throw error;
   }
-  await checkRoot(files);
   return {
     organization: {
       login,
@@ -349,7 +325,7 @@ async function compose(
         private: true,
         path: ".",
         branch: "main",
-        template,
+        template: null,
         stack: null,
         port: null,
       },
@@ -410,16 +386,7 @@ export async function planFoundedOrganization(
       "root-incomplete",
       `${root} declares no default Team or no module_port_pool.`,
     );
-  const template = await publishedRelease(
-    host.github,
-    `repositories/${rootTemplate.id}`,
-    rootTemplate.repository,
-    null,
-  );
-  const [planned, catalog] = await Promise.all([
-    releaseFiles(host.github, template.commit),
-    currentOffers(host),
-  ]);
+  const catalog = await currentOffers(host);
   const chosen = {
     login: organization.login,
     name: String(record(manifest.organization).display_name),
@@ -427,15 +394,7 @@ export async function planFoundedOrganization(
     ports: { start, end },
   };
   return {
-    plan: await compose(
-      organization,
-      chosen,
-      template,
-      planned,
-      catalog,
-      [],
-      host,
-    ),
+    plan: await compose(organization, chosen, catalog, [], host),
     company: String(record(manifest.organization).slug),
     releases: new Map(
       catalog.offers.map(({ repository, releases }) => [
@@ -579,16 +538,15 @@ export const body = (answer: ReadAnswer): unknown =>
 const exactVersion = /^v(\d+\.\d+\.\d+)$/;
 const fullCommit = /^[0-9a-f]{40}$/;
 
-/** A published release (`tag`, else the latest) and the commit its tag names
- * on GitHub now, through the tag's own object when it is annotated. */
+/** A published release and the commit its tag names on GitHub now, through
+ * the tag's own object when it is annotated. */
 async function publishedRelease(
   github: FoundingHost["github"],
-  base: string,
   repository: string,
-  tag: string | null,
+  tag: string,
 ): Promise<Release> {
   const read = async (path: string, what: string) => {
-    const answer = await github.read(`${base}/${path}`);
+    const answer = await github.read(`repos/${repository}/${path}`);
     if (answer.kind === "read") return record(answer.value);
     throw unknown(
       "template-unknown",
@@ -597,36 +555,30 @@ async function publishedRelease(
         : `GitHub did not answer the ${what} of ${repository}.`,
     );
   };
-  const release = await read(
-    tag === null ? "releases/latest" : `releases/tags/${tag}`,
-    tag === null ? "latest release" : `release ${tag}`,
-  );
-  const name = String(release.tag_name);
-  const version = exactVersion.exec(name)?.[1];
+  const release = await read(`releases/tags/${tag}`, `release ${tag}`);
+  const version = exactVersion.exec(tag)?.[1];
   if (
     version === undefined ||
-    (tag !== null && name !== tag) ||
+    release.tag_name !== tag ||
     release.draft !== false ||
     release.prerelease !== false
   )
     throw refused(
       "template-not-published",
-      `${name} of ${repository} is no published release.`,
+      `${tag} of ${repository} is no published release.`,
     );
-  let target = record(
-    (await read(`git/ref/tags/${name}`, `tag ${name}`)).object,
-  );
+  let target = record((await read(`git/ref/tags/${tag}`, `tag ${tag}`)).object);
   if (target.type === "tag")
     target = record(
-      (await read(`git/tags/${String(target.sha)}`, `tag ${name}`)).object,
+      (await read(`git/tags/${String(target.sha)}`, `tag ${tag}`)).object,
     );
   const commit = String(target.sha);
   if (target.type !== "commit" || !fullCommit.test(commit))
     throw refused(
       "template-not-published",
-      `The tag ${name} of ${repository} names no commit.`,
+      `The tag ${tag} of ${repository} names no commit.`,
     );
-  return { repository, version, tag: name, commit };
+  return { repository, version, tag, commit };
 }
 
 /** Git's id of a file's content. */
@@ -638,76 +590,46 @@ const gitBlobId = (content: string | Uint8Array): string => {
     .digest("hex");
 };
 
-/** The root template's files at `commit`, each compared with Git's own id of
- * its content. */
-async function releaseFiles(
-  github: FoundingHost["github"],
-  commit: string,
-): Promise<Files> {
-  return filesAt(
-    github,
-    `repositories/${rootTemplate.id}/git`,
-    rootTemplate.repository,
-    commit,
-    ["100644"],
-  );
-}
-
-/** The files the check of a root looks at, as they are on its `main`. */
+/** The files the check of a root looks at, as they are on its `main`, each
+ * compared with Git's own id of its content. */
 export async function rootFilesOnGitHub(
   github: FoundingHost["github"],
   repository: string,
 ): Promise<Files> {
-  return filesAt(
-    github,
-    `repos/${repository}/git`,
-    repository,
-    "main",
-    ["100644", "100755"],
-    (path) =>
-      path.startsWith(".agents/skills/") ||
-      [
-        "AGENTS.md",
-        "CLAUDE.md",
-        ...Object.values(organizationDocumentFiles),
-      ].includes(path),
-  );
-}
-
-async function filesAt(
-  github: FoundingHost["github"],
-  base: string,
-  repository: string,
-  commit: string,
-  modes: readonly string[],
-  wanted: (path: string) => boolean = () => true,
-): Promise<Files> {
+  const base = `repos/${repository}/git`;
   const unread = () =>
     unknown(
-      "template-unknown",
-      `The files of ${repository} at ${commit} could not be read whole.`,
+      "root-unknown",
+      `The files of ${repository} could not be read whole.`,
     );
   const tree = record(
-    body(await github.read(`${base}/trees/${commit}?recursive=1`)),
+    body(await github.read(`${base}/trees/main?recursive=1`)),
   );
   if (tree.truncated !== false || !Array.isArray(tree.tree)) throw unread();
-  const entries = tree.tree
-    .map(record)
-    .filter((entry) => entry.type !== "tree" && wanted(String(entry.path)));
   const files = await Promise.all(
-    entries.map(async ({ path, mode, sha }) => {
-      if (
-        typeof path !== "string" ||
-        !modes.includes(String(mode)) ||
-        path.split("/").some((part) => ["", ".", "..", ".git"].includes(part))
+    tree.tree
+      .map(record)
+      .filter(
+        ({ type, path }) =>
+          type !== "tree" &&
+          (String(path).startsWith(".agents/skills/") ||
+            [
+              "AGENTS.md",
+              "CLAUDE.md",
+              ...Object.values(organizationDocumentFiles),
+            ].includes(String(path))),
       )
-        throw unsupported(`${String(path)} is no plain file`);
-      const blob = record(body(await github.read(`${base}/blobs/${sha}`)));
-      const bytes = Buffer.from(String(blob.content), "base64");
-      if (blob.encoding !== "base64" || gitBlobId(bytes) !== sha)
-        throw unread();
-      return [path, bytes.toString("utf8")] as const;
-    }),
+      .map(async ({ path, mode, sha }) => {
+        const blob = record(body(await github.read(`${base}/blobs/${sha}`)));
+        const bytes = Buffer.from(String(blob.content), "base64");
+        if (
+          !["100644", "100755"].includes(String(mode)) ||
+          blob.encoding !== "base64" ||
+          gitBlobId(bytes) !== sha
+        )
+          throw unread();
+        return [String(path), bytes.toString("utf8")] as const;
+      }),
   );
   return new Map(files);
 }
@@ -825,12 +747,6 @@ function choosePorts(taken: Taken, first: number | undefined): PortPool {
 
 // ---- the root --------------------------------------------------------------
 
-const unsupported = (what: string) =>
-  refused(
-    "template-unsupported",
-    `This Lazurio cannot fill in this release of the root template: ${what}.`,
-  );
-
 /** GitHub's slug of a Team's name, for the names where it is certain. */
 function teamSlug(name: string): string {
   const plain = name.normalize("NFKD").replace(/\p{M}/gu, "");
@@ -842,96 +758,73 @@ function teamSlug(name: string): string {
   return plain.toLowerCase().replaceAll(" ", "-");
 }
 
-/** Fills in what the template's own list "Po založení" asks for and removes
- * that list. A release that asks for it elsewhere is refused, never half
- * filled. */
-function fillRoot(
-  files: Files,
+/** The root of a new Organization, its Applications' slots still planned. */
+function newRoot(
   login: string,
   name: string,
   team: Readonly<{ slug: string; name: string }>,
   ports: PortPool,
-): void {
-  const edit = (path: string, change: (text: string) => string | null) => {
-    const text = files.get(path);
-    const next = text === undefined ? null : change(text);
-    if (next === null) throw unsupported(`${path} is not as expected`);
-    files.set(path, next);
-  };
-  const json = (path: string, change: (value: Data) => Data | null) =>
-    edit(path, (text) => {
-      try {
-        const next = change(record(parseUniqueJson(text)));
-        return next === null ? null : `${JSON.stringify(next, null, 2)}\n`;
-      } catch {
-        return null;
-      }
-    });
-  const heading = "# [Název Organizace]\n";
-  const headed = (text: string) =>
-    text.startsWith(heading)
-      ? `# ${name}\n${text.slice(heading.length)}`
-      : null;
-
-  edit("AGENTS.md", headed);
-  edit("README.md", (text) => {
-    const [before, after, ...more] = text.split("\n## Po založení\n");
-    if (before === undefined || after === undefined || more.length > 0)
-      return null;
-    const next = after.indexOf("\n## ");
-    return headed(`${before}${next < 0 ? "" : after.slice(next)}`);
+): Files {
+  const binding = { forge: "github", locator: login };
+  const slot = (path: string, slug: string, category: string, more: Data) => ({
+    path,
+    slug,
+    category,
+    default_access: "expected",
+    required_roles: ["*"],
+    source_of_truth: "git-native",
+    ...more,
+    status: "planned_slot",
   });
-  edit(".github/CODEOWNERS", (text) =>
-    text.split("\n").every((line) => line === "" || line.startsWith("#"))
-      ? `* @${login}/${team.slug} @${login}/${steward.slug}\n`
-      : null,
-  );
-  let placeholder: unknown;
-  json(organizationDocumentFiles.canonical, (value) => {
-    const organization = record(value.organization);
-    const [first, ...others] = list(value.teams).map(record);
-    if (value.kind !== "template" || first?.default !== true || others.length)
-      return null;
-    placeholder = first.slug;
-    return {
-      ...value,
+  const root = { space: "root" };
+  const manifests = {
+    [organizationDocumentFiles.canonical]: {
+      schema_version: "lazurio.organization.v1",
       kind: "organization",
       organization: {
-        ...organization,
         slug: login,
         display_name: name,
-        forge_binding: {
-          ...record(organization.forge_binding),
-          locator: login,
-        },
+        forge_binding: { ...binding, binding_state: "unverified" },
+        metadata: {},
       },
       root_repository: {
-        ...record(value.root_repository),
+        ...binding,
         locator: `${login}/${login}_GEN4`,
+        default_branch: "main",
+        binding_state: "unverified",
       },
-      teams: [{ ...first, slug: team.slug, display_name: team.name }],
+      manifests: { modules: organizationDocumentFiles.modules },
+      teams: [{ slug: team.slug, display_name: team.name, default: true }],
+      extensions: { legacy: {} },
       module_port_pool: ports,
-    };
-  });
-  json(organizationDocumentFiles.modules, (value) => ({
-    ...value,
-    company: login,
-    github_org: login,
-    module_slots: list(value.module_slots).map((slot) => {
-      const teams = record(slot).teams;
-      return Array.isArray(teams)
-        ? {
-            ...record(slot),
-            teams: teams.map((slug) =>
-              slug === placeholder ? team.slug : slug,
-            ),
-          }
-        : slot;
-    }),
-  }));
-  for (const [path, content] of files)
-    if (/vyplnit-github-login|<VYPLNIT/i.test(content))
-      throw unsupported(`${path} keeps a value nobody fills in`);
+    },
+    [organizationDocumentFiles.modules]: {
+      company: login,
+      github_org: login,
+      module_slots: [
+        slot("workspace/knowledgebase", "knowledgebase", "knowledge", {
+          teams: [team.slug],
+        }),
+        slot("infra", "infra", "infrastructure", {
+          default_access: "restricted",
+          required_roles: ["organization-owner"],
+          ...root,
+        }),
+        slot("mission-control", "mission-control", "planning", root),
+        slot("mission-control/db", "mission-control-data", "planning-data", {
+          source_of_truth: "repository-db:v3",
+          ...root,
+        }),
+        slot("design-system", "design-system", "design", root),
+      ],
+    },
+  };
+  return new Map([
+    ...rootTexts({ name, login, team: team.slug, steward: steward.slug }),
+    ...Object.entries(manifests).map(
+      ([path, value]) => [path, `${JSON.stringify(value, null, 2)}\n`] as const,
+    ),
+  ]);
 }
 
 /** The Applications the root declares, each from the release the Marketplace
@@ -971,12 +864,7 @@ async function foundRepositories(
         `The Marketplace offers no released template for ${path}.`,
       );
     const { tag, commit, stack } = offer.release;
-    const template = await publishedRelease(
-      github,
-      `repos/${offer.repository}`,
-      offer.repository,
-      tag,
-    );
+    const template = await publishedRelease(github, offer.repository, tag);
     if (template.commit !== commit)
       throw refused(
         "template-commit-differs",
@@ -985,8 +873,9 @@ async function foundRepositories(
     const dataSlot = slots.find((entry) => entry.path === `${path}/db`);
     const data = keepsData(offer.release);
     if (data !== (dataSlot !== undefined))
-      throw unsupported(
-        `${path} ${data ? "keeps data and has no slot for it" : "has a slot for data it does not keep"}`,
+      throw refused(
+        "template-unsupported",
+        `${offer.repository} ${tag} ${data ? "keeps data, and the root has no slot for it" : `keeps no data, and the root has the slot ${path}/db`}.`,
       );
     const planned = planModuleScaffold({
       owner: {
@@ -1041,19 +930,10 @@ async function foundRepositories(
   return repositories;
 }
 
-/** Refuses a root `lazurio organization check` does not pass clean. Stricter
- * than for a root people already work in: a new one must run and leaves no
- * finding, not even a warning. */
-async function checkRoot(files: ReadonlyMap<string, string>) {
-  const found = await rootFindings(files);
-  if (found.length > 0)
-    throw unsupported(
-      `the root would not pass lazurio organization check clean (${found.join(", ")})`,
-    );
-}
-
 /** What `lazurio organization check` finds in a root of these files, in a
- * directory of its own that is gone afterwards; empty for a clean one. */
+ * directory of its own that is gone afterwards; empty for a clean one.
+ * Stricter than for a root people already work in: a founding takes no finding,
+ * not even a warning. */
 export async function rootFindings(
   files: ReadonlyMap<string, string>,
 ): Promise<string[]> {

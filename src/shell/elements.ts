@@ -98,6 +98,7 @@ import {
 import { installShellTokens } from "./tokens";
 import { vendorText } from "./vendor-text" with { type: "macro" };
 import {
+  botsChatOrigin,
   type ColumnNotice,
   type ColumnSetupPrompt,
   columnHead,
@@ -273,7 +274,35 @@ const permitsPanel = (shell: Shell | ShellSignedOut | null): boolean =>
   shell.chatPanel === true &&
   !onBuddysOwnPage();
 
+// The Chat that the switch in Lazurio Bots leads to (F36's addendum of
+// 2026-12-29 on the screens in Bots), by the same reads and losses as the
+// panel: it can change or go while the panel stays ready.
+let botsChat: string | null = null;
+const botsChatChanges = new EventTarget();
+
+function publishBotsChat(shell: Shell | ShellSignedOut | null): void {
+  const next =
+    !pageAway && shell?.schema === shellSchema && permitsPanel(shell)
+      ? botsChatOrigin(shell, location.origin)
+      : null;
+  if (next === botsChat) return;
+  botsChat = next;
+  botsChatChanges.dispatchEvent(new Event("change"));
+}
+
+/** Interface v1: the origin of that Chat or null, immediately and then on
+ * each change until unsubscribed. */
+export function subscribeBotsChat(
+  listener: (origin: string | null) => void,
+): () => void {
+  const notify = () => listener(botsChat);
+  notify();
+  botsChatChanges.addEventListener("change", notify);
+  return () => botsChatChanges.removeEventListener("change", notify);
+}
+
 function publishPanel(shell: Shell | ShellSignedOut | null): void {
+  publishBotsChat(shell);
   const next = !pageAway && permitsPanel(shell);
   if (next === panelReady) return;
   panelReady = next;

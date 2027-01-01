@@ -344,3 +344,26 @@ test("the guide page leads back to the Dashboard without the tailnet: the rail's
     expect(without).not.toContain("nebo se vraťte do");
   }
 });
+
+test("where a service returned a person after a sign-in, the guide does not send them to Tailscale (#1633)", () => {
+  for (const locale of ["cs", "en"] as const) {
+    const html = renderOfflineGuide({
+      locale,
+      environment: "Example",
+      organization: "Example",
+      tailnet: "tailnet.example.test",
+      docs: "https://docs.example.test/",
+      dashboard: null,
+    });
+    // Hidden until the script finds itself at the return's address.
+    expect(html).toContain('<section class="say" data-returned hidden>');
+    expect(html).toContain(
+      'location.pathname==="/api/integrations/oauth/callback"',
+    );
+    expect(html).toContain(
+      locale === "cs"
+        ? "Tailscale k tomu nepotřebujete."
+        : "You do not need Tailscale for that.",
+    );
+  }
+});

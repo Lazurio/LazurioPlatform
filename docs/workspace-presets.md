@@ -29,10 +29,10 @@ A named, versioned, declarative composition, shipped as data in
 | Composition | The fixed profile axes the preset pins: `access` and `purpose` |
 | Defaults | Initial `locale` and `detail`; the user may change them |
 | Personalspace policy | `present` (intimate, one user) or `never` (Organization-owned Machine) |
-| Provider identity | The user's own sign-in, the brokered Organization identity, or Henry's own account |
+| Provider identity | The user's own sign-in, the brokered Organization identity, or the own account of the Autonomous Environment's agent |
 | Enabled surfaces | Which installed surfaces are offered, for example Launchpad, hosted entry and Lazurio MausBot |
 | Supervision policy | Session-scoped applications or the OS service manager |
-| Bot team | `null`, or the defaults Lazurio MausBot starts the bot team of the Organization's Henry with ([Automated preset](#the-automated-preset-automated-environment)) |
+| Bot team | `null`, or the defaults Lazurio MausBot starts the bots of an Autonomous Environment with ([Automated preset](#the-automated-preset-automated-environment)) |
 
 A preset carries no scripts, no infrastructure and no authority. An unknown preset,
 an unknown version or an unsupported combination fails before any mutation. Only whole
@@ -45,7 +45,7 @@ provider identity is in the Platform: on the brokered preset (`hosted-organizati
 the curated gh sign-in and SSH key linking are refused and only a user's account
 left signed in may be signed out ([gh on a Team Environment](environment-tools.md#gh-on-a-team-environment),
 F19 addendum 2026-09-28); on every other preset the curated tools behave the
-same. On the Automated preset that sign-in is Henry's account (below). The bot
+same. On the Automated preset that sign-in is the agent's account (below). The bot
 team is declared for the service that runs Lazurio MausBot and rendered into the
 Folder; Platform applies none of it.
 
@@ -57,7 +57,7 @@ Folder; Platform applies none of it.
 | `hosted-personal` | A user's ONE personal VM (`machine.kind: personal-vm`) | The Machine's Owner, with their Buddy | Own sign-in | Present and intimate | None mounted |
 | `hosted-organization-personal` | An Organization-owned work VM assigned to ONE user (`workspace-vm`) | The assigned user | Own sign-in | Never present | `organizations/<org>/` |
 | `hosted-organization-team` | An Organization-owned team VM, one OS account, several users (`workspace-vm`) | The connected Team member; the OS account is not a person | Brokered Organization identity; no personal credentials | Never present | `organizations/<org>/` |
-| `hosted-organization-steward` | The Automated Environment of the Organization's Henry (`workspace-vm`), decision 0169 | The one responsible user, an Organization Owner or Organization Admin; the bot team of the Organization's Henry works here | The persona's own GitHub user account (a bot account), signed in by that user | Never present | `organizations/<org>/` |
+| `hosted-organization-steward` | An Autonomous Environment (`workspace-vm`), decisions 0169 and 0207 | The one responsible user, an Organization Owner or Organization Admin; the agent the Organization entrusted with work, such as its Henry, works here with its bots | The agent's own GitHub user account (a bot account), signed in by that user | Never present | `organizations/<org>/` |
 | `hosted-organization-sensitive` | A Sensitive Environment: an Organization-owned work VM for ONE user whose handover states `environment.type: "sensitive"` (`workspace-vm`), Machines plan LZD-0059 | The assigned user; agents only with Claude Code and the Organization's model | Own sign-in | Never present | `organizations/<org>/` |
 
 The earlier names `hosted-private` and `hosted-team` were never implemented and were
@@ -88,7 +88,7 @@ The preset is derived from the typed fields of the root-issued handover
 ([machine handover](machine-handover.md)), never from a Machine name, hostname,
 Team name, operator account or the recorded relationships. Platform never guesses.
 The derivation is a function of one **assignment** value — is the work VM assigned
-to ONE user, shared by a Team, the Automated Environment of the Organization's Henry, or the
+to ONE user, shared by a Team, an Autonomous Environment, or the
 services Environment of a server? — and
 `machine.kind`. Since Machines v0.12.61
 the handover states the assignment as `owner.assignment`
@@ -120,7 +120,7 @@ what a new choice may take (issue #107): when the handover states
 | never present | `machine.kind: "personal-vm"` | one user | `hosted-personal` | `hosted-personal` | `hosted-personal` |
 | `{kind: "operator", …}` | `"workspace-vm"`, with or without `owner.team` | one user | `hosted-organization-personal` | the three Organization presets | `hosted-organization-personal` |
 | `{kind: "team"}` | `"workspace-vm"`, with or without `owner.team` | the Team | `hosted-organization-team` | the three Organization presets | `hosted-organization-team` |
-| `{kind: "automation", …}` | `"workspace-vm"`, with or without `owner.team` | the Organization's Henry, one responsible user | `hosted-organization-steward` | the three Organization presets | `hosted-organization-steward` |
+| `{kind: "automation", …}` | `"workspace-vm"`, with or without `owner.team` | an agent of the Organization, one responsible user | `hosted-organization-steward` | the three Organization presets | `hosted-organization-steward` |
 | `{kind: "services"}` | `"workspace-vm"`, with or without `owner.team` | the server's services; Organization Admins enter, nobody is named | `hosted-organization-team` | the three Organization presets | `hosted-organization-team` |
 | `{kind: "operator", …}` with `environment.type: "sensitive"` | `"workspace-vm"` | one user | `hosted-organization-sensitive` | `hosted-organization-sensitive` | `hosted-organization-sensitive` |
 | absent | `"workspace-vm"` without `owner.team` | one user | `hosted-organization-personal` | the three Organization presets | the three Organization presets |
@@ -171,7 +171,16 @@ Decision 0169 (Lazurio root register) adds a fourth kind of Environment next to 
 three of 0165: **Automated** (Automatizovaný); the Platform decision is
 [F27](decisions.md#f27--the-steward-preset-for-the-automated-environment). Automated work of an Organization is
 done by a bot team of the Organization's Henry in Lazurio MausBot, Lazurio's fork of
-OpenMausBot. `hosted-organization-steward` is that Environment's preset:
+OpenMausBot. `hosted-organization-steward` is that Environment's preset.
+
+**Whose Environment it is.** The kind is called Autonomous now ([0207](decision-register.md#0207--environment-kinds-and-the-personal-product-buddy)),
+and the Organization's Henry is one example of the agent that works in it. The handover
+names the responsible user, never the agent, so the rendered texts send the agent to the
+Organization's `AGENTS.md` for who it is and what it may do. It is the Organization's Henry
+only where that calls it so; an agent the rules do not mention has none of Henry's powers.
+Those (0250) stand in a part of their own and hold for Henry alone
+([F27's addendum of 2027-01-01](decisions.md#f27-addendum-of-2027-01-01-the-agent-of-an-autonomous-environment-is-not-always-henry)).
+Where the list below says Henry's account, it is the account of the agent that works there.
 
 - **Machine and user.** An Organization-owned work VM (`workspace-vm`) with one
   responsible user, an Organization Owner or Organization Admin, who configures the

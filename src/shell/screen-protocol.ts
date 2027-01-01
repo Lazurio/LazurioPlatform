@@ -4,7 +4,7 @@ import { launchpadPageUrl, themeValue } from "./new-tab-protocol";
 
 // A screen of the Platform inside an app of the Environment (F36's addendum
 // of 2026-12-26): the messages between the shell element `<lazurio-screen>`
-// (screen-element.ts), which Chat places in its main area, and the
+// (screen-element.ts), which Chat and Bots place in their main area, and the
 // Launchpad's page of that screen (`/screen/<name>`), which the element
 // frames. The page keeps the data, the access checks and what it draws; the
 // app keeps the address, the history and the way back. A place inside the
@@ -342,20 +342,37 @@ export function acceptScreenHostMessage(
   return parseScreenHostMessage(event.data);
 }
 
-/** The origins that may place a screen: the Chat of the page's own
- * Environment, the one the page's `frame-ancestors` names
+const appOrigin = (address: string | null, pageOrigin: string) => {
+  if (!address) return null;
+  try {
+    return new URL(address, pageOrigin).origin;
+  } catch {
+    return null;
+  }
+};
+
+/** The Chat of the page's own Environment, null where it has none. */
+export const screenChatOrigin = (
+  shell: Shell | null,
+  pageOrigin: string,
+): string | null =>
+  appOrigin(
+    (shell === null ? null : currentEnvironment(shell)?.apps.chat) ?? null,
+    pageOrigin,
+  );
+
+/** The origins that may place a screen: the Chat and the Bots of the page's
+ * own Environment (0268 point 3), the ones the page's `frame-ancestors` names
  * (`screenPageHeaders`). Nová karta's list is wider and covers it alone. */
 export function screenHostOrigins(
   shell: Shell | null,
   pageOrigin: string,
 ): readonly string[] {
-  const chat = shell === null ? null : currentEnvironment(shell)?.apps.chat;
-  if (!chat) return [];
-  try {
-    return [new URL(chat, pageOrigin).origin];
-  } catch {
-    return [];
-  }
+  const apps = shell === null ? undefined : currentEnvironment(shell)?.apps;
+  if (apps === undefined) return [];
+  return [apps.chat, apps.automate]
+    .map((address) => appOrigin(address, pageOrigin))
+    .filter((origin) => origin !== null);
 }
 
 /** Where the element frames a screen: on the origin of the current

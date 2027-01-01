@@ -304,7 +304,10 @@ export const shellElementInterface = Object.freeze({
    * then each change, and returns a function that ends the subscription.
    * subscribePanel(listener) does the same with a boolean: true only while
    * this page's own document, read since the page was last shown, permits
-   * `<lazurio-tools>` and `<lazurio-profile>`; otherwise they draw nothing. */
+   * `<lazurio-tools>` and `<lazurio-profile>`; otherwise they draw nothing.
+   * subscribeBotsChat(listener) does it with the origin of the Chat that the
+   * switch in Lazurio Bots leads to, or null, so that Bots can lead to a page
+   * only Chat has (F36's addendum of 2026-12-29 on the screens in Bots). */
   exports: Object.freeze([
     "provideShell",
     "provideAccount",
@@ -314,6 +317,7 @@ export const shellElementInterface = Object.freeze({
     "provideGuides",
     "subscribeAppsLocale",
     "subscribePanel",
+    "subscribeBotsChat",
   ]),
   /** Custom properties: the rail sets the first on the document; a host may
    * set the second to override the detected tone, and the next two to move
