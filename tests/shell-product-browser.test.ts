@@ -613,12 +613,12 @@ test.skipIf(chrome === null)(
         await until(`profile.querySelector(".profile-menu").open`);
         expect(
           await evaluate(
-            `[...profile.querySelectorAll(".profile-menu :is(a, button, .profile-account)")].map(of => of.getAttribute("aria-label") ?? of.textContent)`,
+            `[...profile.querySelectorAll(".profile-menu :is(a, button, .profile-account .profile-words)")].map(of => of.getAttribute("aria-label") ?? of.textContent)`,
           ),
         ).toEqual([
           "Switch Environment: Example Works, ada · Work",
           "Settings",
-          "Aada",
+          "ada",
           "Account settings",
           "Sign out",
         ]);
