@@ -160,7 +160,7 @@ When sources disagree, the higher one wins: decision records, then schemas and c
 - **Status:** in force · **Applies to:** GEN3 and GEN4
 - **Related:** 0021, 0023, 0186, 0221, F32, F67
 
-All modules of an Organization live side by side in one flat `workspace/` folder. A Team is an N:M declaration in the manifest, not a directory; a module without a declaration belongs to the default Team `workspace`, and since 0186 the declaration is only the starting state when a module is created, never an access authority. `productionspace` is a reserved Organization-level name outside Teams for repositories with their own branch and release rules, where the doctor enforces only a safe minimum. The only exception to the flat folder is a shared Module of another Organization (0221).
+All modules of an Organization live side by side in one flat `workspace/` folder. A Team is an N:M declaration in the manifest, not a directory; a module without a declaration belongs to the default Team `workspace` (a private module of its creator, 0254, declares `default_team: false` and has no Team), and since 0186 the declaration is only the starting state when a module is created, never an access authority. `productionspace` is a reserved Organization-level name outside Teams for repositories with their own branch and release rules, where the doctor enforces only a safe minimum. The only exception to the flat folder is a shared Module of another Organization (0221).
 
 ### 0042 — The Launchpad discovers Organization mounts by itself
 
