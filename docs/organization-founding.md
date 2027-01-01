@@ -14,15 +14,15 @@ GitHub is asked live, by GET only, as the account `gh` is signed in with.
   ([0254](decision-register.md#0254--sign-in-and-access-the-passport-each-organizations-door-and-what-follows),
   point 11). A repository with a planned name is no exception, because a name
   does not prove whose the repository is.
-- **The root template**, `OrganizationTemplate_GEN4`: its latest published
-  release or the one named by `--template-version`, the commit its tag names on
-  GitHub, and the files of that commit, each compared with Git's id of its
-  content. The account needs read access to the template.
 - **The app templates** the
   [Marketplace](marketplace.md#the-registry-lazuriomarketplace) offers now. The
   commit it records must be the commit of the published release on GitHub.
 - **The port ranges and leases** of the Organizations in this Folder. Where
   one cannot be read, there is no plan.
+
+The template of the root is not read from anywhere. It is part of Lazurio
+([0251](decision-register.md#0251--organization-roots-move-to-new-organization_gen4-repositories-without-backward-compatibility)),
+so the version of Lazurio decides what a new root starts with.
 
 What GitHub refuses, does not answer or shows only to an Owner is reported as
 unknown and there is no plan. Only an active Owner sees that an existing
@@ -30,9 +30,8 @@ Organization is empty. A repository that is seen refuses it for anyone.
 
 ## What the plan states
 
-- The root `<login>/<login>_GEN4` file by file. The template's list "Po
-  založení" is carried out and removed: name, Team, ports, slots and
-  `CODEOWNERS`. Only the ids of the Organization and of the root repository are
+- The root `<login>/<login>_GEN4` file by file, filled in with the name, the
+  Teams, the ports and the slots. Only the ids of the Organization and of the root repository are
   left, because GitHub assigns them at the founding.
 - Knowledgebase, Mission Control with its data, and Design System: the exact
   template release and commit, the stack and the port. Their slots come from
@@ -92,9 +91,11 @@ nothing.
 Two things only a person can settle after an interruption. GitHub makes whoever
 creates a Team its member. The command takes them out at once, but a run that
 ended between the two steps leaves them in, and the next one names them. And
-when a template has a newer release since, the digest is another one, so the
-person reads and confirms the plan again. `--template-version`, which the
-printed command names, keeps the root's.
+when an app template has a newer release since, or another version of Lazurio
+carries another template of the root, the digest is another one, so the person
+reads and confirms the plan again. A root an earlier version already started
+then stops the run. Its first commit names that version, which finishes the
+founding.
 
 ## Comparing a founded Organization
 
@@ -103,6 +104,7 @@ Organization and lists what differs from a founding made now. It uses the reads
 that end a founding and takes the name, the default Team and the ports from the
 Organization's root. That includes the identity and the port of each Application
 and the slots the root declares for them. It repairs nothing. Changed descriptions, other
-repositories and Teams, and any earlier release of a template are no
+repositories and Teams, a root from an earlier template and any earlier release
+of an app template are no
 difference. What GitHub does not answer is listed as not known. Only an active
 Owner sees enough to run it.

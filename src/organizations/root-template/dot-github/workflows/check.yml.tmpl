@@ -1,0 +1,16 @@
+name: Kontrola kořene Organizace
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    uses: Lazurio/LazurioPlatform/.github/workflows/organization-check.yml@main
