@@ -23,6 +23,8 @@ import type { IntakePaths, IntakeSettings } from "./settings";
 export type IntakeReport = Readonly<{
   version: 1;
   at: number;
+  /** The settings it runs by, which may have changed in their file since. */
+  settingsDigest: string;
   /** Absent before the first poll. */
   github?: GithubIntakeStatus;
   /** Why it does not poll yet. */
@@ -68,24 +70,27 @@ const write = (path: string, value: unknown) =>
 const oldRecord = (botsData: string) => join(botsData, "github-intake.json");
 const WAIT_MS = 30_000;
 
-/** The record of the intake that ran inside Lazurio MausBot, taken over once:
- * what it had handled is not handled again. Only once Lazurio Bots runs in its
- * place: as long as MausBot runs, its intake goes on and its record grows. The
- * one write of the new file is the moment of the switch. Before it the next
- * start takes the record over again; after it the old file is never read. */
-export async function takeOverOldRecord(
+/** The switch from the intake that ran inside Lazurio MausBot, made once and
+ * only when Lazurio Bots answers in its place: as long as MausBot runs, its
+ * intake may go on and its record begin or grow. What it had handled is taken
+ * over and not handled again; where there never was one, the record begins
+ * empty. Either way the one write of the new file is the moment of the switch:
+ * before it the next start makes it again, after it the old file is never read.
+ * Resolves with the number of records taken over. */
+export async function makeSwitch(
   paths: IntakePaths,
   botsData: string,
-): Promise<number | null> {
-  if (existsSync(paths.github)) return null;
+): Promise<number> {
   const old = await readFile(oldRecord(botsData), "utf8").catch(
     (error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return null;
       throw error;
     },
   );
-  if (old === null) return null;
-  const state = readIntakeState(old);
+  const state =
+    old === null
+      ? { version: 1 as const, records: [], settled: {} }
+      : readIntakeState(old);
   if (!state)
     throw new Error(
       `the record of the earlier intake in ${botsData} cannot be read; starting without it would hand all its work over again`,
@@ -115,35 +120,45 @@ export async function runIntake(input: {
     input.entry === undefined
       ? null
       : await realpath(input.entry).catch(() => null);
-  const report = (what: Omit<IntakeReport, "version" | "at">) =>
-    write(paths.status, { version: 1, at: Date.now(), ...what }).catch(
-      (error: unknown) =>
-        log(`[intake] the status could not be written: ${String(error)}`),
+  /** Whether the entry leads to another release than the one that runs here. */
+  const replaced = async () => {
+    if (started === null || input.entry === undefined) return false;
+    const entry = await realpath(input.entry).catch(() => null);
+    return entry !== null && entry !== started;
+  };
+  const report = (
+    what: Omit<IntakeReport, "version" | "at" | "settingsDigest">,
+  ) =>
+    write(paths.status, {
+      version: 1,
+      at: Date.now(),
+      settingsDigest: settings.digest,
+      ...what,
+    }).catch((error: unknown) =>
+      log(`[intake] the status could not be written: ${String(error)}`),
     );
   const lock = await lockIntake(paths.lock);
   try {
+    await report({ waits: "for its first look" });
     const { work, speaks, ...runs } = botsDoor({
       source: "github",
       address: () => botsAddress(settings.botsData),
     });
-    while (
-      !existsSync(paths.github) &&
-      existsSync(oldRecord(settings.botsData))
-    ) {
+    while (!existsSync(paths.github)) {
       const waits = await speaks().then(
         () => null,
         (error: Error) => error.message,
       );
-      if (waits === null) break;
-      await report({
-        waits: `for Lazurio Bots to run in place of Lazurio MausBot, whose intake keeps the record until then (${waits})`,
-      });
+      if (waits === null) {
+        const taken = await makeSwitch(paths, settings.botsData);
+        log(`[intake] begins with ${taken} records of an earlier intake`);
+        break;
+      }
+      await report({ waits: `for Lazurio Bots (${waits})` });
       await pause(input.waitMs ?? WAIT_MS, signal);
       if (signal.aborted) return "ended";
+      if (await replaced()) return "newer";
     }
-    const taken = await takeOverOldRecord(paths, settings.botsData);
-    if (taken !== null)
-      log(`[intake] took over ${taken} records of the earlier intake`);
     const { promise, resolve } = Promise.withResolvers<"ended" | "newer">();
     const intake = new GithubIntake({
       config: settings.github,
@@ -155,9 +170,7 @@ export async function runIntake(input: {
       ...(input.sleep ? { sleep: input.sleep } : {}),
       polled: async (status) => {
         await report({ github: status });
-        if (started === null || input.entry === undefined) return;
-        const entry = await realpath(input.entry).catch(() => null);
-        if (entry !== null && entry !== started) resolve("newer");
+        if (await replaced()) resolve("newer");
       },
     });
     if (signal.aborted) return "ended";

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -98,6 +99,8 @@ export function parseSettings(text: string): Record<string, string> {
 export type IntakeSettings = Readonly<{
   /** The data folder of this Environment's Lazurio Bots. */
   botsData: string;
+  /** Tells one text of the settings from another. */
+  digest: string;
   /** Null while the intake from GitHub is off. */
   github: GithubIntakeConfig | null;
 }>;
@@ -144,5 +147,10 @@ export async function readSettings(env: Env): Promise<IntakeSettings | null> {
       );
     github = { ...github, instructions };
   }
-  return Object.freeze({ botsData, github });
+  const digest = createHash("sha256")
+    .update(text)
+    .update("\0")
+    .update(github?.instructions ?? "")
+    .digest("hex");
+  return Object.freeze({ botsData, digest, github });
 }

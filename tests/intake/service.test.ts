@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -120,19 +121,27 @@ function environment(settings?: string) {
     JSON.stringify({ url: server.url.origin, pid: 42 }),
   );
   const logs: string[] = [];
-  const start = (more: { entry?: string } = {}) => {
+  const start = ({
+    assignmentHandoff,
+    ...more
+  }: {
+    entry?: string;
+    assignmentHandoff?: boolean;
+  } = {}) => {
     const end = new AbortController();
     ending.push(end);
     const ended = runIntake({
       paths,
       settings: {
         botsData,
+        digest: "d1",
         github: {
           bot: "Reviewer",
           scope: "requested",
           owners: [],
           exclude: [],
           intervalMs: 20,
+          assignmentHandoff,
         },
       },
       signal: end.signal,
@@ -268,25 +277,91 @@ describe("the run", () => {
 });
 
 describe("the switch from the intake inside Lazurio MausBot", () => {
-  test("waits until Lazurio Bots runs, and then takes over all that was handled until that moment", async () => {
+  test.each([
+    ["is there", true],
+    ["begins only later", false],
+  ])(
+    "waits until Lazurio Bots runs while the old record %s, and takes over all that was handled until that moment",
+    async (_when, there) => {
+      const { start, status, bots, botsData, paths } = environment();
+      const record = join(botsData, "github-intake.json");
+      bots.takes = false;
+      if (there) writeFileSync(record, old());
+      const cut = start({ assignmentHandoff: true });
+      await until(() => status()?.waits?.includes("Lazurio Bots"));
+      await Bun.sleep(60);
+      expect(existsSync(paths.github)).toBe(false);
+      // Ended while it waits: nothing has begun, so the next start waits as well.
+      cut.end.abort();
+      expect(await cut.ended).toBe("ended");
+      expect(existsSync(paths.github)).toBe(false);
+      const { end, ended } = start({ assignmentHandoff: true });
+      await Bun.sleep(60);
+      expect([existsSync(paths.github), status()?.github]).toEqual([
+        false,
+        undefined,
+      ]);
+      // The old intake still works and handles the review meanwhile.
+      writeFileSync(record, old(handled(review)));
+      bots.takes = true;
+      await until(() => status()?.github?.state === "ok");
+      expect(bots.work).toEqual([]);
+      const { records } = JSON.parse(readFileSync(paths.github, "utf8"));
+      expect(records.map((one: { key: string }) => one.key)).toEqual([review]);
+      end.abort();
+      await ended;
+    },
+  );
+
+  test("is made without an old record too, and one that turns up later counts for nothing", async () => {
     const { start, status, bots, botsData, paths } = environment();
-    bots.takes = false;
-    writeFileSync(join(botsData, "github-intake.json"), old());
-    const { end, ended } = start();
-    await until(() => status()?.waits);
-    await Bun.sleep(60);
-    expect(existsSync(paths.github)).toBe(false);
-    // The old intake still works and handles the review meanwhile.
-    writeFileSync(join(botsData, "github-intake.json"), old(handled(review)));
-    bots.takes = true;
+    const first = start();
     await until(() => status()?.github?.state === "ok");
-    expect(bots.work).toEqual([]);
-    const { records } = JSON.parse(readFileSync(paths.github, "utf8"));
-    expect(records.map((record: { key: string }) => record.key)).toEqual([
-      review,
-    ]);
+    expect(bots.work).toHaveLength(1);
+    first.end.abort();
+    await first.ended;
+    writeFileSync(
+      join(botsData, "github-intake.json"),
+      old(handled("review:acme/app#8@x")),
+    );
+    const second = start();
+    await Bun.sleep(80);
+    second.end.abort();
+    await second.ended;
+    expect(readFileSync(paths.github, "utf8")).not.toContain("app#8");
+  });
+
+  test("is not made again when the new record cannot be read", async () => {
+    const { start, status, paths, botsData, home } = environment();
+    writeFileSync(
+      join(botsData, "github-intake.json"),
+      old(handled("review:acme/app#8@x")),
+    );
+    mkdirSync(paths.state, { recursive: true });
+    writeFileSync(paths.github, '{"version":1,');
+    const { end, ended } = start();
+    await until(() => status()?.github?.state === "ok");
     end.abort();
     await ended;
+    expect(readFileSync(paths.github, "utf8")).not.toContain("app#8");
+    expect(
+      readdirSync(join(home, ".local/state/lazurio/intake")).some((name) =>
+        name.includes("unreadable"),
+      ),
+    ).toBe(true);
+  });
+
+  test("ends its wait for a newer release", async () => {
+    const { home, start, status, bots } = environment();
+    bots.takes = false;
+    for (const version of ["1", "2"]) writeFileSync(join(home, version), "");
+    const entry = join(home, "entry");
+    symlinkSync(join(home, "1"), entry);
+    const { ended } = start({ entry });
+    await until(() => status()?.waits?.includes("Lazurio Bots"));
+    rmSync(entry);
+    symlinkSync(join(home, "2"), entry);
+    expect(await ended).toBe("newer");
   });
 
   test("happens once: cut off before the write it is made again, after it the old record counts for nothing", async () => {
@@ -345,6 +420,19 @@ describe("the command", () => {
       },
     } as unknown as CliContext;
     const unit = join(at.home, ".config/systemd/user", intakeUnit);
+    /** What a run that started by the settings as they are now leaves. */
+    const writeReport = async (more: object = {}) => {
+      mkdirSync(at.paths.state, { recursive: true });
+      writeFileSync(
+        at.paths.status,
+        JSON.stringify({
+          version: 1,
+          at: 0,
+          settingsDigest: (await readSettings(at.env))?.digest,
+          ...more,
+        }),
+      );
+    };
     const ask = async (...args: string[]) => {
       const { code, stdout } = await runIntakeCommand(
         [...args, "--json"],
@@ -357,6 +445,7 @@ describe("the command", () => {
       ask,
       calls,
       manager,
+      writeReport,
       unit,
       context,
       selector: join(base, "bin/lazurio"),
@@ -364,10 +453,12 @@ describe("the command", () => {
   }
 
   test("sets the service up by the settings, starts it again after a change and takes it away", async () => {
-    const { ask, calls, unit, selector, paths } = installed(SETTINGS);
+    const { ask, calls, unit, selector, paths, writeReport } =
+      installed(SETTINGS);
     expect(await ask("status")).toMatchObject({
       code: 1,
-      state: "not-running",
+      running: false,
+      settings: "current",
     });
     expect(await ask("setup")).toMatchObject({ code: 0, done: true });
     expect(readFileSync(unit, "utf8")).toBe(renderIntakeUnit(selector));
@@ -379,7 +470,12 @@ describe("the command", () => {
       `enable ${intakeUnit}`,
       `restart ${intakeUnit}`,
     ]);
-    expect(await ask("status")).toMatchObject({ code: 0, state: "running" });
+    await writeReport();
+    expect(await ask("status")).toMatchObject({
+      code: 0,
+      running: true,
+      settings: "current",
+    });
     expect(await ask("off")).toMatchObject({ code: 0, done: true });
     expect([existsSync(unit), existsSync(paths.settings)]).toEqual([
       false,
@@ -392,7 +488,10 @@ describe("the command", () => {
     for (const settings of [undefined, "LAZURIO_GITHUB_INTAKE=0", "nonsense"]) {
       const { ask, calls, unit } = installed(settings);
       expect(await ask("setup")).toMatchObject({ code: 2, done: false });
-      expect([existsSync(unit), calls.length]).toEqual([false, 0]);
+      expect([
+        existsSync(unit),
+        calls.filter((call) => !call.startsWith("is-active")),
+      ]).toEqual([false, []]);
     }
     const foreign = installed(SETTINGS);
     mkdirSync(dirname(foreign.unit), { recursive: true });
@@ -419,23 +518,61 @@ describe("the command", () => {
     expect(await ask("setup")).toMatchObject({ code: 1, done: false });
   });
 
-  test("tells a person in words how it stands, and refuses what it does not know", async () => {
-    const { context, manager, paths } = installed(SETTINGS);
+  test("tells first that it runs, by which settings, whatever became of their file", async () => {
+    const { ask, context, manager, paths, writeReport } = installed(SETTINGS);
+    await writeReport();
     manager.active = true;
-    mkdirSync(paths.state, { recursive: true });
-    writeFileSync(
-      paths.status,
-      JSON.stringify({
-        version: 1,
-        at: 0,
-        github: {
-          state: "rate_limited",
-          lastError: "later",
-          oldestOwed: 25,
-          needsRecovery: 2,
-        },
-      }),
-    );
+    const now = (text: string | null) =>
+      text === null
+        ? rmSync(paths.settings)
+        : writeFileSync(paths.settings, text);
+    for (const [text, settings] of [
+      [`${SETTINGS}LAZURIO_GITHUB_INTAKE_OWNERS=acme\n`, "changed"],
+      ["LAZURIO_GITHUB_INTAKE=0\n", "off"],
+      ["nonsense", "invalid"],
+      [null, "absent"],
+    ] as const) {
+      now(text);
+      expect(await ask("status")).toMatchObject({
+        code: 1,
+        running: true,
+        settings,
+      });
+      expect((await runIntakeCommand(["status"], context)).stdout).toMatch(
+        /^The intake runs\.\n.*intake\.env.*\nIt goes on by the settings it started with/,
+      );
+      if (settings !== "changed")
+        expect(await ask("setup")).toMatchObject({
+          code: 2,
+          done: false,
+          reason: expect.stringContaining("the intake goes on"),
+        });
+    }
+    manager.active = false;
+    expect(await ask("status")).toMatchObject({
+      code: 2,
+      running: false,
+      settings: "absent",
+    });
+    now(SETTINGS);
+    expect(await ask("status")).toMatchObject({
+      code: 1,
+      running: false,
+      settings: "current",
+    });
+  });
+
+  test("tells a person in words how it stands, and refuses what it does not know", async () => {
+    const { context, manager, writeReport } = installed(SETTINGS);
+    manager.active = true;
+    await writeReport({
+      github: {
+        state: "rate_limited",
+        lastError: "later",
+        oldestOwed: 25,
+        needsRecovery: 2,
+      },
+    });
     expect((await runIntakeCommand(["status"], context)).stdout).toBe(
       "The intake runs.\nGitHub, last asked 1970-01-01T00:00:00.000Z: rate_limited: later\nThe oldest review still owed waits 25 min.\n2 pull requests need a person.\n",
     );

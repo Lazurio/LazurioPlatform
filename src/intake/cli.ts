@@ -32,8 +32,9 @@ intake off [--json]
 intake run
   The unit's process. Exit status: 0 asked to end or a newer Lazurio is
   installed, 1 another one runs or it failed, 2 settings that cannot be used.
-  Exit status of the others: 0 done, 1 not done, 2 not set up or not possible
-  here.`;
+  Exit status of setup and off: 0 done, 1 not done, 2 not possible as it is;
+  of status: 0 it runs by its settings, 1 it does not run or runs by earlier
+  settings, 2 it does not run and has no settings to run by.`;
 
 export type IntakeCliContext = CliContext &
   Readonly<{ signal?: AbortSignal | undefined }>;
@@ -51,12 +52,31 @@ export function installedEntry(executable: string): string | null {
 const json = (value: unknown, code: number): CommandOutput =>
   Object.freeze({ code, stdout: `${JSON.stringify(value, null, 2)}\n` });
 
-type State =
-  | "not-set-up"
-  | "settings-invalid"
-  | "off"
-  | "not-running"
-  | "running";
+/** What the settings file says now, apart from whether an intake runs. */
+type Settings =
+  | Readonly<{ kind: "absent" | "off" }>
+  | Readonly<{ kind: "invalid"; reason: string }>
+  | Readonly<{ kind: "on"; settings: IntakeSettings }>;
+
+async function settingsNow(context: CliContext): Promise<Settings> {
+  try {
+    const settings = await readSettings(context.env);
+    if (settings === null) return { kind: "absent" };
+    return settings.github ? { kind: "on", settings } : { kind: "off" };
+  } catch (error) {
+    if (!(error instanceof SettingsError)) throw error;
+    return { kind: "invalid", reason: error.message };
+  }
+}
+
+const settingsWords = (settings: Settings): string =>
+  settings.kind === "absent"
+    ? "There is no ~/.config/lazurio/intake.env."
+    : settings.kind === "off"
+      ? "The intake from GitHub is off in ~/.config/lazurio/intake.env."
+      : settings.kind === "invalid"
+        ? `~/.config/lazurio/intake.env cannot be used: ${settings.reason}.`
+        : "~/.config/lazurio/intake.env is in order.";
 
 async function readReport(paths: IntakePaths): Promise<IntakeReport | null> {
   try {
@@ -67,51 +87,65 @@ async function readReport(paths: IntakePaths): Promise<IntakeReport | null> {
   }
 }
 
+const isRunning = async (context: CliContext): Promise<boolean> =>
+  context.platform === "linux" &&
+  (await systemctl(
+    { run: context.run ?? runProcess, env: context.env },
+    "is-active",
+    "--quiet",
+    intakeUnit,
+  ));
+
+/** Whether it runs is asked first and told first: an intake goes on by the
+ * settings it started with, whatever became of their file. */
 async function status(context: CliContext) {
-  const paths = intakePaths(context.env);
-  const run = { run: context.run ?? runProcess, env: context.env };
-  let settings: IntakeSettings | null;
-  try {
-    settings = await readSettings(context.env);
-  } catch (error) {
-    if (!(error instanceof SettingsError)) throw error;
-    return { state: "settings-invalid" as State, reason: error.message };
-  }
-  if (settings === null) return { state: "not-set-up" as State };
-  if (settings.github === null) return { state: "off" as State };
-  const running =
-    context.platform === "linux" &&
-    (await systemctl(run, "is-active", "--quiet", intakeUnit));
-  const report = await readReport(paths);
+  const [running, settings, report] = await Promise.all([
+    isRunning(context),
+    settingsNow(context),
+    readReport(intakePaths(context.env)),
+  ]);
+  const settingsState =
+    settings.kind !== "on"
+      ? settings.kind
+      : running && report?.settingsDigest !== settings.settings.digest
+        ? ("changed" as const)
+        : ("current" as const);
   return {
-    state: (running ? "running" : "not-running") as State,
+    running,
+    settings: settingsState,
+    ...(settings.kind === "invalid" ? { reason: settings.reason } : {}),
     ...(report
       ? {
           polled: report.at,
           ...(report.github ? { github: report.github } : {}),
-          ...(report.waits ? { waits: report.waits } : {}),
+          ...(running && report.waits ? { waits: report.waits } : {}),
         }
       : {}),
   };
 }
 
-const words: Readonly<Record<State, string>> = {
-  "not-set-up":
-    "The intake is not set up here: there is no ~/.config/lazurio/intake.env.",
-  "settings-invalid":
-    "The intake's settings (~/.config/lazurio/intake.env) cannot be used:",
-  off: "The intake from GitHub is off in ~/.config/lazurio/intake.env.",
-  "not-running":
-    "The intake is set up and does not run; lazurio intake setup starts it.",
-  running: "The intake runs.",
-};
-
 function statusText(value: Awaited<ReturnType<typeof status>>): string {
   const lines = [
-    `${words[value.state]}${"reason" in value ? ` ${value.reason}` : ""}`,
+    value.running ? "The intake runs." : "The intake does not run.",
   ];
-  if ("waits" in value && value.waits) lines.push(`It waits ${value.waits}.`);
-  if ("github" in value && value.github) {
+  if (value.settings === "changed")
+    lines.push("~/.config/lazurio/intake.env changed since it started.");
+  else if (value.settings !== "current")
+    lines.push(
+      settingsWords(
+        value.settings === "invalid"
+          ? { kind: "invalid", reason: value.reason ?? "" }
+          : { kind: value.settings },
+      ),
+    );
+  if (value.running && value.settings !== "current")
+    lines.push(
+      "It goes on by the settings it started with: lazurio intake setup takes the new ones, lazurio intake off stops it.",
+    );
+  if (!value.running && value.settings === "current")
+    lines.push("lazurio intake setup starts it.");
+  if (value.waits) lines.push(`It waits ${value.waits}.`);
+  if (value.github) {
     const { github } = value;
     lines.push(
       `GitHub, last asked ${new Date(value.polled ?? 0).toISOString()}: ${github.state}${github.lastError ? `: ${github.lastError}` : ""}`,
@@ -157,22 +191,12 @@ async function setup(context: CliContext, off: boolean) {
     await systemctl(command, "daemon-reload");
     return { code: exitOk, done: true, reason: "the intake is off" };
   }
-  let settings: IntakeSettings | null;
-  try {
-    settings = await readSettings(context.env);
-  } catch (error) {
-    if (!(error instanceof SettingsError)) throw error;
+  const settings = await settingsNow(context);
+  if (settings.kind !== "on")
     return {
       code: exitUsage,
       done: false,
-      reason: `${words["settings-invalid"]} ${error.message}`,
-    };
-  }
-  if (!settings?.github)
-    return {
-      code: exitUsage,
-      done: false,
-      reason: words[settings ? "off" : "not-set-up"],
+      reason: `${settingsWords(settings)} Nothing was changed${(await isRunning(context)) ? ": the intake goes on by the settings it started with, and lazurio intake off stops it" : ""}.`,
     };
   await mkdir(directory, { recursive: true, mode: 0o700 });
   await writeDurableFile(
@@ -196,15 +220,11 @@ async function setup(context: CliContext, off: boolean) {
 async function run(context: IntakeCliContext): Promise<CommandOutput> {
   const say = (code: number, text: string) =>
     Object.freeze({ code, stderr: `${text}\n` });
-  let settings: IntakeSettings | null;
-  try {
-    settings = await readSettings(context.env);
-  } catch (error) {
-    if (!(error instanceof SettingsError)) throw error;
-    return say(exitUsage, `${words["settings-invalid"]} ${error.message}`);
-  }
-  if (!settings?.github)
-    return say(exitUsage, words[settings ? "off" : "not-set-up"]);
+  const now = await settingsNow(context);
+  if (now.kind !== "on" || !now.settings.github)
+    return say(exitUsage, settingsWords(now));
+  const { settings } = now;
+  const { github } = now.settings;
   const end = new AbortController();
   const stop = () => end.abort();
   if (!context.signal)
@@ -212,7 +232,7 @@ async function run(context: IntakeCliContext): Promise<CommandOutput> {
   try {
     await runIntake({
       paths: intakePaths(context.env),
-      settings: { ...settings, github: settings.github },
+      settings: { ...settings, github },
       signal: context.signal ?? end.signal,
       entry: installedEntry(context.executable) ?? undefined,
     });
@@ -247,9 +267,9 @@ export async function runIntakeCommand(
     case "status": {
       const value = await status(context);
       const code =
-        value.state === "running"
+        value.running && value.settings === "current"
           ? exitOk
-          : value.state === "not-running"
+          : value.running || value.settings === "current"
             ? exitFailure
             : exitUsage;
       return values.json

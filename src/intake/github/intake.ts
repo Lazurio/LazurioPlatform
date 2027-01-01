@@ -359,6 +359,7 @@ export class GithubIntake {
   private running: Promise<PollSummary> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = true;
+  private setAside = false;
   private failures = 0;
   private active = 0;
   private waiting: Array<() => void> = [];
@@ -392,6 +393,8 @@ export class GithubIntake {
     this.excluded = this.config.exclude.map(repoPatternRegex);
     this.startedAt = this.now();
     this.state = this.load();
+    // A new record stands at once: a start without one would be taken for the first ever (src/intake/service.ts).
+    if (this.setAside) this.persist();
     if (
       this.config.assignmentHandoff &&
       this.state.assignmentActivatedAt === undefined
@@ -1807,6 +1810,7 @@ export class GithubIntake {
       // Kept for a person to look at, never written over.
       const aside = `${this.options.file}.unreadable-${this.now()}`;
       renameSync(this.options.file, aside);
+      this.setAside = true;
       this.log(
         `[github-intake] the record cannot be read and is set aside as ${aside}; what Bots holds still prevents duplicate runs`,
       );

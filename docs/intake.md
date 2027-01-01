@@ -23,7 +23,9 @@ setup` does.
 - `lazurio intake setup` starts the service by its settings and keeps it running
   (the user unit `lazurio-intake.service`); again after the settings changed.
   `lazurio intake off` takes the unit away and leaves settings and record.
-- `lazurio intake status` says whether it runs and how its last poll went.
+- `lazurio intake status` says whether it runs and how its last poll went. An
+  intake goes on by the settings it started with, so the status tells that first
+  and says when their file changed, was switched off, broke or is gone since.
 - At most one runs under an account, by a lock that goes with the process.
 - It ends by itself once a newer Lazurio is installed, and the service manager
   starts that one. Lazurio Bots can be updated beside it at any time; while it is
@@ -33,13 +35,14 @@ setup` does.
 
 ### The switch from the intake inside Lazurio MausBot
 
-Both must never handle the same event. So the service does nothing with GitHub
-while an old record (`github-intake.json` in the bots' data folder) is there and
-Lazurio Bots does not answer by its contract yet: until then MausBot may run, and
-its own intake with it. Once Bots answers, the service takes the old record over
-in one write, and that write is the moment of the switch. Cut off before it, the
-next start takes the record over again; after it the old file is never read. An
-old record that cannot be read stops the service with the reason.
+Both must never handle the same event. So on its first start the service does
+nothing with GitHub until Lazurio Bots answers by its contract, whether an old
+record (`github-intake.json` in the bots' data folder) is there yet or not: until
+then MausBot may run, and its own intake with it. Once Bots answers, the service
+takes the old record over, or begins an empty one where there never was any, in
+one write, and that write is the moment of the switch. Cut off before it, the next
+start makes it again; after it the old file is never read. An old record that
+cannot be read stops the service with the reason.
 
 What the old intake had handed over and nobody finished is tried again as the
 next attempt, by the rules below. **Open:** a run of the old server that is moved
