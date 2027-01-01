@@ -14,6 +14,7 @@ export const login = z.object({
 });
 export const reviewsSchema = z.array(
   z.object({
+    id: z.number().int().positive().optional(),
     user: login.nullable().optional(),
     commit_id: z.string().nullable().optional(),
     state: z.string(),
@@ -44,6 +45,14 @@ type GithubUser = z.output<typeof login>;
 export type GithubReview = z.output<typeof reviewsSchema>[number];
 type GithubIssueEvent = z.output<typeof eventsSchema>[number];
 type IsAccount = (user: GithubUser | null | undefined) => boolean;
+
+/** By id once the account's is known, since a login can change hands. */
+export const sameAccount = (
+  user: GithubUser | null | undefined,
+  account: { login: string; id?: number | undefined },
+): boolean =>
+  user?.login.toLowerCase() === account.login.toLowerCase() &&
+  (account.id === undefined || user.id === account.id);
 
 /** The account's last verdict on the head, and whether it was submitted after
  * the head last changed. GitHub carries an APPROVED onto a new head whose diff

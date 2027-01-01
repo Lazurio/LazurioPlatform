@@ -26,6 +26,7 @@ const viewSchema = z.object({
   progressAt: z.number().optional(),
   report: z.string().optional(),
   cause: z.string().optional(),
+  result: z.object({ kind: z.string(), url: z.string().optional() }).optional(),
 });
 export type WorkView = z.infer<typeof viewSchema>;
 const openedSchema = z.object({
@@ -87,6 +88,7 @@ const receiptOf = (view: WorkView): RunReceipt & { id: string } => ({
   asked: view.waitsFor === "person" ? true : undefined,
   output: view.report,
   cause: view.cause,
+  result: view.result,
 });
 
 export function botsDoor(options: {

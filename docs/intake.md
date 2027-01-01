@@ -469,10 +469,44 @@ workers. A late worker verdict resolves the status without another review.
 Publication recovery remains distinct: verify the current assignment and PR,
 never retry a publication as a review or erase deduplication receipts.
 
+### Results
+
+A run ends with one result. Each of them completes the work: it is not tried
+again, and the status shows in `waiting` on whom the pull request waits since
+when.
+
+| Kind | What GitHub must show | Next |
+| --- | --- | --- |
+| `approved`, `changes-requested` | The account's current verdict on the head. It needs no claim. | Who the change is assigned to, else its author; the author. |
+| `commented` | A finished review of the head submitted as a comment, by this run. | Who it mentions. |
+| `handed-over` | A comment of this run that names the full head. | Who it mentions. |
+| `blocked` | This run's blocked comment (below), not a retryable one. | Who it mentions. |
+
+- The bot names the result in the last line of its work, `LAZURIO-RESULT <kind>
+  <https address>` (`lazurio/work.md` in Lazurio/lazurio-bots). That is a claim.
+  The intake reads the review or comment the address names, on this pull request,
+  by this account, from this run. A review or comment is the run's own only when
+  its id is above the highest one there when the run was handed over
+  (`reviewsFloor`, `notesFloor`), never by its time. Both are read anew as the last
+  step before the handover, after every wait for other work.
+- **The last three need a name:** a mention, outside code and quotes, of the
+  author, an assignee, a requested reviewer or somebody with write access. A
+  comment that leaves open who is next is no result, whatever it is called. The
+  run then counts as one without a verdict; the next attempt's
+  `previous_attempt` carries the claim as `unconfirmed_result`.
+- A result answers the request that began the run. A new request, or a new head,
+  starts a new review.
+- When a person it waits on reviews the head, `waiting` moves on by that verdict.
+  A review nobody could finish waits as `needs-person` on
+  `LAZURIO_GITHUB_INTAKE_ESCALATE`. New work on the pull request clears it.
+- An assignment's completion may end with `handed-over` or `blocked` the same
+  way. Advisory QA and deployments have their own outcomes and no such result.
+- Instructions of your own replace the intake's, so they must ask for the line.
+
 ### A review run without a verdict
 
-A review request must not stall. Every review run ends in one of two ways,
-and the instructions say so: a GitHub verdict (`APPROVED`,
+A review request must not stall. Every review run ends with a result (see
+Results), and the instructions say so: a GitHub verdict (`APPROVED`,
 `CHANGES_REQUESTED`, or a review that leaves the approval to an Owner, below)
 on the head, or a pull request comment of its own by the
 account whose first line is `<!-- lazurio-review: blocked head=<head sha> -->`,
@@ -688,13 +722,16 @@ rate limit: the call without its query, the HTTP status, `retryAfter`,
 `waitMs`; it stays after good polls),
 `needsRecovery` (how many open pull requests are in `needs_recovery`, as of
 the last poll that read them), `unanswered` (why a request on an
-`owner/repo#n` could not be answered), `attempts` (the review attempts that ran for
+`owner/repo#n` could not be answered), `waiting` (on whom each open
+`owner/repo#n` the account has dealt with waits: `kind`, `on`, `url` and
+`since`), `attempts` (the review attempts that ran for
 each `owner/repo#n` among them), `oldestOwed` (minutes since the oldest
 review still owed among the open pull requests was first handed over, as of
 the last poll, or `null`; a diagnostic, counts only), `deployments` (the run attempts handed over
 for a deployment approval, counted by their latest outcome) and the 50 most
 recent outcomes (`delivered`, `duplicate`, `already_reviewed`,
-`needs_human_approval`, `needs_recovery`, `notified`, `ignored`, and for a
+`needs_human_approval`, `needs_recovery`, `concluded` (a result other than a
+verdict), `notified`, `ignored`, and for a
 deployment `approved`, `rejected` or `ended`); a review that answers an explicit request names its
 `requestEventId`. `lastError` names every problem of the poll, so a recovery
 doesn't hide a read failure beside it. Status also exposes
