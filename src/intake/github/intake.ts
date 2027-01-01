@@ -219,9 +219,17 @@ const stateSchema = z.object({
   settled: z.record(z.string(), z.string()),
   /** Why this intake stopped a run, for as long as a record names it. */
   stops: z.record(z.string(), z.string()).optional(),
-  /** Runs that ended by a fault, which is no attempt, and when. */
-  faults: z
-    .record(z.string(), z.object({ cause: z.string(), at: z.number() }))
+  /** How each run ended, for as long as a record names it: Bots forgets a run sooner. */
+  ends: z
+    .record(
+      z.string(),
+      z.object({
+        status: z.string(),
+        at: z.number(),
+        cause: z.string().optional(),
+        error: z.string().optional(),
+      }),
+    )
     .optional(),
 });
 type IntakeState = z.output<typeof stateSchema>;
@@ -1032,28 +1040,49 @@ export class GithubIntake {
     );
   }
 
-  /** Bots tells that a run was stopped, not why; why this intake stopped it is its own to remember. */
+  /** As Bots tells it, or as it ended when Bots has forgotten it. Bots tells that a run was stopped, not why; why this intake stopped it is its own to remember. */
   private runState(runId: string): RunReceipt | null {
     const run = this.options.runState?.(runId) ?? null;
+    if (!run) {
+      const end = this.state.ends?.[runId];
+      return end
+        ? {
+            status: end.status,
+            finishedAt: end.at,
+            cause: end.cause,
+            error: end.error,
+          }
+        : null;
+    }
     const stop = this.state.stops?.[runId];
-    return run && stop && run.error === undefined && run.status === "cancelled"
+    return stop && run.error === undefined && run.status === "cancelled"
       ? { ...run, error: stop }
       : run;
   }
 
-  /** The fault a run ended by, kept from when it is first seen: Bots forgets its runs sooner than the review may be done. */
-  private fault(
-    runId: string | undefined,
-    receipt: RunReceipt | null,
-  ): { cause: string; at: number } | undefined {
-    if (!runId) return undefined;
-    const known = this.state.faults?.[runId];
-    const cause = faultOf(receipt);
-    if (known || !cause) return known;
-    const fault = { cause, at: receipt?.finishedAt ?? this.now() };
-    this.state.faults = { ...this.state.faults, [runId]: fault };
+  /** Keeps how a run ended, from when it and all it handed on are first seen to have ended. */
+  private remember(runId: string | undefined, receipt: RunReceipt | null) {
+    if (
+      !runId ||
+      !receipt ||
+      ACTIVE_RUN.includes(receipt.status) ||
+      this.state.ends?.[runId]
+    )
+      return;
+    const ours =
+      receipt.error !== undefined &&
+      receipt.error === this.state.stops?.[runId];
+    this.state.ends = {
+      ...this.state.ends,
+      [runId]: {
+        status: receipt.status,
+        at: receipt.finishedAt ?? this.now(),
+        ...(receipt.cause ? { cause: receipt.cause } : {}),
+        // Only the intake's own words: a run's may name a person's files.
+        ...(ours ? { error: receipt.error } : {}),
+      },
+    };
     this.persist();
-    return fault;
   }
 
   /** A native run's receipt as it holds the pull request (`runStanding`); one past its limits is stopped with its delegated work first. */
@@ -1110,14 +1139,18 @@ export class GithubIntake {
     const { repository: repo, number } = record;
     const head = pr.head.sha;
     const attempt = attemptOf(record.key);
-    const fault = this.fault(record.runId, receipt);
+    this.remember(record.runId, receipt);
+    const faultAt = (run: string | undefined) => {
+      const end = run === undefined ? null : this.runState(run);
+      const cause = faultOf(end);
+      return cause ? { cause, at: end?.finishedAt ?? this.now() } : undefined;
+    };
+    const fault = faultAt(record.runId);
     const runs = Array.from({ length: attempt }, (_, index) =>
       this.latestRecord(attemptKey(delivery.key, index + 1)),
     ).map((handed) => handed?.runId);
-    const isFault = (run: string | undefined) =>
-      run !== undefined && this.state.faults?.[run] !== undefined;
     /** Attempts at the review itself; a fault is none. */
-    const made = runs.filter((run) => !isFault(run)).length;
+    const made = runs.filter((run) => !faultAt(run)).length;
     const attempts = Math.max(
       made,
       this.config.reviewAttempts ?? INTAKE_DEFAULTS.reviewAttempts,
@@ -1135,10 +1168,10 @@ export class GithubIntake {
     if (fault && !blocked) {
       const row: string[] = [];
       for (const run of [...runs].reverse()) {
-        if (run === undefined || !isFault(run)) break;
+        if (run === undefined || !faultAt(run)) break;
         row.unshift(run);
       }
-      const since = this.state.faults?.[row[0] ?? ""]?.at ?? fault.at;
+      const since = faultAt(row[0])?.at ?? fault.at;
       next = fault.at + faultBackoffMs(row.length);
       this.faulty.set(repoKey(repo, number), fault.cause);
       if (this.now() - since >= FAULT_TOLD_MS)
@@ -1915,10 +1948,10 @@ export class GithubIntake {
         Object.entries(this.state.stops).filter(([runId]) => named.has(runId)),
       );
     }
-    if (this.state.faults) {
+    if (this.state.ends) {
       const named = new Set(this.state.records.map((record) => record.runId));
-      this.state.faults = Object.fromEntries(
-        Object.entries(this.state.faults).filter(([runId]) => named.has(runId)),
+      this.state.ends = Object.fromEntries(
+        Object.entries(this.state.ends).filter(([runId]) => named.has(runId)),
       );
     }
     const { file } = this.options,

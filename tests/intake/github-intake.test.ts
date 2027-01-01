@@ -3396,6 +3396,62 @@ describe("GitHub intake: a review run without a verdict is tried again, then esc
     expect(restarted.status().state).toBe("ok");
   });
 
+  it("tells the pull request how each run ended also after Bots forgot them all, and counts no fault", async () => {
+    const h = retryHarness({ reviewAttempts: 2 });
+    const pr = h.github.pr({
+      repo: "acme/app",
+      number: 7,
+      requested: ["henry-bot"],
+    });
+    await h.intake.pollOnce();
+    let intake = h.intake;
+    for (const [run, end] of [
+      ["run-1", { status: "failed", cause: "server" }],
+      ["run-2", { cause: "no-result" }],
+      ["run-3", { status: "failed", error: "/home/somebody is missing" }],
+    ] as const) {
+      h.end(run, end);
+      await intake.pollOnce();
+      // Archived at once, and the intake starts anew with what it wrote.
+      h.runs.delete(run);
+      intake = new GithubIntake(h.options);
+      h.github.advance(20 * MINUTE);
+      await intake.pollOnce();
+    }
+    expect(h.queued).toHaveLength(3);
+    expect(notices(pr)).toHaveLength(1);
+    expect(notices(pr)[0]?.body).toContain(
+      "after 2 attempts, so no review of this head is on its way.\n\n- Attempt 1: fault-server\n- Attempt 2: no-verdict\n- Attempt 3: failed\n",
+    );
+    expect(readFileSync(h.options.file, "utf8")).not.toContain("somebody");
+  });
+
+  it("remembers why it stopped a run after Bots forgot it", async () => {
+    const h = retryHarness({ reviewAttempts: 2 });
+    const pr = h.github.pr({
+      repo: "acme/app",
+      number: 7,
+      requested: ["henry-bot"],
+    });
+    await h.intake.pollOnce();
+    h.runs.set("run-1", {
+      status: "running",
+      startedAt: h.github.now,
+      threadId: "lead-1",
+    });
+    h.github.advance(480 * MINUTE);
+    await h.intake.pollOnce();
+    await h.intake.pollOnce();
+    h.runs.delete("run-1");
+    h.github.advance(20 * MINUTE);
+    await h.intake.pollOnce();
+    h.end("run-2");
+    await h.intake.pollOnce();
+    expect(notices(pr)[0]?.body).toContain(
+      "- Attempt 1: time-limit\n- Attempt 2: no-verdict\n",
+    );
+  });
+
   it("does not take the team's own blocked comment for a fault, whatever became of its run", async () => {
     const h = retryHarness({ reviewAttempts: 3 });
     const pr = h.github.pr({

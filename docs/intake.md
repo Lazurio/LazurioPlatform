@@ -553,8 +553,9 @@ comment counts (Blocked ends it, below). Any other ending, a comment like
   at all is handed over (`ai_signed_out`), and the work goes on once somebody
   signed in. A fault that lasts longer than an hour is told on the pull request
   once for that head, in fixed words, with its run and whom to ask; the review
-  stays on its way. The intake remembers a fault itself, so it counts for none
-  also after Bots forgot the run. The team's own blocked comment goes before it.
+  stays on its way. The intake remembers how every run ended, so a
+  fault counts for none and the comment tells each end also after Bots forgot
+  the runs. The team's own blocked comment goes before it.
 - **Escalated once.** After the last attempt, or a blocked comment, the pull
   request reports `needs_recovery` and hears it once (below).
 
