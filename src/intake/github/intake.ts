@@ -24,6 +24,13 @@ import { dirname } from "node:path";
 import { z } from "zod";
 import { type WorkDoor, WorkRefusal } from "../work";
 import {
+  answerAfterMs,
+  draftAnswer,
+  outsideAnswer,
+  standingAsk,
+  waitingAnswer,
+} from "./answer";
+import {
   assignmentFacts,
   assignmentRefusal,
   endedCompletion,
@@ -118,6 +125,8 @@ const REPO_REFRESH_MS = 15 * 60_000;
 const MAX_RECORDS = 10_000;
 const RECORD_TTL_MS = 180 * 24 * 60 * 60_000;
 const RECENT = 50;
+/** An answer GitHub refused is not tried again sooner: some conversations never take one. */
+const ANSWER_RETRY_MS = 5 * 60_000;
 /** Part of every settled signature, so a version whose judgement differs judges every pull request once again. */
 const DECISIONS = 2;
 
@@ -219,6 +228,8 @@ const stateSchema = z.object({
   settled: z.record(z.string(), z.string()),
   /** Why this intake stopped a run, for as long as a record names it. */
   stops: z.record(z.string(), z.string()).optional(),
+  /** Runs that had not begun when Bots last said how they stand, so an outage does not make them look begun. */
+  queued: z.array(z.string()).optional(),
   /** How each run ended, for as long as a record names it: Bots forgets a run sooner. */
   ends: z
     .record(
@@ -286,6 +297,8 @@ export interface GithubIntakeStatus {
   attempts: Record<string, number>;
   /** What each `owner/repo#n` whose review waits for a fault to pass waits for. */
   faults: Record<string, string>;
+  /** Why each `owner/repo#n` whose request had to be answered could not be told. */
+  unanswered: Record<string, string>;
   /** Minutes since the oldest open review obligation was first handed over, as of the last poll; null when none is open. */
   oldestOwed: number | null;
   /** Run attempts that waited for this account's deployment approval, by their latest outcome. */
@@ -342,7 +355,11 @@ interface Candidate {
   number: number;
   updatedAt: string;
   roles: Set<Role>;
+  /** Of an owner the settings leave out: its request is answered, never taken over. */
+  outside: boolean;
 }
+type Pull = z.output<typeof pullSchema>;
+type Events = z.output<typeof eventsSchema>;
 
 type Work = {
   key: string;
@@ -366,6 +383,9 @@ type Deferred = {
 
 const sameLogin = (a: string | undefined | null, b: string) =>
   Boolean(a) && a?.toLowerCase() === b.toLowerCase();
+/** The state in which this poll stopped handing work over. */
+const refusedBy = (deferred: readonly Deferred[]): string | undefined =>
+  deferred.find((entry) => entry.state !== "needs_recovery")?.state;
 const repoKey = (repo: string, number: number) =>
   `${repo.toLowerCase()}#${number}`;
 
@@ -387,6 +407,7 @@ export class GithubIntake {
   private setAside = false;
   /** Reviews that wait for a fault to pass, as this poll found them. */
   private readonly faulty = new Map<string, string>();
+  private readonly unanswered = new Map<string, { why: string; at: number }>();
   private failures = 0;
   private active = 0;
   private waiting: Array<() => void> = [];
@@ -501,6 +522,9 @@ export class GithubIntake {
       needsRecovery: this.current.needsRecovery,
       attempts: { ...this.current.attempts },
       faults: { ...this.current.faults },
+      unanswered: Object.fromEntries(
+        [...this.unanswered].map(([pull, { why }]) => [pull, why]),
+      ),
       oldestOwed: this.current.oldestOwed,
       deployments: this.deploymentCounts(),
       recent,
@@ -603,7 +627,9 @@ export class GithubIntake {
     }
     this.current.login = account;
 
-    let bot: { id: string; name: string };
+    let bot = { id: "", name: this.config.bot };
+    /** Why nothing can be handed over in this poll; requests are still found and answered. */
+    let closed: { state: IntakeHealth; message: string } | undefined;
     try {
       ({ bot } = await this.options.work.open({
         bot: this.config.bot,
@@ -614,37 +640,47 @@ export class GithubIntake {
       const missing =
         error instanceof WorkRefusal &&
         ["bot-missing", "bot-ambiguous"].includes(error.code);
-      return finish(
-        missing ? "no_target" : "bots_unreachable",
-        errorText(error),
-        !missing,
-      );
+      closed = {
+        state: missing ? "no_target" : "bots_unreachable",
+        message: errorText(error),
+      };
     }
-    this.current.bot = { id: bot.id, name: bot.name };
+    if (!closed) {
+      this.current.bot = { id: bot.id, name: bot.name };
+      const runs = new Set(
+        this.state.records.flatMap((record) => record.runId ?? []),
+      );
+      this.state.queued = [...runs].filter(
+        (run) => this.runState(run)?.status === "queued",
+      );
+    } else if (this.current.bot) bot = this.current.bot;
 
     // The deployments are read beside the pull request searches, not after their pauses; a failed search fails the poll afterwards.
     const errors: unknown[] = [];
     const deferred: Deferred[] = [];
-    const approving = this.config.deployments?.length
-      ? this.approvals(account, bot, summary, deferred, errors).catch(
-          (error: unknown) => {
-            errors.push(error);
-          },
-        )
-      : undefined;
-    const candidates = await this.candidates(account).catch(
-      (error: unknown) => {
-        errors.push(error);
-        return null;
-      },
-    );
+    const approving =
+      this.config.deployments?.length && !closed
+        ? this.approvals(account, bot, summary, deferred, errors).catch(
+            (error: unknown) => {
+              errors.push(error);
+            },
+          )
+        : undefined;
+    const candidates = await this.candidates(
+      account,
+      errors,
+      closed !== undefined,
+    ).catch((error: unknown) => {
+      errors.push(error);
+      return null;
+    });
     summary.candidates = candidates?.length ?? 0;
 
     const settled = new Map<string, string>();
     await Promise.all([
       approving,
       ...(candidates ?? []).map(async (candidate) => {
-        const signature = `${this.config.qaAccountId ? `qa:${this.config.qaAccountId}:` : ""}${DECISIONS}|${candidate.updatedAt}|${[...candidate.roles].sort().join(",")}|`;
+        const signature = `${closed ? "closed:" : ""}${this.config.qaAccountId ? `qa:${this.config.qaAccountId}:` : ""}${DECISIONS}|${candidate.updatedAt}|${[...candidate.roles].sort().join(",")}|`;
         const key = repoKey(candidate.repo, candidate.number);
         const prior = this.state.settled[key];
         const resettleMs =
@@ -653,19 +689,20 @@ export class GithubIntake {
         if (
           prior?.startsWith(signature) &&
           this.now() - Number(prior.slice(signature.length)) < resettleMs &&
-          !this.needsReconciliation(candidate)
+          (closed ||
+            candidate.outside ||
+            !(
+              this.needsReconciliation(candidate) || this.untoldQueue(candidate)
+            ))
         ) {
           settled.set(key, prior);
           return;
         }
         try {
-          const done = await this.handle(
-            candidate,
-            account,
-            bot,
-            summary,
-            deferred,
-          );
+          const done =
+            closed || candidate.outside
+              ? await this.onlyAnswer(candidate, account, bot, closed?.state)
+              : await this.handle(candidate, account, bot, summary, deferred);
           if (done) settled.set(key, `${signature}${this.now()}`);
         } catch (error) {
           errors.push(error);
@@ -679,7 +716,27 @@ export class GithubIntake {
     this.stopping.clear();
 
     // Keep only the pull requests this poll still saw: closed ones drop out.
-    if (candidates) this.state.settled = Object.fromEntries(settled);
+    if (candidates) {
+      this.state.settled = {
+        // A poll that looked only for requests did not see the rest.
+        ...(closed ? this.state.settled : {}),
+        ...Object.fromEntries(settled),
+      };
+      const open = new Set(
+        candidates.map(({ repo, number }) => repoKey(repo, number)),
+      );
+      for (const pull of this.unanswered.keys())
+        if (!open.has(pull)) this.unanswered.delete(pull);
+    }
+    if (closed) {
+      // How the work stands is unknown until Bots says it; what the last poll knew stays.
+      this.persist();
+      const refusal = longestRefusal(errors, this.now());
+      const message = [closed.message, ...errors.map(errorText)].join("; ");
+      return refusal
+        ? finish("rate_limited", message, true, refusal)
+        : finish(closed.state, message, closed.state !== "no_target");
+    }
     const recovering = deferred.filter(
       (entry) => entry.state === "needs_recovery",
     );
@@ -734,7 +791,12 @@ export class GithubIntake {
 
   // ── finding candidates ─────────────────────────────────────────────────
 
-  private async candidates(account: string): Promise<Candidate[]> {
+  private async candidates(
+    account: string,
+    errors: unknown[],
+    /** Only what somebody asked this account for. */
+    askedOnly: boolean,
+  ): Promise<Candidate[]> {
     const spaced = spacedSearches(
       (this.config.searchGapSeconds ?? INTAKE_DEFAULTS.searchGapSeconds) *
         1_000,
@@ -753,7 +815,9 @@ export class GithubIntake {
       allow?: (repo: string) => boolean,
     ) => {
       for (const { repo, number, updatedAt } of hits) {
-        if (!this.ownerAllowed(repo)) continue;
+        const outside = !this.ownerAllowed(repo);
+        // Only what somebody asked this account for is answered there.
+        if (outside && role !== "requested" && role !== "assigned") continue;
         if (allow && !allow(repo)) continue;
         const key = repoKey(repo, number);
         const candidate = found.get(key) ?? {
@@ -761,6 +825,7 @@ export class GithubIntake {
           number,
           updatedAt,
           roles: new Set(),
+          outside,
         };
         candidate.roles.add(role);
         found.set(key, candidate);
@@ -773,7 +838,10 @@ export class GithubIntake {
         query,
         role,
         spaced,
-        this.log,
+        (line) => {
+          this.log(`[github-intake] ${line}`);
+          errors.push(new Error(line));
+        },
       );
     add(
       await search(
@@ -782,13 +850,14 @@ export class GithubIntake {
       ),
       "requested",
     );
-    add(
-      await search(
-        `is:pr is:open archived:false draft:false reviewed-by:${account}`,
+    if (!askedOnly)
+      add(
+        await search(
+          `is:pr is:open archived:false draft:false reviewed-by:${account}`,
+          "reviewed",
+        ),
         "reviewed",
-      ),
-      "reviewed",
-    );
+      );
     add(
       await search(
         `is:pr is:open archived:false assignee:${account}`,
@@ -797,7 +866,7 @@ export class GithubIntake {
       "assigned",
     );
 
-    if (this.config.scope === "organization") {
+    if (this.config.scope === "organization" && !askedOnly) {
       const pushable = new Map<string, { owner: string; type: string }>();
       for (const repo of await this.pushableRepos()) {
         if (repo.archived || !repo.permissions?.push) continue;
@@ -871,8 +940,10 @@ export class GithubIntake {
     const assigned = (pr.assignees ?? []).some((user) =>
       sameLogin(user.login, account),
     );
+    if (pr.draft) return this.answerDraft(candidate, pr, account, bot);
+    const reads = this.headReads(repo, number, head);
     let roles: ReadonlySet<string> = candidate.roles;
-    if (!pr.draft && assigned && this.config.assignmentHandoff) {
+    if (assigned && this.config.assignmentHandoff) {
       const handoff = await this.assignment(
         repo,
         number,
@@ -894,9 +965,32 @@ export class GithubIntake {
         });
       } else if (handoff === "review")
         roles = new Set([...candidate.roles, "assignment_review"]);
-      else if (handoff !== null) return handoff;
+      else if (handoff === false)
+        return this.answerWaiting(
+          candidate,
+          pr,
+          account,
+          bot,
+          this.hasActiveRun(repo, number)
+            ? "earlier"
+            : (refusedBy(deferred) ?? "error"),
+          reads.events,
+        ).then(() => false);
+      else if (handoff !== null) {
+        if (this.queuedRun(candidate) === undefined) return true;
+        return this.answerWaiting(
+          candidate,
+          pr,
+          account,
+          bot,
+          "queued",
+          reads.events,
+        );
+      }
     }
     let done = true;
+    /** Why what was asked for has not started, when it has not. */
+    let waits: string | undefined;
 
     if (
       roles.has("requested") ||
@@ -920,8 +1014,7 @@ export class GithubIntake {
             `[github-intake] ${repo}#${number} at ${head.slice(0, 12)} is this account's own pull request: it needs human approval`,
           );
         }
-      } else if (!pr.draft) {
-        const reads = this.headReads(repo, number, head);
+      } else {
         const reviews = reads.reviews;
         const plan = await reviewPlan(reads, {
           repository: repo,
@@ -967,8 +1060,9 @@ export class GithubIntake {
               deferred,
               reviews,
             });
-          }
+          } else if (receipt?.status === "queued") waits = "queued";
         } else if (this.hasActiveRun(repo, number)) {
+          waits = "earlier";
           done = false; // one review at a time: earlier work on this pull request finishes first
         } else {
           done =
@@ -994,13 +1088,23 @@ export class GithubIntake {
                 ...(await this.unfinished(pr, repo, number, account, reviews)),
               },
             })) && done;
+          if (!done) waits = refusedBy(deferred);
         }
       }
     }
+    if (waits)
+      done =
+        (await this.answerWaiting(
+          candidate,
+          pr,
+          account,
+          bot,
+          waits,
+          reads.events,
+        )) && done;
 
     if (
       candidate.roles.has("assigned") &&
-      !pr.draft &&
       (pr.assignees ?? []).some((assignee) =>
         sameLogin(assignee.login, account),
       )
@@ -1578,6 +1682,35 @@ export class GithubIntake {
     return !ACTIVE_RUN.includes(this.receipt(latest.runId)?.status ?? "");
   }
 
+  /** The latest run handed over for this pull request, while it waits for its turn in Bots. */
+  private queuedRun({ repo, number }: Candidate): string | undefined {
+    const run = this.state.records
+      .filter(
+        (record) =>
+          record.kind !== "deployment" &&
+          HANDED_OVER.includes(record.outcome) &&
+          sameLogin(record.repository, repo) &&
+          record.number === number,
+      )
+      .at(-1)?.runId;
+    return this.receipt(run)?.status === "queued" ? run : undefined;
+  }
+
+  /** What was asked for waits for its turn in Bots and the pull request may not know: looked at again until it has begun or was told. */
+  private untoldQueue(candidate: Candidate): boolean {
+    const { repo, number, roles } = candidate;
+    if (!roles.has("requested") && !roles.has("assigned")) return false;
+    const run = this.queuedRun(candidate);
+    if (run === undefined) return false;
+    const handed = this.state.records.find((entry) => entry.runId === run);
+    const told = `answer:waits:${repo}#${number}:`;
+    return !this.state.records.some(
+      (record) =>
+        record.key === `${told}${handed?.requestEventId}` ||
+        (record.key.startsWith(told) && record.at >= (handed?.at ?? 0)),
+    );
+  }
+
   private recovery(
     prior: IntakeRecord,
     deferred: Deferred[],
@@ -1604,8 +1737,8 @@ export class GithubIntake {
     account: string,
     kind: IntakeKind,
     notice: Notice,
-  ): Promise<void> {
-    if (this.hasRecord(notice.key)) return;
+  ): Promise<string | undefined> {
+    if (this.hasRecord(notice.key)) return undefined;
     const path = `repos/${repo}/issues/${number}/comments`;
     let url: string | undefined;
     try {
@@ -1627,7 +1760,7 @@ export class GithubIntake {
       );
       if (error instanceof GhError && error.kind === "rate_limited")
         throw error;
-      return;
+      return errorText(error);
     }
     this.record({
       key: notice.key,
@@ -1638,6 +1771,156 @@ export class GithubIntake {
       headSha: head,
       reason: `told the pull request that ${notice.what}${url ? `: ${url}` : ""}`,
     });
+    return undefined;
+  }
+
+  // ── requests that do not start ─────────────────────────────────────────
+
+  private ask(candidate: Candidate, pr: Pull, account: string, events: Events) {
+    return standingAsk(
+      events,
+      {
+        requested: pr.requested_reviewers ?? [],
+        assigned: (pr.assignees ?? []).some((user) =>
+          sameLogin(user.login, account),
+        ),
+        sought: candidate.roles.has("requested"),
+      },
+      { login: account, id: this.accountId },
+      this.config.assignmentHandoff
+        ? (this.state.assignmentActivatedAt ?? this.now())
+        : undefined,
+    );
+  }
+
+  /** True once the pull request holds the answer. One GitHub refuses stays in the status and is tried again. */
+  private async answer(
+    candidate: Candidate,
+    pr: Pull,
+    account: string,
+    kind: "review" | "assignment",
+    notice: Notice,
+  ): Promise<boolean> {
+    const { repo, number } = candidate;
+    const key = repoKey(repo, number);
+    const failed = this.unanswered.get(key);
+    if (failed && this.now() - failed.at < ANSWER_RETRY_MS) return false;
+    const why = await this.tellOnce(
+      repo,
+      number,
+      pr.head.sha,
+      account,
+      kind === "review" ? "review" : "publish",
+      notice,
+    );
+    if (why === undefined) this.unanswered.delete(key);
+    else this.unanswered.set(key, { why, at: this.now() });
+    return why === undefined;
+  }
+
+  private async answerDraft(
+    candidate: Candidate,
+    pr: Pull,
+    account: string,
+    bot: { name: string },
+  ): Promise<boolean> {
+    const { repo, number } = candidate;
+    const ask = this.ask(
+      candidate,
+      pr,
+      account,
+      await this.headReads(repo, number, pr.head.sha).events(),
+    );
+    if (!ask || ask.team) return true;
+    return this.answer(
+      candidate,
+      pr,
+      account,
+      ask.kind,
+      draftAnswer(ask, repo, number, this.config.persona ?? bot.name.trim()),
+    );
+  }
+
+  /** Tells a request that is due and has not started why. True when nothing is left to say. */
+  private async answerWaiting(
+    candidate: Candidate,
+    pr: Pull,
+    account: string,
+    bot: { name: string },
+    wait: string,
+    events: () => Promise<Events>,
+  ): Promise<boolean> {
+    const { repo, number } = candidate;
+    const ask = this.ask(candidate, pr, account, await events());
+    if (!ask) return true;
+    // Begun for this request once, whatever holds up what follows from it.
+    if (
+      this.state.records.some(
+        (record) =>
+          !this.state.queued?.includes(record.runId ?? "") &&
+          HANDED_OVER.includes(record.outcome) &&
+          record.repository.toLowerCase() === repo.toLowerCase() &&
+          record.number === number &&
+          (record.requestEventId === ask.id || record.at >= ask.at),
+      )
+    )
+      return true;
+    if (this.now() - ask.at < answerAfterMs(this.config.intervalMs))
+      return false;
+    return this.answer(
+      candidate,
+      pr,
+      account,
+      ask.kind,
+      waitingAnswer(
+        ask,
+        repo,
+        number,
+        this.config.persona ?? bot.name.trim(),
+        wait,
+        this.config.escalate,
+      ),
+    );
+  }
+
+  /** A pull request nothing is handed over for in this poll: of an owner left out, or while Bots takes no work. */
+  private async onlyAnswer(
+    candidate: Candidate,
+    account: string,
+    bot: { name: string },
+    closed: IntakeHealth | undefined,
+  ): Promise<boolean> {
+    const { repo, number, outside, roles } = candidate;
+    if (!roles.has("requested") && !roles.has("assigned")) return true;
+    const pr = await this.api(`repos/${repo}/pulls/${number}`, pullSchema);
+    if (pr.state !== "open") return true;
+    if (!outside && pr.draft)
+      return this.answerDraft(candidate, pr, account, bot);
+    const { events } = this.headReads(repo, number, pr.head.sha);
+    if (!outside)
+      return this.answerWaiting(
+        candidate,
+        pr,
+        account,
+        bot,
+        closed ?? "error",
+        events,
+      );
+    const ask = this.ask(candidate, pr, account, await events());
+    if (!ask || ask.team) return true;
+    return this.answer(
+      candidate,
+      pr,
+      account,
+      ask.kind,
+      outsideAnswer(
+        ask,
+        repo,
+        number,
+        this.config.persona ?? bot.name.trim(),
+        this.config.escalate,
+      ),
+    );
   }
 
   private async publications(
@@ -1757,6 +2040,7 @@ export class GithubIntake {
   /** What a verdict on the head is read from; the reviews are read once. */
   private headReads(repo: string, number: number, head: string): ReviewReads {
     let read: Promise<z.output<typeof reviewsSchema>> | undefined;
+    let history: Promise<Events> | undefined;
     return {
       reviews: () =>
         (read ??= this.pages(
@@ -1764,7 +2048,10 @@ export class GithubIntake {
           reviewsSchema,
         )),
       events: () =>
-        this.pages(`repos/${repo}/issues/${number}/events`, eventsSchema),
+        (history ??= this.pages(
+          `repos/${repo}/issues/${number}/events`,
+          eventsSchema,
+        )),
       committerDate: async () =>
         (await this.api(`repos/${repo}/commits/${head}`, commitSchema)).commit
           .committer?.date,
@@ -1873,6 +2160,9 @@ export class GithubIntake {
       return false;
     }
     const outcome: IntakeOutcome = result.duplicate ? "duplicate" : "delivered";
+    // Handed over is not begun: that is for the next reading of Bots to say.
+    if (this.options.runState)
+      this.state.queued = [...(this.state.queued ?? []), result.run];
     this.record({
       key: work.key,
       kind: work.kind,

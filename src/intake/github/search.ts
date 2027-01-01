@@ -47,13 +47,13 @@ type GraphqlCall = <T>(
 ) => Promise<T>;
 
 /** Every pull request a search query finds, page by page. GitHub returns
- * at most 1,000 of them; a search that found more is logged as cut off. */
+ * at most 1,000 of them; a search that found more is told to `cut`. */
 export async function searchPullRequests(
   api: GraphqlCall,
   query: string,
   label: string,
   spaced: <T>(search: () => Promise<T>) => Promise<T>,
-  log: (line: string) => void,
+  cut: (line: string) => void,
 ): Promise<SearchHit[]> {
   const hits: SearchHit[] = [];
   let after: string | null = null;
@@ -82,8 +82,8 @@ export async function searchPullRequests(
     after = search.pageInfo.endCursor;
   }
   if (found > hits.length)
-    log(
-      `[github-intake] the ${label} search found ${found} pull requests and returned ${hits.length}; the rest are not candidates`,
+    cut(
+      `the ${label} search found ${found} pull requests and returned ${hits.length}; the rest are not candidates`,
     );
   return hits;
 }

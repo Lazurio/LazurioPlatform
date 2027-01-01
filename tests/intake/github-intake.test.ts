@@ -1032,7 +1032,7 @@ describe("githubIntakeConfigFromEnv", () => {
         LAZURIO_GITHUB_INTAKE_BOT: "b",
         LAZURIO_GITHUB_INTAKE_INTERVAL_SECONDS: "99999",
       })?.intervalMs,
-    ).toBe(3_600_000);
+    ).toBe(600_000);
   });
 
   it("reads the attempts, the run limits, the resettle window and whom an escalation mentions, each bounded", () => {
@@ -1201,7 +1201,7 @@ describe("GitHub intake: identity and target", () => {
     expect(h.intake.status().state).toBe("gh_missing");
   });
 
-  it("does not search GitHub while the target bot does not exist", async () => {
+  it("hands nothing over while the target bot does not exist, and looks only for requests to answer", async () => {
     const h = harness({ bot: "Pablo" });
     h.github.pr({ repo: "acme/app", number: 1, requested: ["henry-bot"] });
     await h.intake.pollOnce();
@@ -1209,7 +1209,12 @@ describe("GitHub intake: identity and target", () => {
       state: "no_target",
       login: "henry-bot",
     });
-    expect(h.github.calls).toEqual(["user"]);
+    expect(h.github.calls.filter((call) => call.startsWith("graphql"))).toEqual(
+      [
+        "graphql?q=is:pr is:open archived:false review-requested:henry-bot&after=",
+        "graphql?q=is:pr is:open archived:false assignee:henry-bot&after=",
+      ],
+    );
     expect(h.queued).toHaveLength(0);
   });
 
@@ -2001,7 +2006,7 @@ describe("GitHub intake: polling", () => {
     ).toEqual(["", "", "100", "200", "300", "", "", "100", "200", "300"]);
   });
 
-  it("logs a search GitHub cuts off at 1,000 results instead of dropping the rest silently", async () => {
+  it("tells of a search GitHub cuts off at 1,000 results instead of dropping the rest silently", async () => {
     const github = new FakeGitHub();
     for (let i = 1; i <= 1_050; i++)
       github.pr({ repo: "acme/app", number: i, requested: ["henry-bot"] });
@@ -2024,7 +2029,7 @@ describe("GitHub intake: polling", () => {
     expect(hits).toHaveLength(1_000);
     expect(new Set(hits.map((hit) => hit.number)).size).toBe(1_000);
     expect(logs).toEqual([
-      "[github-intake] the requested search found 1050 pull requests and returned 1000; the rest are not candidates",
+      "the requested search found 1050 pull requests and returned 1000; the rest are not candidates",
     ]);
     expect(
       github.calls.filter((call) => call.startsWith("graphql")),
@@ -5961,4 +5966,367 @@ process.exit(1);
     ).toEqual(["api", "--include", "search/issues?q=x"]);
     expect(!result.ok && classify(result)).toBe("rate_limited");
   });
+});
+
+// ── every request is begun or answered ─────────────────────────────────────
+
+describe("GitHub intake: every request is begun or answered within 15 minutes", () => {
+  const MINUTE = 60_000;
+  const INTERVAL = 90_000;
+  const notes = (pr: FakePr) =>
+    pr.comments
+      .filter((comment) => comment.user === "henry-bot")
+      .map((comment) => comment.body);
+  const asked = (
+    h: ReturnType<typeof harness>,
+    init: Partial<FakePr> & Pick<FakePr, "repo" | "number">,
+  ) => {
+    const pr = h.github.pr(init);
+    h.github.request(pr, "henry-bot");
+    return pr;
+  };
+  /** Polls as the timer would, for that long. */
+  const pass = async (
+    h: ReturnType<typeof harness>,
+    minutes: number,
+    intake = h.intake,
+  ) => {
+    for (let at = 0; at < minutes * MINUTE; at += INTERVAL) {
+      h.github.advance(INTERVAL);
+      await intake.pollOnce();
+    }
+  };
+
+  it("tells a request of an owner the settings leave out, once, that it is not taken over, why and who can", async () => {
+    const h = harness({ owners: ["acme"], escalate: "mary" });
+    const pr = asked(h, { repo: "elsewhere/app", number: 1 });
+    await h.intake.pollOnce();
+    await pass(h, 40);
+    await new GithubIntake(h.intakeOptions).pollOnce();
+    rmSync(h.intakeOptions.file);
+    await new GithubIntake(h.intakeOptions).pollOnce();
+    expect(h.queued).toHaveLength(0);
+    expect(notes(pr)).toHaveLength(1);
+    expect(notes(pr)[0]).toMatch(
+      /^The review request of this pull request \(event \d+\) is not taken over here: Henry takes no work from `elsewhere`\.\n\nAsk another reviewer with write access to this repository\. Only @mary, the person responsible for Henry, can change/,
+    );
+    // Somebody asks again: a new request, a new answer.
+    h.github.unrequest(pr, "henry-bot");
+    h.github.request(pr, "henry-bot");
+    await h.intake.pollOnce();
+    expect(notes(pr)).toHaveLength(2);
+    expect(h.intake.status()).toMatchObject({ state: "ok", unanswered: {} });
+  });
+
+  it("says nothing there about a pull request it was not asked for by name: reviewed before, asked through a team, or only assigned", async () => {
+    const h = harness({ owners: ["acme"] });
+    const before = h.github.pr({
+      repo: "elsewhere/app",
+      number: 1,
+      reviews: [{ user: "henry-bot", commit: HEAD_A, state: "APPROVED" }],
+    });
+    const assigned = h.github.pr({ repo: "elsewhere/app", number: 2 });
+    h.github.assign(assigned, "henry-bot");
+    await h.intake.pollOnce();
+    await pass(h, 30);
+    expect([...notes(before), ...notes(assigned)]).toEqual([]);
+    expect(h.queued).toHaveLength(0);
+  });
+
+  it("tells a request on a draft once that it starts when the draft is ready, and then starts it", async () => {
+    const h = harness();
+    const pr = asked(h, { repo: "acme/app", number: 7, draft: true });
+    await h.intake.pollOnce();
+    await pass(h, 40);
+    expect(notes(pr)).toHaveLength(1);
+    expect(notes(pr)[0]).toMatch(
+      /is not taken over while it is a draft\.\n\nMark the pull request ready for review and Henry picks it up; no new request is needed\./,
+    );
+    h.github.change(pr, (p) => {
+      p.draft = false;
+    });
+    await h.intake.pollOnce();
+    expect(h.events().map((event) => event.head_sha)).toEqual([HEAD_A]);
+    expect(notes(pr)).toHaveLength(1);
+  });
+
+  it("answers an assignment like a review request where assignments hand work over, and one comment answers both", async () => {
+    const h = harness({ owners: ["acme"], assignmentHandoff: true });
+    h.github.permissions.set("acme/app:alice", "admin");
+    const draft = h.github.pr({ repo: "acme/app", number: 1, draft: true });
+    h.github.assign(draft, "henry-bot");
+    const own = h.github.pr({ repo: "acme/app", number: 2, draft: true });
+    h.github.assign(own, "henry-bot", "henry-bot");
+    const both = asked(h, { repo: "elsewhere/app", number: 3 });
+    h.github.assign(both, "henry-bot");
+    await h.intake.pollOnce();
+    await pass(h, 10);
+    expect(notes(draft)).toEqual([
+      expect.stringMatching(
+        /^The assignment of this pull request \(event \d+\) is not taken over while it is a draft/,
+      ),
+    ]);
+    expect(notes(own)).toEqual([]);
+    expect(notes(both)).toEqual([
+      expect.stringMatching(/^The assignment of this pull request/),
+    ]);
+  });
+
+  const held: Array<
+    [string, (h: ReturnType<typeof harness>) => void, string, string]
+  > = [
+    [
+      "Bots does not answer",
+      (h) => {
+        h.source.down = true;
+      },
+      "bots_unreachable",
+      "Lazurio Bots does not answer",
+    ],
+    [
+      "a person paused the source",
+      (h) => {
+        h.source.paused = true;
+      },
+      "paused",
+      "a person paused the work that comes from GitHub",
+    ],
+    [
+      "the queue is full",
+      (h) => {
+        h.setPending(6);
+      },
+      "queue_full",
+      "it has as much other work as it may at once",
+    ],
+    [
+      "the bot does not exist",
+      (h) => {
+        h.bots.length = 0;
+      },
+      "no_target",
+      "the bot that should do it does not exist in its Environment",
+    ],
+    [
+      "the disk is short of room",
+      (h) => {
+        h.intakeOptions.disk = async () => "only 3 MB free in /home/somebody";
+      },
+      "disk_low",
+      "its Environment is short of room on the disk",
+    ],
+  ];
+  for (const [name, hold, state, why] of held)
+    it(`tells a request that waits because ${name}, once and in time, and begins it afterwards`, async () => {
+      const h = harness();
+      hold(h);
+      const intake = new GithubIntake(h.intakeOptions);
+      const pr = asked(h, { repo: "acme/app", number: 7 });
+      const since = Date.parse(pr.events[0]?.at ?? "");
+      await pass(h, 5, intake);
+      expect(notes(pr)).toEqual([]);
+      await pass(h, 40, intake);
+      expect(intake.status().state).toBe(state as never);
+      expect(h.queued).toHaveLength(0);
+      expect(notes(pr)).toHaveLength(1);
+      expect(notes(pr)[0]).toContain(`is taken over and waits: ${why}.`);
+      expect(notes(pr)[0]).not.toContain("/home/somebody");
+      const told = pr.comments.find((c) => c.user === "henry-bot");
+      expect(Date.parse(told?.at ?? "") - since).toBeLessThanOrEqual(
+        15 * MINUTE,
+      );
+
+      h.source.down = false;
+      h.source.paused = false;
+      h.setPending(0);
+      h.intakeOptions.disk = undefined;
+      if (!h.bots.length) h.bots.push({ id: "bot-henry", name: "Henry" });
+      await pass(h, 2, intake);
+      expect(h.queued).toHaveLength(1);
+      await pass(h, 40, intake);
+      expect(notes(pr)).toHaveLength(1);
+    });
+
+  it("tells a request handed over that still waits for its turn in Bots, and not one that began", async () => {
+    const h = harness();
+    const runState = (id: string) => h.runs.get(id) ?? null;
+    const intake = new GithubIntake({ ...h.intakeOptions, runState });
+    const begun = asked(h, { repo: "acme/app", number: 7 });
+    const queued = asked(h, { repo: "acme/app", number: 8 });
+    await intake.pollOnce();
+    h.runs.set("run-1", { status: "running" });
+    const [first] = h.events();
+    await pass(h, 12, intake);
+    expect(notes(first?.number === 7 ? begun : queued)).toEqual([]);
+    expect(notes(first?.number === 7 ? queued : begun)).toEqual([
+      expect.stringContaining(
+        "is taken over and waits: other work is before it.",
+      ),
+    ]);
+  });
+
+  for (const [name, state, told] of [
+    ["had not begun", "queued", 1],
+    ["had begun", "running", 0],
+  ] as const)
+    it(`${told ? "tells" : "does not tell"} a request whose run ${name} when Bots stopped answering, also across a restart`, async () => {
+      for (const seen of [false, true]) {
+        // Without a further reading nobody knows that a run began.
+        if (!seen && !told) continue;
+        const h = harness();
+        const options = {
+          ...h.intakeOptions,
+          runState: (id: string) => h.runs.get(id) ?? null,
+        };
+        const pr = asked(h, { repo: "acme/app", number: 7 });
+        const since = Date.parse(pr.events[0]?.at ?? "");
+        const intake = new GithubIntake(options);
+        await intake.pollOnce();
+        expect(h.queued).toHaveLength(1);
+        h.runs.set("run-1", { status: state });
+        if (seen) await pass(h, 1, intake);
+        h.source.down = true;
+        await pass(h, 3, intake);
+        await pass(h, 40, new GithubIntake(options));
+        expect(notes(pr)).toHaveLength(told);
+        if (told) {
+          expect(notes(pr)[0]).toContain("Lazurio Bots does not answer");
+          const at = pr.comments.find((c) => c.user === "henry-bot")?.at;
+          expect(Date.parse(at ?? "") - since).toBeLessThanOrEqual(15 * MINUTE);
+        }
+        h.source.down = false;
+        await pass(h, 3, new GithubIntake(options));
+        expect([h.queued.length, notes(pr).length]).toEqual([1, told]);
+      }
+    });
+
+  it("tells in time also an assignment whose completion waits for its turn in Bots", async () => {
+    const h = harness({ assignmentHandoff: true });
+    h.github.permissions.set("acme/app:alice", "admin");
+    const runState = (id: string) => h.runs.get(id) ?? null;
+    const intake = new GithubIntake({ ...h.intakeOptions, runState });
+    const pr = h.github.pr({ repo: "acme/app", number: 7 });
+    h.github.review(pr, "henry-bot", "APPROVED");
+    h.github.assign(pr, "henry-bot");
+    await intake.pollOnce();
+    expect(h.events().map((event) => event.reason)).toEqual([
+      "assignment_handoff",
+    ]);
+    await pass(h, 40, intake);
+    expect(notes(pr)).toEqual([
+      expect.stringMatching(
+        /^The assignment of this pull request \(event \d+\) is taken over and waits: other work is before it\./,
+      ),
+    ]);
+  });
+
+  it("keeps an answer GitHub refuses in the status and posts it later", async () => {
+    const h = harness({ owners: ["acme"] });
+    const pr = asked(h, { repo: "elsewhere/app", number: 1 });
+    h.github.refuseComments = "gh: Unable to create comment (HTTP 403)";
+    await h.intake.pollOnce();
+    expect(h.intake.status().unanswered).toEqual({
+      "elsewhere/app#1": expect.stringContaining("Unable to create comment"),
+    });
+    const posts = () =>
+      h.github.calls.filter((call) => call.startsWith("POST")).length;
+    await h.intake.pollOnce();
+    expect(posts()).toBe(1);
+    h.github.refuseComments = null;
+    await pass(h, 10);
+    expect(notes(pr)).toHaveLength(1);
+    expect(h.intake.status().unanswered).toEqual({});
+  });
+
+  it("does not take its own answer for what a team left behind", async () => {
+    const h = harness({ reviewAttempts: 2 });
+    const runState = (id: string) => h.runs.get(id) ?? null;
+    const intake = new GithubIntake({ ...h.intakeOptions, runState });
+    const pr = asked(h, { repo: "acme/app", number: 7 });
+    await intake.pollOnce();
+    await pass(h, 20, intake);
+    expect(notes(pr)).toHaveLength(1);
+    h.runs.set("run-1", { status: "completed", finishedAt: h.github.now });
+    await pass(h, 20, intake);
+    expect(h.events()).toHaveLength(2);
+    expect(h.events()[1]?.previous_attempt).toMatchObject({
+      progress_comment: null,
+    });
+  });
+
+  it("reports a search GitHub cut short as a fault and still takes over what it returned", async () => {
+    const h = harness();
+    for (let number = 1; number <= 1_001; number++)
+      h.github.pr({
+        repo: "acme/app",
+        number,
+        author: "henry-bot",
+        requested: ["henry-bot"],
+      });
+    await h.intake.pollOnce();
+    expect(h.intake.status()).toMatchObject({
+      state: "error",
+      lastError: expect.stringContaining(
+        "the requested search found 1001 pull requests and returned 1000",
+      ),
+    });
+    expect(h.intake.status().recent.length).toBeGreaterThan(0);
+  });
+
+  for (const restart of [false, true]) {
+    const after = restart ? ", also across a restart" : "";
+    const open = () => {
+      const h = harness();
+      const options = {
+        ...h.intakeOptions,
+        runState: (id: string) => h.runs.get(id) ?? null,
+      };
+      let intake = new GithubIntake(options);
+      return {
+        h,
+        poll: async () => {
+          if (restart) intake = new GithubIntake(options);
+          await intake.pollOnce();
+        },
+      };
+    };
+
+    it(`keeps a request made on the same commit while a run still works, and begins it once that run ends${after}`, async () => {
+      const { h, poll } = open();
+      const pr = asked(h, { repo: "acme/app", number: 7 });
+      await poll();
+      h.runs.set("run-1", { status: "running" });
+      h.github.review(pr, "henry-bot", "CHANGES_REQUESTED");
+      h.github.request(pr, "henry-bot");
+      await poll();
+      await poll();
+      expect(h.queued).toHaveLength(1);
+      h.github.advance(6 * MINUTE);
+      h.runs.set("run-1", { status: "completed", finishedAt: h.github.now });
+      await poll();
+      await poll();
+      expect(h.events().map((e) => [e.head_sha, e.reason])).toEqual([
+        [HEAD_A, "review_requested"],
+        [HEAD_A, "review_rerequested"],
+      ]);
+    });
+
+    it(`begins the review of a commit pushed while a run still works, whether or not that run left a verdict${after}`, async () => {
+      for (const verdict of [false, true]) {
+        const { h, poll } = open();
+        const pr = asked(h, { repo: "acme/app", number: 7 });
+        await poll();
+        h.runs.set("run-1", { status: "running" });
+        if (verdict) h.github.review(pr, "henry-bot", "CHANGES_REQUESTED");
+        h.github.push(pr, HEAD_B);
+        h.github.request(pr, "henry-bot");
+        await poll();
+        expect(h.queued).toHaveLength(1);
+        h.runs.set("run-1", { status: "completed", finishedAt: h.github.now });
+        await poll();
+        await poll();
+        expect(h.events().map((e) => e.head_sha)).toEqual([HEAD_A, HEAD_B]);
+      }
+    });
+  }
 });

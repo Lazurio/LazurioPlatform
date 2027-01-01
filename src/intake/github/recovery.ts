@@ -1,6 +1,7 @@
 // The GitHub intake: what follows a review run that ended without
 // a verdict. The intake (./intake.ts) asks GitHub and delivers;
 // the contract is docs/intake.md and tests/intake/.
+import { isAnswer } from "./answer";
 import type { Notice } from "./assignment";
 import type { JsonValue } from "./json";
 import {
@@ -248,8 +249,8 @@ export interface TeamNotes {
 /** The account's own notes on the pull request since `since`: the issue
  * comment in which this attempt said it is blocked on this head, the latest
  * such comment of an earlier run, and the latest other comment or review
- * body, the progress a later attempt continues from. The intake's own
- * escalation comments are none of them. */
+ * body, the progress a later attempt continues from. The
+ * intake's own comments are none of them. */
 export function teamNotes(
   notes: { comments: readonly Note[]; reviews: readonly Note[] },
   account: string,
@@ -267,6 +268,8 @@ export function teamNotes(
         !body ||
         !(at >= since) ||
         body.startsWith(ownNotice) ||
+        body.startsWith(faultLead(head)) ||
+        isAnswer(body) ||
         body.startsWith(qaRecoveryLead(head))
       )
         return [];

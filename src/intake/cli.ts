@@ -159,6 +159,11 @@ function statusText(value: Awaited<ReturnType<typeof status>>): string {
       lines.push(
         `Reviews that wait for a fault to pass: ${waiting.map(([pull, cause]) => `${pull} (${cause})`).join(", ")}.`,
       );
+    const untold = Object.entries(github.unanswered ?? {});
+    if (untold.length)
+      lines.push(
+        `Requests it could not answer: ${untold.map(([pull, why]) => `${pull} (${why})`).join(", ")}.`,
+      );
     if (github.needsRecovery)
       lines.push(`${github.needsRecovery} pull requests need a person.`);
   }
