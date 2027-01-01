@@ -6281,7 +6281,6 @@ describe("GitHub intake: every request is begun or answered within 15 minutes", 
       h.github.pr({
         repo: "acme/app",
         number,
-        author: "henry-bot",
         requested: ["henry-bot"],
         draft: number > 1,
       });
@@ -6292,7 +6291,9 @@ describe("GitHub intake: every request is begun or answered within 15 minutes", 
         "the requested search found 1001 pull requests and returned 1000",
       ),
     });
-    expect(h.intake.status().recent.length).toBeGreaterThan(0);
+    expect(h.queued.map(({ payload }) => payload)).toMatchObject([
+      { repository: "acme/app", number: 1 },
+    ]);
   });
 
   for (const restart of [false, true]) {
