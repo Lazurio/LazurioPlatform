@@ -19,6 +19,8 @@ const viewSchema = z.object({
   run: z.string(),
   state: z.enum(["queued", "running", "waiting", "held", "ended"]),
   waitsFor: z.enum(["person", "team"]).optional(),
+  /** Bots starts it again by itself, so it waits on purpose. */
+  retries: z.boolean().optional(),
   outcome: z.enum(["completed", "failed", "cancelled"]).optional(),
   createdAt: z.number(),
   startedAt: z.number().optional(),
@@ -95,6 +97,7 @@ export function botsDoor(options: {
   /** The source's name in Bots, such as `github`. */
   source: string;
   address: () => Promise<string | null>;
+  timeoutMs?: number | undefined;
 }) {
   const base = `/api/lazurio/work/${options.source}`;
   let views = new Map<string, WorkView>();
@@ -115,7 +118,7 @@ export function botsDoor(options: {
       response = await fetch(address + path, {
         method,
         redirect: "error",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS),
         ...(body === undefined
           ? {}
           : {
@@ -198,6 +201,17 @@ export function botsDoor(options: {
   return {
     work: door,
     speaks,
+    /** When the oldest work Bots took and has not begun was handed over; throws when Bots gives no real answer. */
+    async oldestWaiting(): Promise<number | undefined> {
+      await speaks();
+      const { work } = await call(base, listSchema);
+      const waiting = work.filter(
+        (view) => view.state === "queued" && !view.retries,
+      );
+      return waiting.length
+        ? Math.min(...waiting.map((view) => view.createdAt))
+        : undefined;
+    },
     /** Undefined where Bots does not know. */
     aiReady: () => (ai === undefined ? undefined : ai === "ready"),
     runState: (run: string): RunReceipt | null => {

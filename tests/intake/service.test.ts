@@ -128,6 +128,7 @@ function environment(settings?: string) {
     entry?: string;
     assignmentHandoff?: boolean;
     free?: () => Promise<number>;
+    watchMs?: number;
   } = {}) => {
     const end = new AbortController();
     ending.push(end);
@@ -137,6 +138,7 @@ function environment(settings?: string) {
         botsData,
         digest: "d1",
         minFreeBytes: 1024,
+        alert: null,
         github: {
           bot: "Reviewer",
           scope: "requested",
@@ -292,6 +294,25 @@ test("the run keeps the room that the settings ask for", async () => {
   await until(() => bots.work.length === 1);
   end.abort();
   await ended;
+});
+
+test("the run watches Bots beside its polls and ends with it", async () => {
+  const { start, paths, bots } = environment();
+  const { end, ended } = start({ watchMs: 10 });
+  const watch = () =>
+    existsSync(paths.watch)
+      ? JSON.parse(readFileSync(paths.watch, "utf8"))
+      : undefined;
+  await until(() => watch()?.answered);
+  bots.takes = false;
+  const { at } = watch().answered;
+  await until(() => watch().at > at + 50);
+  expect(watch().answered.at).toBeLessThan(watch().at);
+  end.abort();
+  expect(await ended).toBe("ended");
+  const last = watch().at;
+  await Bun.sleep(60);
+  expect(watch().at).toBe(last);
 });
 
 describe("the switch from the intake inside Lazurio MausBot", () => {

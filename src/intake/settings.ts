@@ -6,6 +6,7 @@ import {
   type GithubIntakeConfig,
   githubIntakeConfigFromEnv,
 } from "./github/config";
+import type { WatchAlert } from "./watch";
 
 // Where the intake of an Environment keeps its settings and its state, and what
 // the settings may say (docs/intake.md, "Settings").
@@ -25,6 +26,8 @@ export type IntakePaths = Readonly<{
   state: string;
   lock: string;
   status: string;
+  /** How Lazurio Bots stands, as seen from outside (./watch.ts). */
+  watch: string;
   github: string;
 }>;
 
@@ -43,6 +46,7 @@ export function intakePaths(env: Env): IntakePaths {
     state,
     lock: join(state, "lock"),
     status: join(state, "status.json"),
+    watch: join(state, "watch.json"),
     github: join(state, "github.json"),
   });
 }
@@ -50,7 +54,13 @@ export function intakePaths(env: Env): IntakePaths {
 export class SettingsError extends Error {}
 
 /** Variables beside the GitHub intake's own. */
-const SHARED = new Set(["LAZURIO_BOTS_DATA", "LAZURIO_INTAKE_MIN_FREE_MB"]);
+const SHARED = new Set([
+  "LAZURIO_BOTS_DATA",
+  "LAZURIO_INTAKE_MIN_FREE_MB",
+  "LAZURIO_INTAKE_ALERT",
+]);
+/** `owner/repo@login` */
+const ALERT = /^([\w.-]+\/[\w.-]+)@([A-Za-z\d][A-Za-z\d-]{0,38})$/;
 /** Room kept for the records of the intake and of Bots: below it no more work is handed over. */
 const MIN_FREE_MB = { default: 2_048, min: 256, max: 51_200 };
 const GITHUB = /^LAZURIO_GITHUB_INTAKE(?:_[A-Z_]+)?$/;
@@ -102,6 +112,8 @@ export type IntakeSettings = Readonly<{
   /** The data folder of this Environment's Lazurio Bots. */
   botsData: string;
   minFreeBytes: number;
+  /** Where and whom a lasting fault of Bots is told; null names nobody. */
+  alert: WatchAlert | null;
   /** Tells one text of the settings from another. */
   digest: string;
   /** Null while the intake from GitHub is off. */
@@ -131,6 +143,12 @@ export async function readSettings(env: Env): Promise<IntakeSettings | null> {
   )
     throw new SettingsError(
       `LAZURIO_INTAKE_MIN_FREE_MB must be a whole number from ${MIN_FREE_MB.min} to ${MIN_FREE_MB.max}`,
+    );
+  const told = values.LAZURIO_INTAKE_ALERT ?? "";
+  const [, repository, person] = ALERT.exec(told) ?? [];
+  if (told && !(repository && person))
+    throw new SettingsError(
+      "LAZURIO_INTAKE_ALERT must be owner/repository@login",
     );
   let github: GithubIntakeConfig | null;
   try {
@@ -167,6 +185,7 @@ export async function readSettings(env: Env): Promise<IntakeSettings | null> {
   return Object.freeze({
     botsData,
     minFreeBytes: Number(free) * 1024 * 1024,
+    alert: repository && person ? { repository, person } : null,
     digest,
     github,
   });

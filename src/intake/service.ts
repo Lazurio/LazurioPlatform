@@ -14,6 +14,7 @@ import {
   readIntakeState,
 } from "./github/intake";
 import type { IntakePaths, IntakeSettings } from "./settings";
+import { BotsWatch, issueTeller } from "./watch";
 
 // One run of the intake (`lazurio intake run`, the unit's process): at most
 // one in an Environment, until it is asked to end or the installed Lazurio is a
@@ -69,6 +70,8 @@ const write = (path: string, value: unknown) =>
 
 const oldRecord = (botsData: string) => join(botsData, "github-intake.json");
 const WAIT_MS = 30_000;
+/** An answer that takes longer is none to somebody who waits for it. */
+const WATCH_TIMEOUT_MS = 10_000;
 
 /** The switch from the intake that ran inside Lazurio MausBot, made once and
  * only when Lazurio Bots answers in its place: as long as MausBot runs, its
@@ -118,6 +121,7 @@ export async function runIntake(input: {
   sleep?: ((ms: number) => Promise<void>) | undefined;
   firstPollMs?: number | undefined;
   waitMs?: number | undefined;
+  watchMs?: number | undefined;
   free?: ((path: string) => Promise<number>) | undefined;
 }): Promise<"ended" | "newer"> {
   const { paths, settings, signal } = input;
@@ -146,7 +150,12 @@ export async function runIntake(input: {
   const lock = await lockIntake(paths.lock);
   try {
     await report({ waits: "for its first look" });
-    const { work, speaks, ...runs } = botsDoor({
+    const {
+      work,
+      speaks,
+      oldestWaiting: _,
+      ...runs
+    } = botsDoor({
       source: "github",
       address: () => botsAddress(settings.botsData),
     });
@@ -166,9 +175,21 @@ export async function runIntake(input: {
       if (await replaced()) return "newer";
     }
     const { promise, resolve } = Promise.withResolvers<"ended" | "newer">();
+    const gh = input.gh ?? spawnGh(settings.github.ghPath);
+    const watched = new AbortController();
+    const watch = new BotsWatch({
+      file: paths.watch,
+      ask: botsDoor({
+        source: "github",
+        address: () => botsAddress(settings.botsData),
+        timeoutMs: WATCH_TIMEOUT_MS,
+      }).oldestWaiting,
+      tell: settings.alert ? issueTeller(gh, settings.alert) : undefined,
+      log,
+    });
     const intake = new GithubIntake({
       config: settings.github,
-      gh: input.gh ?? spawnGh(settings.github.ghPath),
+      gh,
       file: paths.github,
       work,
       ...runs,
@@ -192,10 +213,13 @@ export async function runIntake(input: {
     intake.start(input.firstPollMs);
     // The timer between two polls does not keep a process alive; this does.
     const alive = setInterval(() => {}, 60_000);
+    const watching = watch.run(watched.signal, input.watchMs);
     try {
       return await promise;
     } finally {
       clearInterval(alive);
+      watched.abort();
+      await watching;
       intake.stop();
       // A poll under way is let finish: what it hands over is then on record.
       await intake.settled();
