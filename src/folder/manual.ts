@@ -1,5 +1,6 @@
 import type { ChatgptAppsPolicy } from "../integrations/policy";
 import type { ToolNotes } from "../tools/catalog";
+import { inProduct, runsBots } from "./bots";
 import { deviceAgentSection } from "./device-agent";
 import {
   assignedEnvironments,
@@ -27,6 +28,7 @@ import {
   schedulingRule,
 } from "./own-instructions";
 import {
+  type BotTeam,
   githubIdentity,
   type PresetName,
   personalMemoryHere,
@@ -1763,20 +1765,9 @@ function boundaries(
   ];
 }
 
-// The defaults of the bots of an Autonomous Environment in Lazurio MausBot
-// (decision 0169), for the operator's service interventions and for agents that
-// check them. Declared by the preset, applied by the service that runs Lazurio
-// MausBot. The mandate of the Organization's Henry (0250) stands in a section
-// of its own: it holds for Henry alone.
-function botTeam(
-  preset: PresetName,
-  machine: MachineBinding | null,
-): readonly Text[] {
-  const team = workspacePreset(preset).botTeam;
-  if (team === null || machine?.owner.kind !== "organization") return [];
-  const organization = machine.owner.organization;
+/** What the bots of an Autonomous Environment start with in Lazurio MausBot. */
+function mausbotDefaults(organization: string, team: BotTeam): readonly Text[] {
   return [
-    blank,
     t(
       "## Lazurio MausBot: boti tohoto Prostředí",
       "## Lazurio MausBot: the bots of this Environment",
@@ -1810,15 +1801,84 @@ function botTeam(
       `| \`OMB_GITHUB_INTAKE_EXCLUDE\` | repozitáře infra a productionspace Organizace \`${organization}\` jako \`${organization}/<repozitář>\`, jak je Organizace deklaruje |`,
       `| \`OMB_GITHUB_INTAKE_EXCLUDE\` | the infra and productionspace repositories of Organization \`${organization}\` as \`${organization}/<repository>\`, as the Organization declares them |`,
     ),
+  ];
+}
+
+/** The same in Lazurio Bots (0268): the team comes from a template, and work
+ * comes through Lazurio's own service beside it (docs/intake.md). */
+function botsDefaults(organization: string, scope: string): readonly Text[] {
+  return [
+    t(
+      "## Lazurio Bots: boti tohoto Prostředí",
+      "## Lazurio Bots: the bots of this Environment",
+    ),
+    t(
+      "Boty provozuje Lazurio Bots (decision 0268). Tabulka uvádí, s čím tým začíná; uživatel to smí změnit. Rozdíl nahlas uživateli; služby sám neměň.",
+      "Lazurio Bots runs the bots (decision 0268). The table lists what the team starts with; the user may change it. Report a difference to the user; do not change the services yourself.",
+    ),
+    blank,
+    t("| Nastavení | Výchozí hodnota |", "| Setting | Default |"),
+    same("| --- | --- |"),
+    t(
+      "| `OMB_DEFAULT_BOT_CWD` | tento Lazurio Folder: noví boti začínají tady |",
+      "| `OMB_DEFAULT_BOT_CWD` | this Lazurio Folder: new bots start here |",
+    ),
+    t(
+      "| Tým | šablona HenryBot (`openmausbot bot create --template HenryBot`): leader a tři další boti, v jednom Prostředí jen jednou |",
+      "| Team | the template HenryBot (`openmausbot bot create --template HenryBot`): a leader and three workers, once in an Environment |",
+    ),
+    t(
+      "| Příjem práce z GitHubu | služba Lazuria vedle Bots pod účtem `gh` tohoto Prostředí, bez modelu; stav řekne `lazurio intake status`, nastavení je v `~/.config/lazurio/intake.env` |",
+      "| Work from GitHub | a service of Lazurio beside Bots under this Environment's `gh` account, without a model; `lazurio intake status` tells its state, its settings are in `~/.config/lazurio/intake.env` |",
+    ),
+    same("| `LAZURIO_GITHUB_INTAKE` | `1` |"),
+    t(
+      "| `LAZURIO_GITHUB_INTAKE_BOT` | leader týmu |",
+      "| `LAZURIO_GITHUB_INTAKE_BOT` | the team's leader |",
+    ),
+    same(`| \`LAZURIO_GITHUB_INTAKE_SCOPE\` | \`${scope}\` |`),
+    same(`| \`LAZURIO_GITHUB_INTAKE_OWNERS\` | \`${organization}\` |`),
+    t(
+      `| \`LAZURIO_GITHUB_INTAKE_EXCLUDE\` | repozitáře infra a productionspace Organizace \`${organization}\` jako \`${organization}/<repozitář>\`, jak je Organizace deklaruje |`,
+      `| \`LAZURIO_GITHUB_INTAKE_EXCLUDE\` | the infra and productionspace repositories of Organization \`${organization}\` as \`${organization}/<repository>\`, as the Organization declares them |`,
+    ),
+    blank,
+    t(
+      "**Automatizace.** Rutiny, webhooky a boty zakládáš a měníš na pokyn uživatele příkazem `openmausbot routine`, `webhook` a `bot`; podrobnosti vypíše `openmausbot help routine`.",
+      "**Automations.** You make and change routines, webhooks and bots on the user's instruction with `openmausbot routine`, `webhook` and `bot`; `openmausbot help routine` has the details.",
+    ),
+  ];
+}
+
+// The defaults of the bots of an Autonomous Environment in Lazurio MausBot
+// (decision 0169), for the operator's service interventions and for agents that
+// check them. Declared by the preset, applied by the service that runs Lazurio
+// MausBot. The mandate of the Organization's Henry (0250) stands in a section
+// of its own: it holds for Henry alone.
+function botTeam(
+  preset: PresetName,
+  machine: MachineBinding | null,
+): readonly Text[] {
+  const team = workspacePreset(preset).botTeam;
+  if (team === null || machine?.owner.kind !== "organization") return [];
+  const organization = machine.owner.organization;
+  return [
+    blank,
+    ...(runsBots(machine)
+      ? botsDefaults(organization, team.githubIntake.scope)
+      : mausbotDefaults(organization, team)),
     blank,
     t(
       "**Přihlášení.** Agent má vlastní GitHub účet, účet bota Organizace. Odpovědný uživatel ho v tomto Environmentu jednou přihlásí příkazem `lazurio tools login gh` nebo v Launchpadu (Nástroje): v prohlížeči zvolí účet agenta a propojí s ním SSH klíč tohoto Environmentu. Dvoufázové ověření a kódy pro obnovu účtu drží uživatel mimo tento Environment. Jiný účet přihlášený v `gh` je nález pro uživatele.",
       "**Sign-in.** The agent has its own GitHub account, a bot user of the Organization. The responsible user signs it in once in this Environment with `lazurio tools login gh` or in the Launchpad (Tools): they choose the agent's account in the browser and link this Environment's SSH key to it. The user holds the account's two-factor authentication and recovery codes outside this Environment. Any other account signed in to `gh` is a finding for the user.",
     ),
     blank,
-    t(
-      "**Práce.** Nečinný tým nevolá model: napojení se jen ptá GitHubu. Review se spouští na pull requestu v Ready na novém headu; k publikaci předá jen pull request, který agentovi přiřadil uživatel s právem zápisu. Jestli ho agent smí sloučit, určují jeho pravomoci níže. Vlastní pull requesty nikdy neschvaluje. Kolegové se k botům dostanou přes GitHub; Lazurio MausBot otevírá jen uživatel, aby je nastavil.",
-      "**Work.** An idle team calls no model: the intake only asks GitHub. A review starts on a ready pull request with a new head; for publication it hands over only a pull request a user with write access assigned to the agent. Whether the agent may merge it follows from its powers below. It never approves its own pull requests. Colleagues reach the bots through GitHub; only the user opens Lazurio MausBot, to configure them.",
+    inProduct(
+      machine,
+      t(
+        "**Práce.** Nečinný tým nevolá model: napojení se jen ptá GitHubu. Review se spouští na pull requestu v Ready na novém headu; k publikaci předá jen pull request, který agentovi přiřadil uživatel s právem zápisu. Jestli ho agent smí sloučit, určují jeho pravomoci níže. Vlastní pull requesty nikdy neschvaluje. Kolegové se k botům dostanou přes GitHub; Lazurio MausBot otevírá jen uživatel, aby je nastavil.",
+        "**Work.** An idle team calls no model: the intake only asks GitHub. A review starts on a ready pull request with a new head; for publication it hands over only a pull request a user with write access assigned to the agent. Whether the agent may merge it follows from its powers below. It never approves its own pull requests. Colleagues reach the bots through GitHub; only the user opens Lazurio MausBot, to configure them.",
+      ),
     ),
     blank,
     t(
@@ -2482,7 +2542,7 @@ function thisMachine(source: InstructionSource): string {
         `## Preset \`${preset}\` (verze ${presetVersion})`,
         `## Preset \`${preset}\` (version ${presetVersion})`,
       ),
-      presetMeaning[preset],
+      inProduct(machine, presetMeaning[preset]),
       ...(githubIdentity(preset, machine) === "none" ? [publicMeaning] : []),
       ...(preset === "hosted-organization-team" && isServerServices(machine)
         ? [servicesMeaning]
@@ -2583,7 +2643,11 @@ export function renderManual(
     "manual/lazurio.md": titled(same("Lazurio"), lazurio),
     "manual/this-machine.md": thisMachine(source),
     "manual/working-here.md": titled(t("Jak se tu pracuje", "Working here"), [
-      ...workingHere(source.preset, source.machine, sourceChatgptApps(source)),
+      ...workingHere(
+        source.preset,
+        source.machine,
+        sourceChatgptApps(source),
+      ).map((text) => inProduct(source.machine, text)),
     ]),
     "manual/roles.md": titled(t("Role", "Roles"), roles),
     "manual/mechanisms.md": titled(

@@ -260,6 +260,9 @@ export type MachineEntry = HostedEntry &
     moduleOriginTemplate: string;
     mausbotOrigin?: string;
     mausbotListenPort?: number;
+    // Lazurio Bots in MausBot's place (0268), from the handover's
+    // `entry.mausbot.product`; absent, it is MausBot. Only with the two above.
+    mausbotProduct?: "lazurio-bots";
     browserOrigin?: string;
     browserListenPort?: number;
     environmentRelaySocket?: string;
@@ -729,11 +732,12 @@ function relationships(input: unknown): MachineRelationships {
 
 // All six members or none, each by the rule of the wire schema, as written;
 // Lazurio MausBot's two members and the Environment browser's two members are
-// optional, each pair only together, and so are the relay's socket, the
+// optional, each pair only together (MausBot's with its product), and so are the relay's socket, the
 // sign-out's path, the audience and Buddy's origin (of the Launchpad's own
 // base host).
 export function parseMachineEntry(input: unknown): MachineEntry {
   const withMausbot = ownDataValue(input, "mausbotOrigin") !== undefined;
+  const withProduct = ownDataValue(input, "mausbotProduct") !== undefined;
   const withBrowser = ownDataValue(input, "browserOrigin") !== undefined;
   const withRelay = ownDataValue(input, "environmentRelaySocket") !== undefined;
   const withSignOut = ownDataValue(input, "signOutPath") !== undefined;
@@ -745,6 +749,7 @@ export function parseMachineEntry(input: unknown): MachineEntry {
     moduleOriginTemplate,
     mausbotOrigin,
     mausbotListenPort,
+    mausbotProduct,
     browserOrigin,
     browserListenPort,
     environmentRelaySocket,
@@ -762,6 +767,7 @@ export function parseMachineEntry(input: unknown): MachineEntry {
     "t3codeOrigin",
     "moduleOriginTemplate",
     ...(withMausbot ? ["mausbotOrigin", "mausbotListenPort"] : []),
+    ...(withMausbot && withProduct ? ["mausbotProduct"] : []),
     ...(withBrowser ? ["browserOrigin", "browserListenPort"] : []),
     ...(withRelay ? ["environmentRelaySocket"] : []),
     ...(withSignOut ? ["signOutPath"] : []),
@@ -781,6 +787,11 @@ export function parseMachineEntry(input: unknown): MachineEntry {
     if (!isEntryPort(mausbotListenPort))
       throw new Error("Invalid hosted entry Lazurio MausBot port");
     entry = { ...entry, mausbotOrigin, mausbotListenPort };
+    if (withProduct) {
+      if (mausbotProduct !== "lazurio-bots")
+        throw new Error("Invalid hosted entry Lazurio MausBot product");
+      entry = { ...entry, mausbotProduct };
+    }
   }
   if (withBrowser) {
     if (!isHttpsOrigin(browserOrigin))

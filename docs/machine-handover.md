@@ -11,6 +11,10 @@ does not authorize deployment, restart, access changes or resident removal.
 Machines writes `/etc/lazurio/lazurio.machine.json`, root-owned and non-shared,
 after successful managed handover. Platform only reads it. The exact upstream
 JSON Schema is vendored in `src/machine/lazurio-machine.v1.schema.json`. The pin is
+Machines **#2386**, merge commit `5f74ca3266c2909765970cdb7715b8ecbf8871b4`
+(SHA-256 `aac4f43c52d0d8d54ccab598e4129310411d8dfad21f5c95096ef65012e5e8d0`), which adds
+only the optional `entry.mausbot.product` ([below](#the-hosted-entry-decision-f16)) and
+forbids it on a personal VM; before that, the pin was
 Machines **#2247**, source commit `047f8d216ba7a13e334b3f958f184fff154dc926`
 (SHA-256 `5921d6f01644bfff4a7c674e7db42322d334973602f0de687cd8e3989abe16ca`), which adds the standalone Organization placement
 [below](#standalone-organization-vms-0263). This source commit is on the upstream
@@ -717,7 +721,11 @@ reads it: a Platform vendoring the earlier schema refuses the whole handover.
 `mausbot` is optional and present only on a Machine that runs Lazurio MausBot
 (DEV-6632, decision 0169; pending the Machines pull request that writes it, see
 [the pin](#one-upstream-contract)). Absent, the Machine has no MausBot and the
-Launchpad shows nothing for it.
+Launchpad shows nothing for it. Its `product` is optional too: `lazurio-bots` where
+Lazurio Bots runs in MausBot's place at the same origin and port (decision 0268), absent
+where it is MausBot. Machines write it only for a Platform that reads it
+(`PLATFORM_ENTRY_MAUSBOT_PRODUCT_MINIMUM`), and never on a personal VM or a free
+Environment.
 
 `browser` is optional and present only on a Machine whose gateway roster routes the
 Environment browser's view (root decision 0191, [F38](decisions.md#f38--the-environment-browser-of-a-remote-environment-one-chromium-a-window-per-thread-a-view-behind-the-gateway)):
@@ -825,6 +833,7 @@ The binding records `entry` alongside the relationships.
 | `modules.origin_template` | `moduleOriginTemplate` | `{module}` exactly once, as the whole first label; https, no port, path or query |
 | `mausbot.external_origin` | `mausbotOrigin` (optional) | as `externalOrigin` |
 | `mausbot.listen_port` | `mausbotListenPort` (optional) | as `listenPort` |
+| `mausbot.product` | `mausbotProduct` (optional, only with the two above) | exactly `lazurio-bots` |
 | `browser.external_origin` | `browserOrigin` (optional) | as `externalOrigin` |
 | `browser.listen_port` | `browserListenPort` (optional) | as `listenPort` |
 | `environment_relay.socket` | `environmentRelaySocket` (optional) | `/run/<directory>/<name>.sock`, lowercase letters, digits and `-`, at most 100 characters |
@@ -840,7 +849,9 @@ the Folder either, and is part of the Launchpad's public entry, from which the p
 learns that the Environment is public. The two MausBot fields, like the two browser fields, are recorded both or neither, and absent (never `null`) when the
 handover has no `mausbot`, so an entry recorded from an older handover is unchanged
 byte for byte. A present but invalid `mausbot` refuses the whole handover
-(`machine-context-invalid`), as every other entry value does.
+(`machine-context-invalid`), as every other entry value does. The product decides which
+bots the Folder's manual describes (`src/folder/bots.ts`): with it Lazurio Bots, without it
+Lazurio MausBot, word for word as before.
 
 The entry's values are kept exactly as written. The [projection](../src/machine/binding.ts)
 rejects a handover that violates the binding rules above (`machine-context-invalid`).
