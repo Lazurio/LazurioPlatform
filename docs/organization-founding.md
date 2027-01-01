@@ -46,8 +46,9 @@ Organization is empty. A repository that is seen refuses it for anyone.
 - The steps only an Owner can do, and the texts only a person can write.
 - A digest of all of it. The same input and state give the same digest.
 
-The planned root passes `lazurio organization check` before the plan is shown,
-without a single finding. A warning is enough to refuse it.
+The root passes `lazurio organization check` without a single finding. The tests
+of Lazurio hold its template to that, and a founding checks the filled-in root
+once more before it pushes it.
 
 `--ports` changes the proposed range. The command sees the Organizations of
 this Environment only, so a person who has others confirms that none uses it.
