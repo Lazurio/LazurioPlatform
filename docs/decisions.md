@@ -9921,11 +9921,9 @@ handover permits it** (point 1), so no page changes without that permission.
    `signOut`, the sign-out as a plain link. `show()` opens its menu and
    `showEnvironments()` that list, for a control of the host such as a button in its
    header. The list is the rail's own (`Switcher`), and ⌘⇧E / Ctrl+Shift+E opens it once,
-   before the app sees the keys. Since 2026-12-30 the line under the person's name says
-   whose the Environment is before what it is called ("Example Works · Work"), and the
-   Organization's mark stands on their picture, on the row and at the head of the menu, as
-   the Lazurio prototype draws them: a Chat with its own panel has no rail that would show
-   the Organization. The header of a phone, where `<lazurio-environment>` is alone and
+   before the app sees the keys. What the row and the head of the menu say is the
+   [addendum of 2027-01-01](#f36-addendum-of-2027-01-01-the-foot-of-chats-panel-says-where-the-person-is):
+   a Chat with its own panel has no rail that would show the Organization. The header of a phone, where `<lazurio-environment>` is alone and
    without its mark, says the Organization first too ("Example Works · ada"). A personal
    Environment has only its name.
 5. **Only what is verified now.** Both elements draw the document merged with the account
@@ -10265,6 +10263,41 @@ that step is, and not the dialog itself. The old page drops the query from its a
 reload of it leads to Chat. Verified by `tests/launchpad-chat-pages.test.ts` and in a real
 browser, with the offline guide's worker and without it, by `tests/chat-pages-browser.test.ts`.
 Not verified: Safari, Firefox and an Environment's real gateway.
+
+### F36 addendum of 2027-01-01: the foot of Chat's panel says where the person is
+
+People have several Environments, often of one name, and the foot led with the person, who is
+the same in all of them. The product owner decided on 2026-12-31: „Organizace jen dole a tučně“
+("The Organization only at the bottom and in bold"). Shown the prototype, he approved it on
+2027-01-01 with one change, the heading above the account: „prosím smaž ten text [Přihlášený
+účet] a bude to super“ ("please delete that text [Signed-in account] and it will be great").
+
+1. **The row leads with the Organization, in bold.** Under it stands what the Environment is
+   called, as everywhere (F39), and its kind: "Example Works", "Development · Work". The kind
+   is left out where the name says it. A personal Environment is led by its own name, else by
+   its person, with "Personal Environment" under it.
+2. **The mark says whose the Environment is,** not who looks at it: the photo of the person it
+   is assigned to, an icon for a Team's, an automated one and the Organization's own, with the
+   Organization's mark on its corner. An Organization Admin in a colleague's Environment
+   therefore sees the colleague. No new colour or warning comes with it; the frame around
+   another person's Environment stays as it is.
+3. **The head of the menu repeats the row and opens the list of Environments.** The separate
+   row "Organizations and Environments" is gone.
+4. **The account stands beside what is done with it,** above the account settings and the
+   sign-out, with no heading: the picture, the person's name where one of their own
+   Environments gives it, and their login. The prototype shows an e-mail there; the shell's
+   documents carry none, and none is added for this.
+5. **A screen reader hears both** on the row, the place and then the account signed in.
+
+Interface v1 is unchanged: the same elements, attributes and methods. The phone's header and
+every other place that names an Environment stay as they were.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The Organization also at the top of the panel, beside the product's name | Chosen on 2026-12-30 and withdrawn the next day by the same decision; the top stays the switch of products |
+| The person first and the Organization under them, as since 2026-12-30 | The line that differs between Environments is the quieter one; replaced |
+
+Verified in a real browser by `tests/shell-product-browser.test.ts`.
 
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
