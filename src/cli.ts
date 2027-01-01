@@ -51,6 +51,7 @@ import { credentialHelper } from "./github/credential";
 import { checkoutOrigin, runGhLauncher, runInherited } from "./github/launcher";
 import { githubHttp } from "./github/oauth";
 import { pilotPaths } from "./github/pilot";
+import { intakeHelp, runIntakeCommand } from "./intake/cli";
 import { integrationsHelp, runIntegrationsCommand } from "./integrations/cli";
 import {
   readApplicationRequest,
@@ -487,6 +488,9 @@ async function runOtherCommand(args: string[]): Promise<number> {
   // The person's memory of a Personal Environment (plan LZD-0033 R11a).
   if (args[0] === "brain")
     return emit(await runBrainCommand(args.slice(1), processContext()));
+  // The intake of work for the Environment's bots (decision 0268 point 7).
+  if (args[0] === "intake")
+    return emit(await runIntakeCommand(args.slice(1), processContext()));
   // Executor of a Remote Environment (decision F44): setup's steps go to
   // stderr, the state to stdout.
   if (args[0] === "executor")
@@ -890,6 +894,7 @@ Per-module conflicts remain explicit even when other modules are observed.`);
     console.log(integrationsHelp);
     console.log(vaultHelp);
     console.log(executorHelp);
+    console.log(intakeHelp);
     console.log(brainHelp);
     console.log(computerHelp);
     console.log(deviceHelp);

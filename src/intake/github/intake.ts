@@ -12,6 +12,7 @@
 // inside the bots' server.
 import {
   closeSync,
+  existsSync,
   fsyncSync,
   mkdirSync,
   openSync,
@@ -216,6 +217,15 @@ const stateSchema = z.object({
 });
 type IntakeState = z.output<typeof stateSchema>;
 
+/** A state file's text, also one of the intake that ran inside Lazurio MausBot; null when it is none. */
+export function readIntakeState(text: string): IntakeState | null {
+  try {
+    return stateSchema.safeParse(JSON.parse(text)).data ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // ── status ────────────────────────────────────────────────────────────────
 
 export type IntakeHealth =
@@ -296,6 +306,8 @@ export interface GithubIntakeOptions {
   /** A number in [0, 1) that spreads every wait, and the sleep a poll waits between its searches with. */
   random?: (() => number) | undefined;
   sleep?: ((ms: number) => Promise<void>) | undefined;
+  /** Told how the intake stands after every poll, before the next one is timed. */
+  polled?: ((status: GithubIntakeStatus) => unknown) | undefined;
 }
 
 type Role = "requested" | "reviewed" | "organization" | "assigned";
@@ -347,6 +359,7 @@ export class GithubIntake {
   private running: Promise<PollSummary> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = true;
+  private setAside = false;
   private failures = 0;
   private active = 0;
   private waiting: Array<() => void> = [];
@@ -380,6 +393,8 @@ export class GithubIntake {
     this.excluded = this.config.exclude.map(repoPatternRegex);
     this.startedAt = this.now();
     this.state = this.load();
+    // A new record stands at once: a start without one would be taken for the first ever (src/intake/service.ts).
+    if (this.setAside) this.persist();
     if (
       this.config.assignmentHandoff &&
       this.state.assignmentActivatedAt === undefined
@@ -460,12 +475,29 @@ export class GithubIntake {
   /** One poll. Concurrent callers share the poll in flight. Every poll, a manual one too, sets the timer to the wait it chose. */
   pollOnce(): Promise<PollSummary> {
     if (!this.running) {
-      this.running = this.poll().finally(() => {
-        this.running = null;
-        this.schedule(this.current.nextPollInMs ?? this.config.intervalMs);
-      });
+      this.running = this.poll()
+        .catch((error: unknown) => {
+          // Nothing of a poll's own: its state could not be written, most likely for want of room.
+          this.current.state = "error";
+          this.current.lastError = errorText(error);
+          this.log(`[github-intake] error: ${this.current.lastError}`);
+          return { state: "error", candidates: 0, delivered: 0 } as const;
+        })
+        .then(async (summary) => {
+          await this.options.polled?.(this.status());
+          return summary;
+        })
+        .finally(() => {
+          this.running = null;
+          this.schedule(this.current.nextPollInMs ?? this.config.intervalMs);
+        });
     }
     return this.running;
+  }
+
+  /** Resolves once no poll is under way. */
+  async settled(): Promise<void> {
+    await this.running;
   }
 
   // ── one poll ───────────────────────────────────────────────────────────
@@ -1772,16 +1804,16 @@ export class GithubIntake {
   }
 
   private load(): IntakeState {
-    try {
-      const parsed = stateSchema.safeParse(
-        JSON.parse(readFileSync(this.options.file, "utf8")),
-      );
-      if (parsed.success) return parsed.data;
+    if (existsSync(this.options.file)) {
+      const state = readIntakeState(readFileSync(this.options.file, "utf8"));
+      if (state) return state;
+      // Kept for a person to look at, never written over.
+      const aside = `${this.options.file}.unreadable-${this.now()}`;
+      renameSync(this.options.file, aside);
+      this.setAside = true;
       this.log(
-        `[github-intake] ignoring an unreadable ${this.options.file}; what Bots holds still prevents duplicate runs`,
+        `[github-intake] the record cannot be read and is set aside as ${aside}; what Bots holds still prevents duplicate runs`,
       );
-    } catch {
-      // No file yet.
     }
     return { version: 1, records: [], settled: {} };
   }

@@ -11,15 +11,49 @@ It is a service of Lazurio beside Lazurio Bots, not a part of their server
 work over by the contract `lazurio/work.md` in Lazurio/lazurio-bots, which
 `src/intake/bots.ts` speaks.
 
-**State of this document.** The rules below are implemented in
-`src/intake/github/` and proven by `tests/intake/`. They were taken over from
-Lazurio/OpenMausBot, where the intake still runs inside the bots' server. Not
-built yet: the command and the unit that run this service in an Environment,
-the switch from the old intake, and the WhatsApp intake. Nothing starts it today.
+**State of this document.** What it says is implemented in `src/intake/` and
+proven by `tests/intake/`. The rules were taken over from Lazurio/OpenMausBot,
+where the intake still runs inside the bots' server. Not built yet: the WhatsApp
+intake, and who writes the settings of an Environment when it moves to Lazurio
+Bots. Lazurio neither installs nor starts the service by itself; `lazurio intake
+setup` does.
+
+## Running it
+
+- `lazurio intake setup` starts the service by its settings and keeps it running
+  (the user unit `lazurio-intake.service`); again after the settings changed.
+  `lazurio intake off` takes the unit away and leaves settings and record.
+- `lazurio intake status` says whether it runs and how its last poll went. An
+  intake goes on by the settings it started with, so the status tells that first
+  and says when their file changed, was switched off, broke or is gone since.
+- At most one runs under an account, by a lock that goes with the process.
+- It ends by itself once a newer Lazurio is installed, and the service manager
+  starts that one. Lazurio Bots can be updated beside it at any time; while it is
+  down, nothing is handed over and the work stays owed.
+- Its record is `~/.local/state/lazurio/intake/github.json`. A record that cannot
+  be read is set aside, never written over.
+
+### The switch from the intake inside Lazurio MausBot
+
+Both must never handle the same event. So on its first start the service does
+nothing with GitHub until Lazurio Bots answers by its contract, whether an old
+record (`github-intake.json` in the bots' data folder) is there yet or not: until
+then MausBot may run, and its own intake with it. Once Bots answers, the service
+takes the old record over, or begins an empty one where there never was any, in
+one write, and that write is the moment of the switch. Cut off before it, the next
+start makes it again; after it the old file is never read. An old record that
+cannot be read stops the service with the reason.
+
+What the old intake had handed over and nobody finished is tried again as the
+next attempt, by the rules below. **Open:** a run of the old server that is moved
+to Bots together with its data and goes on there is not yet known to this intake.
+The move of the data (LZD-0104, B6) must end such runs or hand them over.
 
 ## Settings
 
-Off unless `LAZURIO_GITHUB_INTAKE=1`.
+`~/.config/lazurio/intake.env`, one `NAME=value` a line. A name nobody knows is
+refused, so a typing mistake never widens what is picked up. No secret belongs
+there. The intake from GitHub is off unless `LAZURIO_GITHUB_INTAKE=1`.
 
 | Variable | Meaning |
 | --- | --- |
@@ -40,6 +74,8 @@ Off unless `LAZURIO_GITHUB_INTAKE=1`.
 | `LAZURIO_GITHUB_INTAKE_RESETTLE_MINUTES` | A pull request is judged again from GitHub at least this often, default 30, bounded to 5–1440; see Polling. |
 | `LAZURIO_GITHUB_INTAKE_ESCALATE` | Optional GitHub login (a leading `@` is dropped) that the escalation comment mentions as the person responsible. |
 | `LAZURIO_GITHUB_INTAKE_PERSONA` | Optional name of the persona the intake's own comments name and sign with, for example `Pablo`; at most 60 characters on one line. Unset or empty: the target bot's name. |
+| `LAZURIO_GITHUB_INTAKE_INSTRUCTIONS` | Optional absolute path of a file with your own instructions for the bot, instead of the intake's; at most 20,000 characters. Not used for advisory QA. |
+| `LAZURIO_BOTS_DATA` | The data folder of Lazurio Bots, default `~/.openmausbot`. |
 
 An unknown value is refused with the reason.
 
@@ -584,7 +620,7 @@ poll waits for it, like any other refused call. An assignment handoff that ends 
   while the account is requested or has a verdict on the head, and the head
   commit only for such a verdict. Handing a review attempt over adds one read
   of the repository's newest issue comments (the floor above).
-- State lives in `<data>/github-intake.json` (mode 0600): the handled keys
+- State lives in the record named above (mode 0600): the handled keys
   with their outcome. It is restart-safe. If it is lost,
   Bots still knows each id until seven days after its work ended, and an
   existing verdict on the head stops a repeated review. While Bots does not run
