@@ -161,6 +161,10 @@ import {
 import { selectActivator } from "./update/launchpad-activation";
 import { layout } from "./update/layout";
 import { detectServiceControl } from "./update/service-control";
+import {
+  convergeAfterUpdater,
+  runningUpdater,
+} from "./update/units-after-update";
 import { runVaultCommand, vaultHelp } from "./vault/cli";
 import { runWorkshopCommand, workshopHelp } from "./workshop/cli";
 
@@ -200,6 +204,8 @@ async function installedLaunchpad(explicitBase: string, folder: string) {
         supervised: environment.service !== null,
       }),
     }),
+    // What converges the units of a base that an older version updated.
+    units: environment,
     executorAtStart: executorAtStart(context, base),
     // The person's brain (plan LZD-0033 R11a): after Executor's setup at
     // start, `lazurio brain setup` in a child process of this very
@@ -1031,6 +1037,10 @@ Per-module conflicts remain explicit even when other modules are observed.`);
       values.base === undefined
         ? undefined
         : await installedLaunchpad(values.base, folder);
+    // Before the Launchpad answers its health, while the updater that
+    // restarted it waits for that answer and holds the update lock.
+    const updater =
+      installed === undefined ? null : await runningUpdater(installed);
     // The Recovery page and the Recovery view of Settings: `lazurio recover
     // --json` for this Launchpad's Folder and base (docs/recovery.md).
     const recovery = recoverySource(processContext(), {
@@ -1076,8 +1086,31 @@ Per-module conflicts remain explicit even when other modules are observed.`);
             },
       ),
     );
+    let closing = false;
+    // The units of this release, which the older updater does not know (#1446).
+    if (
+      installed !== undefined &&
+      updater !== null &&
+      started.mode !== "recovery"
+    )
+      void convergeAfterUpdater({
+        ...installed,
+        updater,
+        closing: () => closing,
+      })
+        .catch(() => null)
+        .then((units) =>
+          console.log(
+            JSON.stringify({
+              scope: "units-after-update",
+              event: units === null ? "left" : "converged",
+              ...units,
+            }),
+          ),
+        );
     for (const signal of ["SIGINT", "SIGTERM"] as const)
       process.once(signal, async () => {
+        closing = true;
         try {
           const result = await close();
           process.exit(result.kind === "closed" ? 0 : 1);

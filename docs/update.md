@@ -637,9 +637,20 @@ given) and success mean what they meant. On a supervised base the result of
 `{"state":"enabled"}`, `{"state":"skipped-not-hosted"}` (a workstation, or a hosted
 context that cannot be read, which `lazurio doctor` names), `{"state":"foreign-unit",
 "next"}` or `{"state":"failed","step":"unit"|"reload"|"enable"|"start","next"}`; a
-base without its Launchpad unit is left alone and its result has no such key. The
-first online update **to** the release that brings this runs the previous release's
-updater and converges nothing; the next `install --base` or update does.
+base without its Launchpad unit is left alone and its result has no such key.
+
+**A release's own unit texts come with the update that brings it (#1446).** The process
+of `lazurio update` is still the previous version after the switch, so it writes that
+version's texts. The Launchpad it restarts is the new version: before it answers its
+health, it finds the updater as the process that holds the update lock. It waits until
+that process has ended and then converges the same units (the Codex app-server, the
+browser's, Computer Use) itself (`src/update/units-after-update.ts`), once. So the
+browser restarts at most once, within seconds of the update, also after an update from
+a version that does not know this. A Launchpad that starts for another reason converges
+nothing. Where the updater cannot be told, or still runs after 10 minutes, the units
+come with the next `lazurio update`, as before. `lazurio install` runs in the version it
+installs and needs none of this.
+
 `lazurio doctor` reports the daemon as the fact `codex-app-server` (`ok`, `warn` or
 `skipped`, never `fail`; [doctor](launchpad-development.md#doctor)); `lazurio recover` and
 Recovery mode do not look at it.
