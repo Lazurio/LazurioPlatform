@@ -59,7 +59,8 @@ const BOUNDED: Record<Bounded, { variable: string; min: number; max: number }> =
     intervalSeconds: {
       variable: "LAZURIO_GITHUB_INTAKE_INTERVAL_SECONDS",
       min: 30,
-      max: 3_600,
+      // A request is answered within a quarter of an hour (./answer.ts).
+      max: 600,
     },
     reviewAttempts: {
       variable: "LAZURIO_GITHUB_INTAKE_REVIEW_ATTEMPTS",

@@ -161,7 +161,7 @@ function lastVerdictOnHead(
 /** The latest request naming the account, unless a later removal withdrew
  * it. Issue events are in the order of their ids. A request through a team
  * names no account and keeps the head's own obligation. */
-function pendingRequest(
+export function pendingRequest(
   events: readonly GithubIssueEvent[],
   isAccount: IsAccount,
 ): ReviewRequest | undefined {

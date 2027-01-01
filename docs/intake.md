@@ -61,9 +61,9 @@ there. The intake from GitHub is off unless `LAZURIO_GITHUB_INTAKE=1`.
 | `LAZURIO_GITHUB_INTAKE_BOT` | Required. The id, or the exact name (case-insensitive), of the bot that receives the work, normally a team leader. |
 | `LAZURIO_GITHUB_INTAKE_QA_ACCOUNT_ID` | Optional positive numeric GitHub user id. Routes review work to advisory QA for that account. A different signed-in id stops polling. See Advisory QA. |
 | `LAZURIO_GITHUB_INTAKE_SCOPE` | `requested` (default) or `organization`; see Triggers. |
-| `LAZURIO_GITHUB_INTAKE_OWNERS` | Comma-separated owner logins. Only their repositories count, for every trigger. Unset: any owner. |
+| `LAZURIO_GITHUB_INTAKE_OWNERS` | Comma-separated owner logins. Work is taken only from their repositories, for every trigger; a request from elsewhere is answered (see Every request is answered). Unset: any owner. |
 | `LAZURIO_GITHUB_INTAKE_EXCLUDE` | Comma-separated `owner/repo` patterns (`*` matches anything) left out of the `organization` scope, e.g. `acme/infra,acme/productionspace-*`. |
-| `LAZURIO_GITHUB_INTAKE_INTERVAL_SECONDS` | Poll interval, default 90, bounded to 30–3600. |
+| `LAZURIO_GITHUB_INTAKE_INTERVAL_SECONDS` | Poll interval, default 90, bounded to 30–600, so that every request is answered in time. |
 | `LAZURIO_GITHUB_INTAKE_SEARCH_GAP_SECONDS` | Pause between two GitHub searches of one poll, default 10, bounded to 0–60; see Polling. |
 | `LAZURIO_GITHUB_INTAKE_ASSIGNMENTS` | `1` enables assignment handoff as the scoped completion/merge mandate. Off by default for an explicit migration; only assignments after first activation qualify. |
 | `LAZURIO_GITHUB_INTAKE_DEPLOYMENTS` | Comma-separated exact `owner/repo` list whose workflow runs waiting for a deployment approval the intake reads; see Deployment approvals. Unset: none. |
@@ -94,15 +94,46 @@ the intake and of the bots is then that account's. If `gh` is missing or not
 signed in, the intake reports it and does nothing until it is.
 
 **The target bot** may be created later: until Bots knows a bot with that id or
-name, the intake reports `no_target` and does not query GitHub beyond the
-account. Two bots with the same name are refused; use the id then. When the
+name, the intake reports `no_target`, hands nothing over and only answers
+requests. Two bots with the same name are refused; use the id then. When the
 leader's name is not the persona's, set `LAZURIO_GITHUB_INTAKE_PERSONA`, so the
 intake's own comments name the persona the team's reviews are signed with.
 
 ## Triggers
 
-Every trigger needs an open pull request. Drafts are skipped until they are
+Every trigger needs an open pull request. Nothing starts on a draft until it is
 marked ready.
+
+### Every request is answered
+
+Every request GitHub shows for the account is begun within 15 minutes, or its
+pull request says why not and who can take it. A request is a review request
+that names the account and, with assignment handoff on, an assignment by
+somebody else since its activation. The searches are therefore not narrowed by
+the settings; the decision is.
+
+| The request | The one comment for it |
+| --- | --- |
+| From an owner outside `LAZURIO_GITHUB_INTAKE_OWNERS` | At once: not taken over here, ask another reviewer; who can change the setting. |
+| On a draft | At once: it starts when the draft is marked ready, without a new request. |
+| Accepted, but not begun | Once the next poll could come too late (8 minutes at the default interval): what it waits for, that it starts by itself, who has to help if a person does, and whom to ask instead. |
+
+- It waits for earlier work on the same pull request, for its turn in Bots, for
+  room in the queue or on the disk, for a pause to end, for the AI's sign-in, for
+  Bots to answer, or for its bot to exist. The comment says it in the intake's
+  fixed words, never in those of an error, which may name a person's files.
+- While Bots does not answer, the intake still looks for requests and answers
+  them. Work it handed over before is left to Bots: how it stands is unknown.
+- One comment answers all requests that stand for the account; a later request
+  gets its own. It is found again by its first words, so neither a restart nor a
+  lost record repeats it. It never counts as a note of the team.
+- A request through a team names nobody and others were asked too: on a draft, or
+  from an owner left out, it gets no comment. Accepted, it is told that it waits.
+- A comment GitHub refuses is tried again at least five minutes later; until
+  then the status lists the pull request and the reason in `unanswered`.
+- What keeps requests from being found is a fault of the poll: a search that
+  GitHub cut short (`error`; what it returned is still handled), or its rate
+  limit (`rate_limited`).
 
 **Review** fires once per pull request and head SHA, and once per explicit
 request (below); a new head fires again. A pull request is picked when:
@@ -606,7 +637,8 @@ poll waits for it, like any other refused call. An assignment handoff that ends 
   search page carries every issue object (700–780 kB for a busy reviewer),
   and runs of those GitHub refused with a secondary rate limit. They page
   through `pageInfo` up to GitHub's 1,000 results per query; a query that
-  found more is logged as cut off. A refused GraphQL search ends the poll
+  found more is cut off, which the poll logs and reports as an `error`. A
+  refused GraphQL search ends the poll
   `rate_limited` with the same wait as any refused call.
 - The searches of one poll (every page of every query) run at least
   `LAZURIO_GITHUB_INTAKE_SEARCH_GAP_SECONDS` apart, measured from the end of
@@ -639,7 +671,8 @@ poll waits for it, like any other refused call. An assignment handoff that ends 
   Bots still knows each id until seven days after its work ended, and an
   existing verdict on the head stops a repeated review. While Bots does not run
   or a backup owns its data, nothing is handed over, the state says
-  `bots_unreachable` and the waits grow; the work stays owed.
+  `bots_unreachable` and the waits grow, to five minutes at most; the work stays
+  owed and requests are answered.
 
 ## Status
 
@@ -653,7 +686,8 @@ rate limit: the call without its query, the HTTP status, `retryAfter`,
 `resource`, `remaining`, `reset` and `date` as GitHub sent them, when, and
 `waitMs`; it stays after good polls),
 `needsRecovery` (how many open pull requests are in `needs_recovery`, as of
-the last poll that read them), `attempts` (the review attempts that ran for
+the last poll that read them), `unanswered` (why a request on an
+`owner/repo#n` could not be answered), `attempts` (the review attempts that ran for
 each `owner/repo#n` among them), `oldestOwed` (minutes since the oldest
 review still owed among the open pull requests was first handed over, as of
 the last poll, or `null`; a diagnostic, counts only), `deployments` (the run attempts handed over
