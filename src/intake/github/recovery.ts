@@ -312,8 +312,9 @@ export function teamNotes(
 }
 
 /** The highest issue comment id among a repository's newest comments: the floor an attempt's blocked comment must exceed. */
-export const notesFloorOf = (newest: ReadonlyArray<{ id: number }>): number =>
-  Math.max(0, ...newest.map((comment) => comment.id));
+export const notesFloorOf = (
+  newest: ReadonlyArray<{ id?: number | undefined }>,
+): number => Math.max(0, ...newest.map((note) => note.id ?? 0));
 
 /** Outcomes of a record whose event reached the team. */
 export const HANDED_OVER: readonly string[] = [

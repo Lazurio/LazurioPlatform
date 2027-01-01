@@ -491,6 +491,22 @@ class FakeGitHub {
         requested_reviewers: pr.requested.map(identity),
       });
     }
+    m = url.pathname.match(
+      /^\/repos\/([^/]+\/[^/]+)\/issues\/comments\/(\d+)$/,
+    );
+    if (m) {
+      for (const pr of this.prs)
+        for (const c of pr.comments)
+          if (pr.repo === m[1] && c.id === Number(m[2]))
+            return ok({
+              id: c.id,
+              user: identity(c.user),
+              body: c.body,
+              created_at: c.at,
+              issue_url: `https://api.github.test/repos/${pr.repo}/issues/${pr.number}`,
+            });
+      return notFound;
+    }
     m = url.pathname.match(/^\/repos\/([^/]+\/[^/]+)\/issues\/comments$/);
     if (m) {
       // A repository's issue comments, newest first, as `sort=created&direction=desc` lists them.
@@ -6534,6 +6550,59 @@ describe("GitHub intake: a run ends with a result that names who is next", () =>
     t.github.advance(20 * MINUTE);
     await t.poll();
     expect(t.queued).toHaveLength(3);
+  });
+
+  it("tells two runs moments apart by what was there when each began, never by the time", async () => {
+    for (const [kind, leave] of [
+      ["commented", (t) => t.reviewed("Done. @mary is next.")],
+      ["handed-over", (t) => t.said(`@mary Please review ${HEAD_A}.`)],
+      [
+        "blocked",
+        (t) => t.said(`${blockedMarker(HEAD_A)}\n@mary has to give access.`),
+      ],
+    ] as Array<[string, (t: ReturnType<typeof open>) => string]>) {
+      const t = open();
+      t.github.request(t.pr, "henry-bot");
+      await t.poll();
+      const url = leave(t);
+      t.end("run-1", kind, url);
+      await t.poll();
+      t.github.request(t.pr, "henry-bot");
+      await t.poll();
+      expect(t.queued).toHaveLength(2);
+      // What the earlier run left is as young as this one.
+      const at = new Date(t.github.now).toISOString();
+      for (const left of [...t.pr.reviews, ...t.pr.comments]) left.at = at;
+      t.end("run-2", kind, url);
+      t.github.advance(20 * MINUTE);
+      await t.poll();
+      expect([kind, t.queued.length]).toEqual([kind, 3]);
+      // Its own, left in the same second, is taken.
+      const own = leave(t);
+      for (const left of [...t.pr.reviews, ...t.pr.comments]) left.at = at;
+      t.end("run-3", kind, own);
+      await t.poll();
+      expect(t.waiting()).toMatchObject({ kind, url: own });
+    }
+  });
+
+  it("tells two completions of one head moments apart the same way", async () => {
+    const t = open({ assignmentHandoff: true });
+    t.github.review(t.pr, "henry-bot", "APPROVED");
+    t.github.assign(t.pr, "henry-bot");
+    await t.poll();
+    const url = t.said(`@mary The merge of ${HEAD_A} is an Owner's.`);
+    t.end("run-1", "handed-over", url);
+    await t.poll();
+    expect(t.waiting()).toMatchObject({ kind: "handed-over" });
+    t.github.assign(t.pr, "henry-bot");
+    await t.poll();
+    expect(t.queued).toHaveLength(2);
+    for (const left of t.pr.comments)
+      left.at = new Date(t.github.now).toISOString();
+    t.end("run-2", "handed-over", url);
+    await t.poll();
+    expect(t.waiting()).toMatchObject({ kind: "needs-person" });
   });
 
   it("shows on whom the account's own verdicts leave a pull request", async () => {

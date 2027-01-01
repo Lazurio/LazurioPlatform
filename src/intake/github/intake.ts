@@ -154,15 +154,15 @@ const pullSchema = z.object({
   assignees: z.array(login).nullable().optional(),
   requested_reviewers: z.array(login).nullable().optional(),
 });
-const commentsSchema = z.array(
-  z.object({
-    id: z.number().int(),
-    user: login.nullable().optional(),
-    body: z.string().nullable().optional(),
-    created_at: z.string(),
-    html_url: z.string().optional(),
-  }),
-);
+const noteSchema = z.object({
+  id: z.number().int(),
+  user: login.nullable().optional(),
+  body: z.string().nullable().optional(),
+  created_at: z.string(),
+  html_url: z.string().optional(),
+});
+const commentsSchema = z.array(noteSchema);
+const commentSchema = noteSchema.extend({ issue_url: z.string() });
 const postedSchema = z.object({ html_url: z.string().optional() });
 const permissionSchema = z.object({
   permission: z.string().optional(),
@@ -205,6 +205,8 @@ export interface IntakeRecord {
   reason?: string | undefined;
   /** For a review attempt: the highest issue comment id when it was handed over (`AttemptFloor`). */
   notesFloor?: number | undefined;
+  /** The highest review id of the pull request when it was handed over (`RunFloor`). */
+  reviewsFloor?: number | undefined;
 }
 
 const recordSchema = z.object({
@@ -221,6 +223,7 @@ const recordSchema = z.object({
   runId: z.string().optional(),
   reason: z.string().optional(),
   notesFloor: z.number().int().nonnegative().optional(),
+  reviewsFloor: z.number().int().nonnegative().optional(),
 });
 const stateSchema = z.object({
   version: z.literal(1),
@@ -394,6 +397,7 @@ type Work = {
   obligation?: "head" | "request" | undefined;
   requestEventId?: number | undefined;
   notesFloor?: number | undefined;
+  reviewsFloor?: number | undefined;
   payload: Record<string, JsonValue>;
 };
 
@@ -1131,6 +1135,7 @@ export class GithubIntake {
               requester: plan.requester,
               ...plan.record,
               notesFloor: await this.notesFloor(repo),
+              reviewsFloor: notesFloorOf(await reviews()),
               payload: {
                 ...this.payload(
                   "review",
@@ -1303,10 +1308,7 @@ export class GithubIntake {
     const delivered =
       this.state.records.find((entry) => entry.key === record.key) ?? record;
     if (
-      await this.conclude(record, receipt, pr, account, work.reviews, {
-        notesFloor: delivered.notesFloor,
-        deliveredAt: delivered.at,
-      })
+      await this.conclude(record, delivered, receipt, pr, account, work.reviews)
     )
       return true;
     const faultAt = (run: string | undefined) => {
@@ -1371,6 +1373,7 @@ export class GithubIntake {
         headSha: head,
         requester: delivery.requester,
         notesFloor: await this.notesFloor(repo),
+        reviewsFloor: notesFloorOf(await work.reviews()),
         payload: {
           ...this.payload(
             "review",
@@ -1436,11 +1439,12 @@ export class GithubIntake {
   /** Records the result a run claims once GitHub shows it: the work is done and waits on whoever the result names. */
   private async conclude(
     record: IntakeRecord,
+    /** Its first record: when it was handed over and what was on the pull request then. */
+    delivered: IntakeRecord,
     receipt: RunReceipt | null,
     pr: Pull,
     account: string,
     reviews: () => Promise<z.output<typeof reviewsSchema>>,
-    attempt: AttemptFloor,
   ): Promise<boolean> {
     const { repository: repo, number } = record;
     if (this.config.qaAccountId) return false;
@@ -1448,14 +1452,10 @@ export class GithubIntake {
       receipt,
       { repository: repo, number, head: pr.head.sha, ...peopleOf(pr) },
       { login: account, id: this.accountId },
-      attempt,
+      { review: delivered.reviewsFloor, comment: delivered.notesFloor },
       {
         reviews,
-        comments: () =>
-          this.pages(
-            `repos/${repo}/issues/${number}/comments?since=${new Date(attempt.deliveredAt - 60_000).toISOString()}`,
-            commentsSchema,
-          ),
+        comment: (id) => this.comment(repo, number, id),
         canWrite: (login) => this.canWrite(repo, login),
       },
     );
@@ -1470,6 +1470,23 @@ export class GithubIntake {
       `[github-intake] ${repo}#${number} at ${pr.head.sha.slice(0, 12)}: run ${record.runId} ended with ${result.kind}; next is ${result.on.join(", ")}`,
     );
     return true;
+  }
+
+  /** By its id, so no clock decides whether it is seen; undefined when it is gone or on another pull request. */
+  private async comment(repo: string, number: number, id: number) {
+    try {
+      const comment = await this.api(
+        `repos/${repo}/issues/comments/${id}`,
+        commentSchema,
+      );
+      return comment.issue_url.endsWith(`/issues/${number}`)
+        ? comment
+        : undefined;
+    } catch (error) {
+      if (error instanceof GhError && error.kind === "not_found")
+        return undefined;
+      throw error;
+    }
   }
 
   private waitsOn(repo: string, number: number, waiting: Waiting): void {
@@ -1724,6 +1741,7 @@ export class GithubIntake {
       return null;
     }
     const key = `${eventKey}@${head}`;
+    const reads = this.headReads(repo, number, head);
     const prior = handoffOf(
       this.latestRecord(key),
       this.latestRecord(eventKey),
@@ -1742,11 +1760,11 @@ export class GithubIntake {
         if (
           await this.conclude(
             prior,
+            handed,
             receipt,
             pr,
             account,
-            this.headReads(repo, number, head).reviews,
-            { deliveredAt: handed.at },
+            reads.reviews,
           )
         )
           return true;
@@ -1779,7 +1797,7 @@ export class GithubIntake {
       return true;
     }
     if (
-      !(await independentlyApproved(this.headReads(repo, number, head), {
+      !(await independentlyApproved(reads, {
         head,
         author: pr.user?.login ?? "",
         account,
@@ -1794,6 +1812,8 @@ export class GithubIntake {
     return this.deliver(deferred, summary, {
       ...base,
       key,
+      notesFloor: await this.notesFloor(repo),
+      reviewsFloor: notesFloorOf(await reads.reviews()),
       payload: {
         ...this.payload(
           "publish",
@@ -2319,6 +2339,9 @@ export class GithubIntake {
       ...(work.requestEventId ? { requestEventId: work.requestEventId } : {}),
       runId: result.run,
       ...(work.notesFloor !== undefined ? { notesFloor: work.notesFloor } : {}),
+      ...(work.reviewsFloor !== undefined
+        ? { reviewsFloor: work.reviewsFloor }
+        : {}),
     });
     if (!result.duplicate) summary.delivered++;
     this.log(

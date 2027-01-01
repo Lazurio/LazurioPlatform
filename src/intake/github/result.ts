@@ -6,12 +6,7 @@
 import type { z } from "zod";
 
 import { isAnswer } from "./answer";
-import {
-  type AttemptFloor,
-  blockedMarker,
-  type RunReceipt,
-  retryableBlock,
-} from "./recovery";
+import { blockedMarker, type RunReceipt, retryableBlock } from "./recovery";
 import {
   type GithubReview,
   leavesApprovalToOwner,
@@ -44,6 +39,13 @@ type People = {
   assignees: ReadonlyArray<{ login: string }>;
   reviewers: ReadonlyArray<{ login: string }>;
 };
+/** The highest ids of a review and a comment right before the run was handed
+ * over. Ids only grow, so only what lies above is the run's own, however close
+ * in time an earlier run was. */
+export interface RunFloor {
+  review?: number | undefined;
+  comment?: number | undefined;
+}
 interface Comment {
   id: number;
   user?: z.output<typeof login> | null | undefined;
@@ -98,6 +100,10 @@ function placeOf(
     : { review: Number(id) };
 }
 
+/** Without a floor nobody can say whose it is, so it is no run's. */
+const isOwn = (id: number | undefined, floor: number | undefined): boolean =>
+  id !== undefined && floor !== undefined && id > floor;
+
 /** The result a run that ended on its own claims, as GitHub holds it: a
  * finished COMMENTED review of this head, or a comment of this attempt about
  * it, by the account, that addresses a person who can act on it. Anything less
@@ -106,10 +112,10 @@ export async function resultOnGithub(
   run: RunReceipt | null,
   pull: { repository: string; number: number; head: string } & People,
   account: Account,
-  attempt: AttemptFloor,
+  floor: RunFloor,
   read: {
     reviews: () => Promise<GithubReview[]>;
-    comments: () => Promise<Comment[]>;
+    comment: (id: number) => Promise<Comment | undefined>;
     canWrite: (login: string) => Promise<boolean>;
   },
 ): Promise<Waiting | undefined> {
@@ -128,14 +134,15 @@ export async function resultOnGithub(
       review?.state !== "COMMENTED" ||
       review.commit_id !== pull.head ||
       !sameAccount(review.user, account) ||
-      !(at >= attempt.deliveredAt - 60_000)
+      !isOwn(review.id, floor.review)
     )
       return undefined;
     text = review.body ?? "";
   } else {
-    const comment = (await read.comments()).find(
-      (entry) => entry.id === place.comment,
-    );
+    const comment =
+      place.comment === undefined
+        ? undefined
+        : await read.comment(place.comment);
     text = comment?.body ?? "";
     at = Date.parse(comment?.created_at ?? "");
     const blocked = text.split("\n", 1)[0]?.trim() === blockedMarker(pull.head);
@@ -146,9 +153,7 @@ export async function resultOnGithub(
       isAnswer(text) ||
       blocked !== (kind === "blocked") ||
       retryableBlock({ body: text, at }, pull.head) ||
-      !(attempt.notesFloor !== undefined
-        ? comment.id > attempt.notesFloor
-        : at >= attempt.deliveredAt - 60_000)
+      !isOwn(comment.id, floor.comment)
     )
       return undefined;
   }
