@@ -23,10 +23,11 @@ import { ownDataValue, stateFields } from "./state-fields";
 
 // The assignment of an Organization work VM, copied by Machines from the owner
 // Deployment Repo (schema v0.12.61) and never inferred. It is the one fact the
-// Organization presets differ on. `automation` is the Henry Environment
-// of decision 0169: the work VM of the Organization's Henry, with the one
-// responsible operator (an Organization Owner or Organization Admin) named exactly
-// like `operator`; the handover carries it since Machines #277. `services` is
+// Organization presets differ on. `automation` is an Autonomous Environment
+// (decisions 0169 and 0207): the work VM of an agent the Organization entrusted
+// with work, its Henry for example, with the one responsible operator (an
+// Organization Owner or Organization Admin) named exactly like `operator`; the
+// handover carries it since Machines #277. `services` is
 // the binding for Server services (0209). Only Organization Admins enter
 // (0228). Like `team`, it names nobody. Any other kind fails closed.
 // A free work Environment's operator (0216) is named by their Lazurio account

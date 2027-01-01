@@ -5928,6 +5928,41 @@ to "Připojeno jako @octocat" and "Prostředí je připravené.", in both langua
 Work previews unchanged. Not yet seen on a real Automated Environment: that waits for a release
 and its rollout (0204).
 
+### F27 addendum of 2027-01-01: the agent of an Autonomous Environment is not always Henry
+
+Root decisions 0169 and 0207 (2026-12-12, confirmed 2026-12-27) make the Organization's
+Henry one example of an agent working in an Autonomous Environment, and 0250 gives Henry
+powers that no other agent has. The texts this preset renders still took every such
+Environment for Henry's. Where an Organization's rules place its Henry in another Environment
+and do not mention this one yet, a fresh agent here took itself for Henry: it would merge the
+pull requests assigned to it and approve a change of access.
+
+- **Who the agent is** stands in the Organization's `AGENTS.md`. The handover's `automation`
+  assignment names the responsible user, never the agent, and a name selects nothing (above).
+  The agent acts as the Organization's Henry where `AGENTS.md` calls it that, or where it names
+  nobody for the Environment and places Henry nowhere else. An Environment where Henry works
+  today therefore keeps its rules without any change in its Organization.
+- **Henry's powers** are unchanged. They stand in a section of their own in
+  `manual/this-machine.md` and in one line of `AGENTS.md`, and hold for Henry alone. Any other
+  agent merges, approves, releases and deploys only within the mandate the Organization
+  recorded in advance, needs the consent of a person who may decide the step for anything
+  else (0207), and only proposes a change of access (0250). Henry's limits hold for it too: a
+  merge that triggers a deployment is always done by a person.
+- **Measured** with fresh agents of two harnesses, before and after
+  ([record](qualification/autonomous-agent-linux-2027-01-01.json)). The cases stand as the
+  questions `A01` to `A03` in `qualification/instructions/questions.yaml`.
+- **What stays.** The preset, its identifiers, the defaults of the bots, the handover and
+  every right. The interface still says Henry in the label of the frame and in the GitHub step
+  of Začínáme; it changes with the interface's own name of the kind (0207).
+
+Template revision 240.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Name the agent in the handover and render Henry's part only for Henry | The text would be exact, but the handover schema, every owner declaration and the re-pin would change for one sentence the Organization already keeps in its rules; rejected until the handover names the agent for a reason of its own |
+| Let Lazurio recognize Henry by the name of the Environment or by the account signed in to `gh` | A guess from names or live state, which this decision rejects; an Organization may also name its Henry as it likes (0250). The agent itself uses both only to find its entry in `AGENTS.md` |
+| No agent without an explicit entry in `AGENTS.md` | Safest for a new agent, but every Henry whose Organization names it nowhere would stop working after an update; rejected for the default |
+
 ## F28 — Towards people the place they work in is the Environment; a hosted one is a Remote Environment
 
 **Decided by Matěj 2026-09-29 (issue #99).** What people read calls the place

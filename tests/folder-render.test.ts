@@ -251,12 +251,12 @@ test("both locales route updates to the installed CLI", () => {
       );
     }
 });
-// Decision 0169: the Henry Environment names its GitHub identity (the
-// persona's own machine account, signed in by the responsible operator), the
-// bot team in Lazurio MausBot and the publication rule; no other preset says
-// any of it, and the others render exactly as before (their snapshots above
-// are unchanged and the template revision is the same).
-test("the Steward preset renders the persona, its bot team and the publication rule; no other preset does", () => {
+// Decisions 0169 and 0207: an Autonomous Environment names its GitHub identity
+// (the agent's own machine account, signed in by the responsible operator), its
+// bots in Lazurio MausBot, where the agent learns who it is, and the publication
+// rule of the Organization's Henry, which holds for Henry alone (0250). No other
+// preset says any of it.
+test("the Steward preset renders its agent, the agent's bots and the publication rule; no other preset does", () => {
   const steward = (locale: "cs" | "en") =>
     renderInstructions({
       preset: "hosted-organization-steward",
@@ -267,9 +267,13 @@ test("the Steward preset renders the persona, its bot team and the publication r
     });
   const en = steward("en");
   for (const line of [
-    "- Assignment: the Autonomous Environment of the Organization's Henry; responsible user `example` (GitHub id 12345).",
-    "- Identity: the own GitHub user account of the Organization's Henry, a bot account, signed in to `gh` by the responsible user, who also holds its two-factor authentication and recovery. Every tool, T3 Code and every bot acts as that account within its live GitHub rights. Never sign in the user's own account or anyone else's here.",
-    "## The bot team of the Organization's Henry",
+    "- Assignment: an Autonomous Environment of the Organization; responsible user `example` (GitHub id 12345).",
+    "- Identity: the agent's own GitHub user account, a bot account. The responsible user signs it in to `gh` and holds its two-factor authentication and recovery. Every tool, T3 Code and every bot acts as that account within its live rights. Never sign in another account here, not even the user's.",
+    "## The agent and the bots of this Environment",
+    // The handover never names the agent; an agent that is not Henry has none
+    // of Henry's powers.
+    "Act as the Organization's Henry only where it calls you that, or where it names nobody for this Environment and places Henry nowhere else.",
+    "Any other agent has none of Henry's powers: it merges, approves, releases and deploys only within a mandate the Organization recorded for it, otherwise with the explicit consent of a person who may decide that step. It only proposes a change of access and never approves one itself",
     // The assignment is the instruction (root manual/pull-request-handoff.md);
     // no `/lazurio publish` comment.
     "- The Organization's Henry publishes only a pull request a user with write access assigned to it, after an approval of its exact head and with green checks;",
@@ -278,7 +282,10 @@ test("the Steward preset renders the persona, its bot team and the publication r
     expect(en).toContain(line);
   expect(en).not.toContain("/lazurio publish");
   const cs = steward("cs");
-  expect(cs).toContain("## Tým botů Henryho Organizace");
+  expect(cs).toContain("## Agent a boti tohoto Prostředí");
+  expect(cs).toContain(
+    "Jako Henry Organizace jednej, jen když tě tak označuje, nebo když pro toto Prostředí nejmenuje nikoho a Henryho neuvádí ani jinde.",
+  );
   expect(cs).toContain(
     "- Henry Organizace publikuje jen pull request, který mu přiřadil uživatel s právem zápisu, a to po schválení přesného headu a se zelenými kontrolami;",
   );
@@ -295,10 +302,10 @@ test("the Steward preset renders the persona, its bot team and the publication r
   for (const [document, from, to] of [
     [
       en,
-      "## The bot team of the Organization's Henry",
+      "## The agent and the bots of this Environment",
       "## How work is done here",
     ],
-    [cs, "## Tým botů Henryho Organizace", "## Jak se tu pracuje"],
+    [cs, "## Agent a boti tohoto Prostředí", "## Jak se tu pracuje"],
     [manual("en"), "## Lazurio MausBot", "## How the user works with you"],
     [manual("cs"), "## Lazurio MausBot", "## Jak s tebou uživatel pracuje"],
   ] as const) {
@@ -308,6 +315,30 @@ test("the Steward preset renders the persona, its bot team and the publication r
     );
     expect(section.length).toBeGreaterThan(from.length);
     expect(section).not.toMatch(/Mašin|Machine|\bVM\b|server/);
+  }
+  // Who the agent is and what holds for any other agent stand before Henry's
+  // powers, so an agent that is not Henry never looks for its rules there.
+  for (const [document, who, other, powers, mandate] of [
+    [
+      manual("en"),
+      "### Who the agent of this Environment is",
+      "An agent other than Henry merges, approves, releases and deploys only within a mandate",
+      "### The powers of the Organization's Henry",
+      "**Before a merge.** An assignment is a mandate",
+    ],
+    [
+      manual("cs"),
+      "### Kdo je agent tohoto Prostředí",
+      "Jiný agent než Henry slučuje, schvaluje, vydává a nasazuje jen v mezích pověření",
+      "### Pravomoci Henryho Organizace",
+      "**Před merge.** Přiřazení je mandát",
+    ],
+  ] as const) {
+    const places = [who, other, powers, mandate].map((text) =>
+      document.indexOf(text),
+    );
+    expect(places[0]).toBeGreaterThan(-1);
+    expect(places).toEqual([...places].sort((left, right) => left - right));
   }
   for (const document of [en, cs])
     for (const line of document.split("\n"))
@@ -327,10 +358,10 @@ test("the Steward preset renders the persona, its bot team and the publication r
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
       // Lazurio MausBot is also an Operator client on every hosted preset;
-      // the persona's bot team and its publication rule are the Steward's.
+      // the agent's own section and Henry's publication rule are the Steward's.
       for (const marker of [
-        "## The bot team of the Organization's Henry",
-        "## Tým botů Henryho Organizace",
+        "## The agent and the bots of this Environment",
+        "## Agent a boti tohoto Prostředí",
         "/lazurio publish",
       ])
         expect(output).not.toContain(marker);

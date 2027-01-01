@@ -461,8 +461,9 @@ hosted [workspace presets](docs/workspace-presets.md): `hosted-personal` (the on
 personal VM of a user), `hosted-organization-personal` (an Organization-owned
 work VM assigned to one user), `hosted-organization-team` (an
 Organization-owned team VM shared by a Team) and `hosted-organization-steward` (the
-Automated Environment of the Organization's Henry with one responsible user,
-upstream decision 0169; proposed). `hosted-personal` follows
+Autonomous Environment of an agent the Organization entrusted with work, such as
+its Henry, with one responsible user, upstream decisions 0169 and 0207).
+`hosted-personal` follows
 `machine.kind`; between the Organization presets the handover's
 `owner.assignment` (Machines v0.12.61, copied from the reviewed owner overlay,
 never inferred) is the only selector, and a handover that carries none is chosen
