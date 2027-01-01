@@ -67,9 +67,10 @@ export type WorkspacePreset = Readonly<{
     detail: FolderProfile["detail"];
   }>;
   personalspace: "present" | "never";
-  // `persona-account`: the own machine GitHub user account of the
-  // Organization's Henry (the identifier keeps its old name), signed
-  // in by the Environment's responsible operator (decision 0169).
+  // `persona-account`: the own machine GitHub user account of the agent of an
+  // Autonomous Environment, the Organization's Henry for example (the
+  // identifier keeps its old name), signed in by the Environment's
+  // responsible operator (decisions 0169 and 0207).
   providerIdentity: "own-sign-in" | "brokered-organization" | "persona-account";
   surfaces: readonly ("launchpad" | "hosted-entry" | "mausbot")[];
   supervision: "session" | "os-service-manager";
@@ -133,11 +134,12 @@ const presets: Readonly<Record<PresetName, WorkspacePreset>> = Object.freeze({
     supervision: "os-service-manager",
     botTeam: null,
   }),
-  // Decision 0169: the Environment of the Organization's Henry (0250). An
-  // Organization work VM with one responsible operator (an Organization Owner
-  // or Organization Admin)
-  // whose GitHub identity is Henry's own account; Lazurio MausBot runs
-  // Henry's bot team as a service next to the Launchpad and T3 Code.
+  // Decisions 0169 and 0207: an Autonomous Environment. An Organization work VM
+  // with one responsible operator (an Organization Owner or Organization Admin)
+  // whose GitHub identity is the own account of the agent the Organization
+  // entrusted with work; Lazurio MausBot runs the agent's bots as a service
+  // next to the Launchpad and T3 Code. The Organization's Henry (0250) is one
+  // such agent, and the Organization's rules say which one works here.
   "hosted-organization-steward": Object.freeze({
     name: "hosted-organization-steward",
     version: presetVersion,
@@ -365,8 +367,8 @@ export function parsePresetReference(input: unknown): PresetReference {
 }
 
 // The one fact the Organization presets differ on: is the work VM assigned
-// to ONE operator, shared by a Team, the Environment of the Organization's Henry
-// with one responsible operator (decision 0169), or the services Environment
+// to ONE operator, shared by a Team, an Autonomous Environment with one
+// responsible operator (decisions 0169 and 0207), or the services Environment
 // of a server (root decision 0209)? Since Machines v0.12.61 the handover
 // states it as `owner.assignment` ({kind: "operator", github_login,
 // github_id} | {kind: "team"}, since Machines #277 {kind: "automation",
