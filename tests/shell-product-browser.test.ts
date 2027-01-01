@@ -11,7 +11,7 @@ import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 // origins (F36's addendum of 2026-12-29): one page places it as Chat does,
 // the other places `<lazurio-column-head active="automate">` exactly as
 // MausBot does. A third has the profile at the foot of Chat's panel, which
-// announces a newer Lazurio. Chrome's own requests are answered here, so the addresses are
+// says where the person is and announces a newer Lazurio. Chrome's own requests are answered here, so the addresses are
 // the real shape of an Environment's and nothing leaves the test. Skipped
 // where no Chrome is installed; `LAZURIO_TEST_CHROME` names one.
 
@@ -490,7 +490,7 @@ test.skipIf(chrome === null)(
       ),
     ).toEqual([
       true,
-      `Profil: ${account.operator.login}, Example Works · Work. Čeká nová verze: Lazurio 1.1.0`,
+      `Profil: Example Works, ada · Pracovní, přihlášený účet ada. Čeká nová verze: Lazurio 1.1.0`,
       "profile",
     ]);
     // The menu leads to the same place.
@@ -515,7 +515,7 @@ test.skipIf(chrome === null)(
     await again({ ...on, locale: "cs" });
     await until(`!card && !${dot}`);
     expect(await evaluate(described)).toBe(
-      `Profil: ${account.operator.login}, Example Works · Work`,
+      "Profil: Example Works, ada · Pracovní, přihlášený účet ada",
     );
     await evaluate("localStorage.clear()");
   },
@@ -529,35 +529,125 @@ const width = (value: number) =>
     session,
   );
 
+// The pictures are refused here, so each mark holds its letters or its icon.
+const lines = (of: string) =>
+  `((at) => [[...at.querySelectorAll(".profile-words > span")].map(line => line.textContent), at.querySelector(".avatar").textContent, at.querySelector(".avatar svg") !== null, at.querySelector(".org-badge")?.textContent ?? null])(profile.querySelector(${JSON.stringify(of)}))`;
+
 test.skipIf(chrome === null)(
-  "the profile says whose the Environment is, on the row and in its menu; a personal one is nobody's",
+  "the foot says where the person is, the Organization first, and its menu who is signed in",
   async () => {
-    const seen = `[".profile", ".profile-head"].map(of => profile.querySelector(of)).map(at => [at.querySelector(".profile-where").textContent, at.querySelector(".org-badge")?.textContent ?? null])`;
-    const label = `profile.querySelector(".profile").getAttribute("aria-label")`;
-    await visit(foot);
-    // The picture is refused here, so the badge holds the Organization's letter.
-    await until(`profile.querySelector(".org-badge")?.textContent`);
-    expect(await evaluate(`[${seen}, ${label}]`)).toEqual([
+    const [personal, team] = account.environments;
+    if (personal === undefined || team === undefined)
+      throw new Error("Missing fixtures");
+    const { name: _, ...unnamed } = own;
+    const someone = {
+      ...unnamed,
+      assignee: "eda-example",
+      assigneeName: "Eda Example",
+    };
+    const cases = [
+      [own, ["Example Works", "ada · Work"], "A", false, "E"],
       [
-        ["Example Works · Work", "E"],
-        ["Example Works · Work", "E"],
+        { ...own, name: "Development", assigneeName: "Ada Example" },
+        ["Example Works", "Development · Work"],
+        "A",
+        false,
+        "E",
       ],
-      "Profile: ada, Example Works · Work",
-    ]);
-    const personal = account.environments[0];
-    await visit(foot, {
-      ...on,
-      current: personal?.id,
-      environments: [personal],
-    });
-    await until(`profile.querySelector(".profile-where")`);
-    expect(await evaluate(`[${seen}, ${label}]`)).toEqual([
+      // An Admin in a colleague's Environment sees whose it is.
+      [someone, ["Example Works", "Eda Example · Work"], "EE", false, "E"],
+      [team, ["Example Works", "Team Sales"], "", true, "E"],
       [
-        ["Ada personal", null],
-        ["Ada personal", null],
+        { ...own, kind: "automated", name: "Operations", assignee: null },
+        ["Example Works", "Operations · Work"],
+        "",
+        true,
+        "E",
       ],
-      "Profile: ada, Ada personal",
-    ]);
+      [personal, ["Ada personal", "Personal Environment"], "A", false, null],
+      [
+        { ...personal, name: "Personal" },
+        ["ada", "Personal Environment"],
+        "A",
+        false,
+        null,
+      ],
+    ] as const;
+    for (const [environment, place, letters, drawn, badge] of cases) {
+      const name =
+        "assigneeName" in environment ? environment.assigneeName : undefined;
+      await visit(foot, {
+        ...on,
+        current: environment.id,
+        environments: [environment],
+      });
+      await until(
+        `profile.querySelector(".profile") && ![...profile.querySelectorAll(".profile img, .profile-menu img")].length`,
+      );
+      const seen = [[...place], letters, drawn, badge];
+      expect(await evaluate(lines(".profile"))).toEqual(seen);
+      expect(await evaluate(lines(".profile-head"))).toEqual(seen);
+      expect(await evaluate(described)).toBe(
+        `Profile: ${place.join(", ")}, signed in as ada`,
+      );
+      expect(await evaluate(lines(".profile-account"))).toEqual([
+        name === "Ada Example" ? [name, "@ada"] : ["ada"],
+        "A",
+        false,
+        null,
+      ]);
+    }
+  },
+  60_000,
+);
+
+test.skipIf(chrome === null)(
+  "the head of the menu changes the Environment, by a press and by the keyboard, and the account stands by the sign-out",
+  async () => {
+    try {
+      for (const value of [390, 1440]) {
+        await width(value);
+        await visit(foot, { ...on, signOut: "/gateway/sign-out" });
+        await until(`profile?.querySelector(".profile")`);
+        await click(`profile.querySelector(".profile")`);
+        await until(`profile.querySelector(".profile-menu").open`);
+        expect(
+          await evaluate(
+            `[...profile.querySelectorAll(".profile-menu :is(a, button, .profile-account)")].map(of => of.getAttribute("aria-label") ?? of.textContent)`,
+          ),
+        ).toEqual([
+          "Switch Environment: Example Works, ada · Work",
+          "Settings",
+          "Aada",
+          "Account settings",
+          "Sign out",
+        ]);
+        // On a phone the menu slides in.
+        await evaluate(
+          `Promise.all(profile.querySelector(".profile-menu").getAnimations().map(of => of.finished)).then(() => 0)`,
+        );
+        // The head fills the menu from edge to edge and nothing overflows it.
+        expect(
+          await evaluate(
+            `(([menu, head]) => [head.getBoundingClientRect().width === menu.clientWidth, menu.scrollWidth <= menu.clientWidth, head.scrollWidth <= head.clientWidth])([".profile-menu", ".profile-head"].map(of => profile.querySelector(of)))`,
+          ),
+        ).toEqual([true, true, true]);
+        if (value === 390)
+          await click(`profile.querySelector(".profile-head")`);
+        else {
+          expect(await evaluate("profile.activeElement.className")).toBe(
+            "profile-head",
+          );
+          await press("Enter", "Enter", "\r");
+        }
+        await until(`profile.querySelector(".switcher-dialog").open`);
+        expect(
+          await evaluate(`profile.querySelector(".profile-menu").open`),
+        ).toBe(false);
+      }
+    } finally {
+      await cdp.send("Emulation.clearDeviceMetricsOverride", {}, session);
+    }
   },
   60_000,
 );

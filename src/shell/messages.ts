@@ -28,7 +28,11 @@ export type ShellCopy = Readonly<{
   files: string;
   integrations: string;
   profile: string;
-  environments: string;
+  /** The head of the profile's menu, which opens the list of Environments,
+   * and who is signed in, both for a screen reader (F36's addendum of
+   * 2027-01-01). */
+  switchEnvironment: string;
+  signedInAs: string;
   /** A newer Lazurio of the Environment (F36's addendum of 2026-12-29): what
    * a press on the notice does, what puts it away, and what its dot at the
    * profile says. */
@@ -189,7 +193,8 @@ const en: ShellCopy = {
   files: "Files",
   integrations: "Integrations",
   profile: "Profile",
-  environments: "Organizations and Environments",
+  switchEnvironment: "Switch Environment",
+  signedInAs: "signed in as {login}",
   updateOpen: "See the update",
   updateLater: "Later",
   updateWaits: "A new version is waiting: Lazurio {version}",
@@ -288,7 +293,8 @@ const cs: ShellCopy = {
   files: "Soubory",
   integrations: "Napojení",
   profile: "Profil",
-  environments: "Organizace a Prostředí",
+  switchEnvironment: "Přepnout Prostředí",
+  signedInAs: "přihlášený účet {login}",
   updateOpen: "Zobrazit aktualizaci",
   updateLater: "Později",
   updateWaits: "Čeká nová verze: Lazurio {version}",
