@@ -227,6 +227,11 @@ export type IntegrationsOverview = Readonly<{
     source: ComposioPolicy["source"];
     /** Installed, signed in and on for agents here. */
     ready: boolean;
+    /** Only where the CLI holds a key Composio refuses, so it expired or was
+     * revoked (`sources.composio` is `signed-out`; #1946): `renew` is where
+     * the person signs in again, null where no browser reaches the
+     * Launchpad. Their apps stay connected at Composio. */
+    signIn?: Readonly<{ state: "lapsed"; renew: string | null }>;
     /** Whether "Odpojit" removes a Composio account here: the CLI removes
      * one without a prompt (`connections remove --yes`). */
     disconnect: boolean;
@@ -300,6 +305,8 @@ export type MergeInput = Readonly<{
   policy: ComposioPolicy;
   /** Composio installed, signed in and on for agents. */
   composioReady: boolean;
+  /** The CLI holds a key Composio refuses (`ToolSignIn.lapsed`). */
+  composioLapsed?: boolean;
   /** The organization of the person's Composio sign-in (`current_org_name`
    * of `composio whoami`, read by the sign-in probe of Settings → Tools);
    * null where it is not known. */
@@ -691,6 +698,15 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
       allowed: policy.allowed,
       source: policy.source,
       ready: input.composioReady,
+      ...(policy.allowed && input.composioLapsed === true
+        ? {
+            signIn: Object.freeze({
+              state: "lapsed" as const,
+              renew:
+                input.origin === null ? null : `${input.origin}/settings/tools`,
+            }),
+          }
+        : {}),
       disconnect: composioUsable && input.composioDisconnect === true,
       // Not where the CLI already removes without a prompt: an earlier
       // Lazurio build has what the line promises, so only Settings → Tools

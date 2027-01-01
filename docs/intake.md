@@ -44,10 +44,11 @@ one write, and that write is the moment of the switch. Cut off before it, the ne
 start makes it again; after it the old file is never read. An old record that
 cannot be read stops the service with the reason.
 
-What the old intake had handed over and nobody finished is tried again as the
-next attempt, by the rules below. **Open:** a run of the old server that is moved
-to Bots together with its data and goes on there is not yet known to this intake.
-The move of the data (LZD-0104, B6) must end such runs or hand them over.
+What the old intake had handed over goes on in Lazurio Bots after the move of the
+data: Bots starts an interrupted run again by itself and lists it under the id it
+was given, so this intake follows it as its own and hands nothing over twice. A
+run Bots does not know, because it ended before, counts as an attempt and is tried
+again by the rules below.
 
 ## Settings
 

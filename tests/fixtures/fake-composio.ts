@@ -63,10 +63,20 @@ const log = (text: string) => process.stderr.write(`${text}\n`);
 function end(code: number): never {
   process.exit(code);
 }
+// Without a terminal the CLI says nothing where no key is stored (0.4.3).
 function requireAuth() {
-  if (state.signedIn) return;
-  log("You are not logged in yet. Please run `composio login`.");
-  end(0);
+  if (!state.signedIn) end(0);
+}
+// A command that asks Composio with a key it does not accept.
+function requireKey() {
+  requireAuth();
+  if (state.key === undefined) return;
+  log(
+    state.key === "refused"
+      ? '💥  services/HttpServerError  • \nCaused by: 401 {"error":{"message":"Invalid or revoked user API key","code":2113,"slug":"UserApiKey_Unauthorized","status":401}}'
+      : "💥  services/HttpServerError  • \nCaused by: Unable to connect. Is the computer able to access the url?",
+  );
+  end(1);
 }
 function option(name: string): string | undefined {
   const index = args.indexOf(name);
@@ -139,10 +149,9 @@ if (command === "--version") {
 // state's directory, holding its key). `pollScale` shortens that schedule
 // for a test.
 if (command === "login" && args.includes("--no-wait")) {
-  if (state.signedIn) {
-    log("You're already logged in!");
-    end(0);
-  }
+  // Any stored key counts as signed in, and without a terminal the CLI
+  // says nothing.
+  if (state.signedIn) end(0);
   state.pendingLogin = `PENDING${String(state.next++).padStart(6, "0")}`;
   save();
   const url = `https://dashboard.composio.dev/?cliKey=${state.pendingLogin}`;
@@ -195,8 +204,28 @@ if (command === "login" && args.includes("--poll")) {
   end(1);
 }
 
+// Forgets the key here; the person's accounts stay at Composio.
+if (command === "logout") {
+  state.signedIn = false;
+  delete state.key;
+  save();
+  end(0);
+}
+
 if (command === "whoami") {
   requireAuth();
+  // The CLI swallows why it has no account: exit 0 and no email.
+  if (state.key !== undefined) {
+    console.log(
+      JSON.stringify({
+        account_type: "human",
+        email: null,
+        current_org_name: null,
+        enhanced_controls_enabled: null,
+      }),
+    );
+    end(0);
+  }
   const organization =
     state.organization === undefined ? "First" : state.organization;
   console.log(
@@ -216,7 +245,7 @@ if (command === "whoami") {
 // `created_at` is printed where the state gives it, as Lazurio's build does
 // from 0.4.3-lazurio.3 on.
 if (command === "orgs" && sub === "list") {
-  requireAuth();
+  requireKey();
   log("composio dev orgs list");
   const current =
     state.organization === undefined ? "First" : state.organization;
@@ -256,7 +285,7 @@ if (command === "orgs" && sub === "switch") {
 }
 
 if (command === "connections" && sub === "list") {
-  requireAuth();
+  requireKey();
   const toolkit = option("--toolkit");
   const listed = state.accounts.filter(
     (account) => toolkit === undefined || account.toolkit === toolkit,

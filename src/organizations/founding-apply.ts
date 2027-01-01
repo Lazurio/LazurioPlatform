@@ -21,6 +21,7 @@ import { parseModuleManifest } from "../modules/manifest";
 import { runtimeOwner } from "../modules/scaffold";
 import { githubRemoteCoordinate } from "../providers/git-checkout";
 import { parseUniqueJson } from "../providers/unique-json";
+import { embeddedIdentity } from "../update/identity";
 import {
   body,
   type FoundingHost,
@@ -561,12 +562,12 @@ function rootContent(
 ): Part {
   const repository = plan.repositories[0]?.repository as string;
   const manifest = organizationDocumentFiles.canonical;
-  const template = plan.repositories[0]?.template;
   const start: Start = {
     repository,
     branch: "main",
     base: null,
-    message: `Found the Organization from ${template?.repository} ${template?.tag} (${template?.commit})`,
+    // The version is that of the template too.
+    message: `Found the Organization with Lazurio ${embeddedIdentity().version}`,
     prepare: async (directory) => {
       const { id } = record(await at(`repos/${repository}`));
       if (typeof id !== "number") return reasonOf(unknown);
@@ -694,32 +695,36 @@ function starting(
         const wanted = await git.tree(directory);
         const started = await startedWith(start, at);
         if (wanted === null || started === undefined) return unknown;
-        return started.includes(wanted)
+        return started.some(({ tree }) => tree === wanted)
           ? present
-          : other(`${repository} does not start with the content of this plan`);
+          : other(
+              `${repository} does not start with the content of this plan but with ${started.map(({ message }) => JSON.stringify(String(message).split("\n")[0])).join(", ")}. If another version of Lazurio began this founding, finish it with that one`,
+            );
       }),
   };
 }
 
-/** The trees of the commits that stand right on the base of `start`: the one
- * a founding made, and any a person branched there. */
+/** The commits that stand right on the base of `start`: the one a founding
+ * made, and any a person branched there. */
 async function startedWith(
   { repository, branch, base }: Start,
   at: (path: string) => Promise<unknown>,
-): Promise<unknown[] | undefined> {
-  const trees: unknown[] = [];
+): Promise<{ tree: unknown; message: unknown }[] | undefined> {
+  const started: { tree: unknown; message: unknown }[] = [];
   for (let page = 1; page <= 50; page += 1) {
     const commits = await at(
       `repos/${repository}/commits?sha=${branch}&per_page=30&page=${page}`,
     );
     if (!Array.isArray(commits)) return undefined;
-    for (const commit of commits.map(record)) {
-      if (commit.sha === base) return trees;
-      const parents = list(commit.parents).map((parent) => record(parent).sha);
-      if (base === null ? parents.length === 0 : parents.includes(base))
-        trees.push(record(record(commit.commit).tree).sha);
+    for (const entry of commits.map(record)) {
+      if (entry.sha === base) return started;
+      const parents = list(entry.parents).map((parent) => record(parent).sha);
+      if (base === null ? parents.length === 0 : parents.includes(base)) {
+        const { tree, message } = record(entry.commit);
+        started.push({ tree: record(tree).sha, message });
+      }
     }
-    if (commits.length === 0) return base === null ? trees : undefined;
+    if (commits.length === 0) return base === null ? started : undefined;
   }
   return undefined;
 }

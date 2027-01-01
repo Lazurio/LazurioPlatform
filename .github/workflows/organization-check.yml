@@ -1,6 +1,6 @@
 name: Organization root check
 
-# The one check of a GEN4 Organization root and of its template
+# The one check of a GEN4 Organization root
 # (docs/organization-root-standard.md "CI"). The root's own
 # .github/workflows/check.yml calls it on every pull request and push to main;
 # it takes no input and no secret. It installs one exact released Lazurio,
@@ -21,9 +21,6 @@ jobs:
       # The release every Organization is checked with. A new one is a pull
       # request here; it must be a published release that has the check.
       LAZURIO_VERSION: v0.1.43-rc.2
-      # TemplatesRozjedeme-ai/OrganizationTemplate_GEN4, by GitHub's ID, which
-      # a repository created from it never has.
-      TEMPLATE_REPOSITORY_ID: "1467800861"
     steps:
       # The caller's repository at the revision of its event.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -42,8 +39,6 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Check the Organization root
-        env:
-          REPOSITORY_ID: ${{ github.repository_id }}
         run: |
           answer="$RUNNER_TEMP/organization-check.json"
           status=0
@@ -55,7 +50,7 @@ jobs:
           if ! jq -e '(.findings | type == "array") and all(.findings[];
               (.severity == "error" or .severity == "warning") and
               all(.code, .path, .message; type == "string"))' "$answer" > /dev/null; then
-            echo "::error title=organization_check_no_findings::Lazurio $LAZURIO_VERSION gave no findings (exit status $status). The check needs a root whose root_repository.locator ends in _GEN4, or the template, and a release that has it."
+            echo "::error title=organization_check_no_findings::Lazurio $LAZURIO_VERSION gave no findings (exit status $status). The check needs a root whose root_repository.locator ends in _GEN4, and a release that has it."
             exit 1
           fi
           jq -r '
@@ -74,14 +69,11 @@ jobs:
             end
           ' "$answer" >> "$GITHUB_STEP_SUMMARY"
 
-          # Only the template repository may hold a template, and nothing else.
-          expected=organization
-          if [[ "$REPOSITORY_ID" == "$TEMPLATE_REPOSITORY_ID" ]]; then
-            expected=template
-          fi
+          # The Lazurio installed above may still pass a template. This goes
+          # once LAZURIO_VERSION is one that refuses it.
           kind=$(jq -r '.kind | strings' lazurio.organization.json 2> /dev/null || true)
-          if [[ -n "$kind" && "$kind" != "$expected" ]]; then
-            echo "::error file=lazurio.organization.json,title=organization_kind_mismatch::/kind: This repository must hold kind $expected."
+          if [[ -n "$kind" && "$kind" != organization ]]; then
+            echo "::error file=lazurio.organization.json,title=organization_kind_mismatch::/kind: This repository must hold kind organization."
             exit 1
           fi
           exit "$status"

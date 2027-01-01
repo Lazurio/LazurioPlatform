@@ -16,6 +16,7 @@ import {
   toolOffered,
 } from "../tools/catalog";
 import { quoteToolNote } from "../tools/note";
+import { inProduct, runsBots } from "./bots";
 import {
   assignedEnvironments,
   isServerServices,
@@ -850,10 +851,20 @@ function botTeamSection(
       cs: "- Kdo je agent tohoto Prostředí a co smí, určuje `AGENTS.md` Organizace. Jako Henry Organizace jednej, jen když tě tak označuje. Když o tobě nic neříká, Henry nejsi; řekni odpovědnému uživateli, že zápis chybí. Jiný agent Henryho pravomoci nemá: slučuje, schvaluje, vydává a nasazuje jen v mezích pověření, které má od Organizace zapsané, jinak s výslovným souhlasem člověka, který o tom kroku smí rozhodnout. Změnu přístupu jen navrhuje a nikdy ji sám neschvaluje (decisions 0207 a 0250).",
       en: "- The Organization's `AGENTS.md` says who the agent of this Environment is and what it may do. Act as the Organization's Henry only where it calls you that. Where it says nothing about you, you are not Henry; tell the responsible user that the entry is missing. Any other agent has none of Henry's powers: it merges, approves, releases and deploys only within a mandate the Organization recorded for it, otherwise with the explicit consent of a person who may decide that step. It only proposes a change of access and never approves one itself (decisions 0207 and 0250).",
     }),
-    pick({
-      cs: "- Boty agenta provozuje Lazurio MausBot, služba a webová aplikace vedle T3 Code. Noví boti začínají v tomto Folderu a řídí se stejnou kaskádou AGENTS.md, plány Mission Controlu a worktrees jako agenti v T3 Code (decision 0169).",
-      en: "- Lazurio MausBot, a service and web application next to T3 Code, runs the agent's bots. New bots start in this Folder and follow the same AGENTS.md cascade, Mission Control plans and worktrees as agents in T3 Code (decision 0169).",
-    }),
+    pick(
+      inProduct(machine, {
+        cs: "- Boty agenta provozuje Lazurio MausBot, služba a webová aplikace vedle T3 Code. Noví boti začínají v tomto Folderu a řídí se stejnou kaskádou AGENTS.md, plány Mission Controlu a worktrees jako agenti v T3 Code (decision 0169).",
+        en: "- Lazurio MausBot, a service and web application next to T3 Code, runs the agent's bots. New bots start in this Folder and follow the same AGENTS.md cascade, Mission Control plans and worktrees as agents in T3 Code (decision 0169).",
+      }),
+    ),
+    ...(runsBots(machine)
+      ? [
+          pick({
+            cs: "- Hlavní bot je Koordinátor: ví, na čem ostatní boti pracují, předává jim práci a hlídá ji do konce. Práci z GitHubu dostává leader týmu přímo (decision 0268).",
+            en: "- The main bot is the Coordinator: it knows what the other bots work on, hands them work and watches it to the end. Work from GitHub goes straight to the team leader (decision 0268).",
+          }),
+        ]
+      : []),
     pick({
       cs: `- Podle výchozího nastavení presetu sleduje napojení na GitHub pull requesty Organizace \`${organization}\` bez modelu a leaderovi týmu předá jen skutečnou práci: review nového headu pull requestu v Ready, nebo publikaci. Repozitáře infra a productionspace Organizace vynechává; hranicí jsou tak jako tak práva účtu agenta. Konfiguraci uvádí \`manual/this-machine.md\`.`,
       en: `- By the preset's defaults, its GitHub intake watches pull requests of Organization \`${organization}\` without a model and hands the team leader only real work: a review on a new head of a ready pull request, or a publication. It leaves out the Organization's infra and productionspace repositories; the rights of the agent's account are the limit either way. \`manual/this-machine.md\` lists the configuration.`,

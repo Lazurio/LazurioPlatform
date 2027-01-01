@@ -7,7 +7,6 @@ import {
   type MarketplaceOffer,
 } from "../../src/launchpad/marketplace";
 import type { FoundingApplyHost } from "../../src/organizations/founding-apply";
-import { rootTemplate } from "../../src/organizations/founding-plan";
 import {
   contentHost,
   remoteRepository,
@@ -20,79 +19,11 @@ import {
 } from "./owned-files";
 import { runChild } from "./run-child";
 
-// What a founding reads and writes, without a network: the published root
-// template and the offered app templates as a table of GET answers, and a
-// GitHub that keeps what a founding writes. Fictional names only.
+// What a founding reads and writes, without a network: the releases of the
+// offered app templates as a table of GET answers, and a GitHub that keeps what a founding writes. Fictional names only.
 
 const sha1 = (text: string) => createHash("sha1").update(text).digest("hex");
-export const blobId = (text: string) =>
-  sha1(`blob ${Buffer.byteLength(text)}\0${text}`);
 export const commitOf = (name: string) => sha1(`commit of ${name}`);
-
-const slot = (path: string, slug: string, more = {}) => ({
-  path,
-  slug,
-  category: "planning",
-  default_access: "expected",
-  required_roles: ["*"],
-  source_of_truth: "git-native",
-  status: "planned_slot",
-  ...more,
-});
-
-/** The root template as its release ships it. */
-export const template = (): Record<string, string> => ({
-  ".github/CODEOWNERS": "# Nahraďte příklad týmem.\n# * @organizace/tym\n",
-  ".gitignore": "/workspace/\n/mission-control/\n",
-  "AGENTS.md":
-    "# [Název Organizace]\n\n[Co děláme\na pro koho.]\n\n## Hranice práce\n\n- [Které údaje kam patří.]\n",
-  "CLAUDE.md": "@AGENTS.md\n",
-  "README.md":
-    "# [Název Organizace]\n\nViz [pravidla](AGENTS.md).\n\n## Po založení\n\nTento oddíl smažte.\n\n1. **Název.** Nahraďte.\n",
-  "lazurio.organization.json": JSON.stringify({
-    schema_version: "lazurio.organization.v1",
-    kind: "template",
-    organization: {
-      slug: "vyplnit-github-login",
-      display_name: "<VYPLNIT_NAZEV_ORGANIZACE>",
-      forge_binding: {
-        forge: "github",
-        locator: "vyplnit-github-login",
-        binding_state: "unverified",
-      },
-      metadata: {},
-    },
-    root_repository: {
-      forge: "github",
-      locator: "vyplnit-github-login/vyplnit-github-login_GEN4",
-      default_branch: "main",
-      binding_state: "unverified",
-    },
-    manifests: { modules: "modules.manifest.json" },
-    teams: [
-      {
-        slug: "workspace",
-        display_name: "<VYPLNIT_DEFAULT_TEAM_NAME>",
-        default: true,
-      },
-    ],
-  }),
-  "modules.manifest.json": JSON.stringify({
-    company: "vyplnit-github-login",
-    github_org: "vyplnit-github-login",
-    module_slots: [
-      slot("workspace/knowledgebase", "knowledgebase", {
-        teams: ["workspace"],
-      }),
-      slot("infra", "infra", { default_access: "restricted" }),
-      slot("mission-control", "mission-control"),
-      slot("mission-control/db", "mission-control-data", {
-        source_of_truth: "repository-db:v3",
-      }),
-      slot("design-system", "design-system"),
-    ],
-  }),
-});
 
 const offer = (
   module: string,
@@ -150,40 +81,14 @@ export const release = (
     object: { type: "commit", sha: commit },
   },
 });
-export const root = `repositories/${rootTemplate.id}`;
-export const rootCommit = commitOf("root");
-
-export function templates(files = template()): Answers {
-  const published = release(root, "v0.9.0", rootCommit);
-  return {
-    ...published,
-    [`${root}/releases/latest`]: published[`${root}/releases/tags/v0.9.0`],
-    [`${root}/git/trees/${rootCommit}?recursive=1`]: {
-      truncated: false,
-      tree: [
-        { path: ".github", mode: "040000", type: "tree", sha: sha1("tree") },
-        ...Object.entries(files).map(([path, text]) => ({
-          path,
-          mode: "100644",
-          type: "blob",
-          sha: blobId(text),
-        })),
-      ],
-    },
-    ...Object.fromEntries(
-      Object.values(files).map((text) => [
-        `${root}/git/blobs/${blobId(text)}`,
-        { encoding: "base64", content: Buffer.from(text).toString("base64") },
-      ]),
+/** The offered app templates' releases as GET answers. */
+export const releases = (): Answers =>
+  Object.assign(
+    {},
+    ...registry().offers.map(({ module, repository }) =>
+      release(`repos/${repository}`, "v1.2.3", commitOf(module)),
     ),
-    ...Object.assign(
-      {},
-      ...registry().offers.map(({ module, repository }) =>
-        release(`repos/${repository}`, "v1.2.3", commitOf(module)),
-      ),
-    ),
-  };
-}
+  );
 
 /** The offered app templates as real repositories, their release one commit
  * behind `main`, and the registry and GET answers that name it. */
@@ -248,7 +153,6 @@ export async function appTemplates(world: World) {
   }
   const catalog: MarketplaceCatalog = { ...registry(), offers };
   const table: Answers = {
-    ...templates(),
     ...Object.assign(
       {},
       ...offers.map(({ repository, release: { tag, commit } }) =>
@@ -383,17 +287,18 @@ export function foundingGitHub(
     if (page !== undefined) {
       const log = await git(
         name,
-        ...["log", String(branch), "--format=%H %T %P", "--max-count=30"],
+        ...["log", String(branch), "--format=%H %T %P%x09%s", "--max-count=30"],
         `--skip=${(Number(page) - 1) * 30}`,
       );
       return log.stdout
         .split("\n")
         .filter((line) => line !== "")
         .map((line) => {
-          const [sha, tree, ...parents] = line.trim().split(" ");
+          const [ids = "", message] = line.split("\t");
+          const [sha, tree, ...parents] = ids.trim().split(" ");
           return {
             sha,
-            commit: { tree: { sha: tree } },
+            commit: { tree: { sha: tree }, message },
             parents: parents.map((parent) => ({ sha: parent })),
           };
         });

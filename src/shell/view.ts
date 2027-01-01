@@ -698,6 +698,100 @@ export type IdentityLook = Readonly<{
   who: string;
 }>;
 
+// The kind's own words, in both languages: a personal Environment named by
+// nothing else has no name of its own.
+const defaultPersonalNames = new Set(
+  (["cs", "en"] as const).flatMap((locale) => {
+    const { names, kinds, kindLabels } = shellMessages(locale);
+    return [names.personal, kinds.personal, kindLabels.personal].map(folded);
+  }),
+);
+
+/** Where the person is, for the foot of Chat's panel and the head of its menu
+ * (F36's addendum of 2027-01-01): the Organization first, under it what the
+ * Environment is called and its kind, and a mark of whose it is. Who is signed
+ * in is no part of it. A personal Environment is led by its own name, else by
+ * its person. */
+export type PanelPlace = Readonly<{
+  title: string;
+  detail: string | null;
+  /** `account`: the picture of the person signed in. */
+  mark:
+    | Readonly<{ kind: "account" }>
+    | Readonly<{ kind: "person"; avatar: string; initials: string }>
+    | Readonly<{
+        kind: "icon";
+        icon: (typeof kindIcons)[keyof typeof kindIcons] | "building";
+      }>;
+  organization?: OrganizationBadge;
+}>;
+
+export function panelPlace(
+  shell: Shell,
+  environment: ShellEnvironment,
+  copy: ShellCopy,
+): PanelPlace {
+  const { kind } = environment;
+  const owner = environmentOwner(environment);
+  const viewer = shell.operator.login;
+  const mark: PanelPlace["mark"] =
+    kind === "personal" ||
+    (owner !== null && owner.login.toLowerCase() === viewer?.toLowerCase())
+      ? { kind: "account" }
+      : owner !== null
+        ? {
+            kind: "person",
+            avatar: githubPhoto(owner.login),
+            initials: initialsOf(owner.name ?? owner.login).slice(0, 2),
+          }
+        : // Work that belongs to no person is the Organization's.
+          {
+            kind: "icon",
+            icon: kind === "work" ? "building" : kindIcons[kind],
+          };
+  const organization = environmentOrganization(shell, environment);
+  if (organization === undefined) {
+    const given = environment.name ?? environment.label;
+    const title =
+      kind !== "personal"
+        ? environmentName(environment, copy)
+        : given !== null && !defaultPersonalNames.has(folded(given))
+          ? given
+          : (viewer ?? copy.kindLabels.personal);
+    const label = copy.kindLabels[kind];
+    return { title, detail: saysKind(title, label) ? null : label, mark };
+  }
+  const name =
+    owner === null ? environmentName(environment, copy) : ownerTitle(owner);
+  return {
+    title: organization.name,
+    detail: saysKind(name, copy.kinds[kind])
+      ? name
+      : `${name} · ${copy.kinds[kind]}`,
+    mark,
+    organization: organizationBadge(organization),
+  };
+}
+
+/** The person signed in, for the panel's menu: their name where one of their
+ * own Environments gives it, else their login alone. The documents carry no
+ * e-mail. */
+export function panelAccount(
+  shell: Shell,
+  copy: ShellCopy,
+): Readonly<{ title: string; detail: string | null }> {
+  const { login } = shell.operator;
+  if (login === null) return { title: copy.account, detail: null };
+  const name = shell.environments.find(
+    (environment) =>
+      environment.assigneeName !== undefined &&
+      environment.assignee?.toLowerCase() === login.toLowerCase(),
+  )?.assigneeName;
+  return name === undefined
+    ? { title: login, detail: null }
+    : { title: name, detail: `@${login}` };
+}
+
 /** How the shell names one Environment wherever it shows it (F39's addendum
  * of 2026-10-12): the column head's picker, `<lazurio-environment>`, and the
  * bar and title of the Environment browser's view. */

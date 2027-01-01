@@ -330,8 +330,10 @@ export const toolCatalog: readonly ToolEntry[] = Object.freeze([
     // (Composio's own from Composio's CLI, a newer one of the fork from the
     // build), not the pinned one, and the CLI's skill for Claude Code.
     updater: { kind: "curated" },
-    // `composio whoami` prints one JSON object line when signed in and "You
-    // are not logged in" otherwise, with exit code 0 either way.
+    // `composio whoami` exits 0 whatever it finds: one JSON object line with
+    // the email when signed in, and without it where its key is refused or
+    // Composio was not reached, which `composioSignIn` tells apart; with no
+    // key nothing, or "You are not logged in" on a terminal.
     signInProbe: {
       argv: ["whoami"],
       account: {

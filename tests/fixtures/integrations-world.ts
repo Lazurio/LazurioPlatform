@@ -45,6 +45,10 @@ export type FakeAccount = {
 
 export type FakeComposioState = {
   signedIn: boolean;
+  /** Composio does not accept the stored key: it `refused` it, or the CLI
+   * does not reach Composio (`offline`). Only what the CLI prints for
+   * `orgs list` tells the two apart. */
+  key?: "refused" | "offline";
   removeYes: boolean;
   /** Lazurio's build (decision F42, addendum (3)): `connections list`
    * prints every account's id, its alias (null for none) and its

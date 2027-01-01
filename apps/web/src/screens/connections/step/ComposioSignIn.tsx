@@ -22,7 +22,13 @@ const composioDashboard = "https://dashboard.composio.dev";
 type Shown =
   | Readonly<{ kind: "reading" | "installing" | "organization" | "off" }>
   /** `url` is there once Composio gave its address. */
-  | Readonly<{ kind: "sign-in"; url: string | null; shared: boolean }>
+  | Readonly<{
+      kind: "sign-in";
+      url: string | null;
+      shared: boolean;
+      /** The sign-in there was is no longer valid. */
+      again: boolean;
+    }>
   | Readonly<{ kind: "trouble"; why: ComposioTrouble }>
   | Readonly<{ kind: "standing"; standing: ComposioStanding }>;
 
@@ -52,13 +58,16 @@ export function ComposioSignIn({
     const trouble = (why: ComposioTrouble) => show({ kind: "trouble", why });
 
     /** Whether the person is signed in; what it is otherwise is shown. */
-    const signIn = async (shared: boolean): Promise<boolean> => {
-      show({ kind: "sign-in", url: null, shared });
+    const signIn = async (
+      shared: boolean,
+      again: boolean,
+    ): Promise<boolean> => {
+      show({ kind: "sign-in", url: null, shared, again });
       const end = await followLogin(
         { tool: "composio" },
         ({ challenge }) => {
           if (challenge?.kind === "url")
-            show({ kind: "sign-in", url: challenge.url, shared });
+            show({ kind: "sign-in", url: challenge.url, shared, again });
         },
         () => over,
       );
@@ -87,7 +96,11 @@ export function ComposioSignIn({
         if (failed !== null) return trouble(failed);
       }
       if (over) return;
-      if (start.kind !== "signed-in" && !(await signIn(start.shared))) return;
+      if (
+        start.kind !== "signed-in" &&
+        !(await signIn(start.shared, start.kind === "sign-in" && start.again))
+      )
+        return;
       show({ kind: "organization" });
       // Creating or renaming it is done in Composio; this waits for it.
       for (let attempt = 0; !over; attempt++) {
@@ -133,6 +146,11 @@ export function ComposioSignIn({
     case "sign-in":
       return (
         <>
+          {shown.again ? (
+            <p>
+              {gt`Your sign-in to Composio is no longer valid. Sign in again with the same account; the apps you connected there stay connected.`}
+            </p>
+          ) : null}
           <p>
             {app === null
               ? gt`Composio is a service of another company that joins Lazurio with further apps. Sign in to it in a new tab; this page then goes on by itself.`
@@ -184,6 +202,8 @@ export function ComposioSignIn({
         return gt`Composio is being prepared in this Environment already. Try again in a moment.`;
       case "expired":
         return gt`The sign-in to Composio expired before it was finished.`;
+      case "unchecked":
+        return gt`Composio could not be reached to check the sign-in stored here, so nothing was changed. Try again in a moment.`;
       case "over":
         return gt`This sign-in to Composio no longer runs. A newer one may have replaced it.`;
       case "failed":

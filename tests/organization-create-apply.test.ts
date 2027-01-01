@@ -524,10 +524,42 @@ test("content an earlier run could not compare is compared before it counts", as
     for (const _ of [1, 2])
       expect((await founding.apply()).stopped).toEqual({
         part: expect.stringMatching(new RegExp(`^Content of .*${name}\\b`)),
-        reason: expect.stringContaining("does not start with the content"),
+        reason: expect.stringContaining(
+          'does not start with the content of this plan but with "Incomplete"',
+        ),
       });
     expect(founding.state.writes.length).toBe(writes);
   }
+});
+
+test("a root from another Lazurio's template is the same to --check, and only that Lazurio finishes its founding", async () => {
+  const founding = await begin("team");
+  const { login, host, state } = founding;
+  const { git } = host;
+  const other = "Found the Organization with Lazurio 0.1.99";
+  const commitAll: typeof git.commitAll = async (
+    directory,
+    message,
+    ...more
+  ) => {
+    if (!message.startsWith("Found the Organization"))
+      return git.commitAll(directory, message, ...more);
+    await writeFile(join(directory, "README.md"), "# Another template\n");
+    return git.commitAll(directory, other, ...more);
+  };
+  Object.assign(host, { git: { ...git, commitAll } });
+  expect((await founding.apply()).status).toBe("founded");
+  Object.assign(host, { git });
+  expect(await checkOrganizationFounding(login, host)).toMatchObject({
+    status: "same",
+    differs: [],
+  });
+  const writes = state.writes.length;
+  const { stopped } = await founding.apply();
+  expect(stopped?.reason).toContain(
+    `but with "${other}". If another version of Lazurio began this founding, finish it with that one`,
+  );
+  expect(state.writes.length).toBe(writes);
 });
 
 test("a root people already write in stays theirs when the founding goes on", async () => {
@@ -581,7 +613,7 @@ test("the command confirms by the digest the plan printed", async () => {
   expect(planned.text).toContain("Only an Owner decides to create this.");
   // The printed command founds that plan, every choice of it named.
   expect(planned.text).toContain(
-    `lazurio organization create ${login} --apply --confirm ${digest} --name 'Acme Example' --team Workspace --ports 24000 --template-version 0.9.0 --folder ${folder}`,
+    `lazurio organization create ${login} --apply --confirm ${digest} --name 'Acme Example' --team Workspace --ports 24000 --folder ${folder}`,
   );
   const wrong = await run("--apply", "--confirm", `sha256:${"0".repeat(64)}`);
   expect(wrong.code).toBe(2);
@@ -589,7 +621,7 @@ test("the command confirms by the digest the plan printed", async () => {
   expect(state.writes).toEqual([]);
   const applied = await run(
     ...["--apply", "--confirm", digest, "--team", "Workspace"],
-    ...["--ports", "24000", "--template-version", "0.9.0"],
+    ...["--ports", "24000"],
   );
   expect(applied.code).toBe(0);
   expect(applied.text).toContain("Founded. Everything was read back");
@@ -642,7 +674,7 @@ test("the printed command keeps a named Folder and names no other", async () => 
       hostedFolder: async () => folder,
     }),
   );
-  expect(standard).toContain("--template-version 0.9.0");
+  expect(standard).toContain("--ports 24000");
   expect(standard).not.toContain("--folder");
 });
 

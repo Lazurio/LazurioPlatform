@@ -17,8 +17,8 @@ import {
   resolveOrganizationRootDocuments,
 } from "./root-resolution";
 
-// What `lazurio organization check` requires of a GEN4 Organization root and
-// of the template beyond what the readers resolve
+// What `lazurio organization check` requires of a GEN4 Organization root
+// beyond what the readers resolve
 // (docs/organization-root-standard.md "CLI contract"). Reading only: the
 // root's own scripts and prose are never looked at.
 
@@ -153,6 +153,15 @@ function manifestFindings(
     );
   }
   if (canonical !== null) {
+    if (canonical.kind !== "organization")
+      findings.push(
+        error(
+          "organization_kind_template",
+          manifest,
+          "The root of an Organization needs kind organization. A template is no root and Lazurio never runs it.",
+          "/kind",
+        ),
+      );
     for (const issue of organizationSettings(canonical).issues)
       findings.push(
         error(
@@ -323,17 +332,12 @@ function unfinishedSlotFindings(
 }
 
 /** OR-02 against the repository GitHub Actions runs in, letter case ignored;
- * nothing outside Actions, and nothing of a template, whose names are
- * placeholders. */
+ * nothing outside Actions. */
 function repositoryFindings(
   documents: Documents,
   env: Readonly<Record<string, string | undefined>>,
 ): RootFinding[] {
-  if (
-    env.GITHUB_ACTIONS !== "true" ||
-    documents.canonical.kind !== "present" ||
-    documents.canonical.value.kind !== "organization"
-  )
+  if (env.GITHUB_ACTIONS !== "true" || documents.canonical.kind !== "present")
     return [];
   const live = env.GITHUB_REPOSITORY ?? "";
   if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(live))

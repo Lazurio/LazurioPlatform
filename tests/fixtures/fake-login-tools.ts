@@ -10,6 +10,9 @@ import { join } from "node:path";
 // user/keys`), its token scopes (`--scopes`, `auth refresh`) and answers `api
 // meta` and `api user` (the account's id and profile name); a fake `ssh`
 // greets the account whose key is registered, as GitHub's `ssh -T` does.
+// composio answers as 0.4.3 does without a terminal (read on the CLI with an
+// invalid key, 2027-01-01): `$HOME/composio.refused` is a stored key Composio
+// refuses, `$HOME/composio.offline` a CLI that does not reach Composio.
 // Nothing here reaches a vendor or the network.
 
 export const fakeCodes = Object.freeze({
@@ -265,6 +268,9 @@ login)
       mv "$HOME/composio.first.tmp" "$HOME/composio.first"
       while :; do sleep 0.05; done
     fi
+    # With any key stored the CLI takes itself for signed in and, without a
+    # terminal, says nothing at all.
+    [ -f "$HOME/.composio/user" ] && exit 0
     url="https://dashboard.composio.dev/?cliKey=${fakeCodes.composioKey}"
     [ -f "$HOME/composio.url" ] && url=$(cat "$HOME/composio.url")
     mkdir -p "$HOME/.composio"
@@ -280,14 +286,20 @@ login)
     exit 0
   fi;;
 whoami)
-  if [ -f "$HOME/.composio/user" ]; then
+  # No key: nothing without a terminal. A key Composio refuses and a CLI that
+  # does not reach Composio answer the same, without an email.
+  if [ -f "$HOME/.composio/user" ] && { [ -f "$HOME/composio.refused" ] || [ -f "$HOME/composio.offline" ]; }; then
+    echo '{"account_type":"human","email":null,"current_org_name":null,"enhanced_controls_enabled":null}'
+  elif [ -f "$HOME/.composio/user" ]; then
     org=First; [ -f "$HOME/.composio/org" ] && org=$(cat "$HOME/.composio/org")
     echo "{\\"account_type\\":\\"human\\",\\"email\\":\\"op@example.com\\",\\"current_org_name\\":\\"$org\\",\\"enhanced_controls_enabled\\":null}"
-  else echo "You are not logged in yet. Please run \\\`composio login\\\`." >&2; fi
+  fi
   exit 0;;
 orgs)
   if [ "$2" = "list" ]; then
-    [ -f "$HOME/.composio/user" ] || { echo "You are not logged in yet." >&2; exit 0; }
+    [ -f "$HOME/.composio/user" ] || exit 0
+    [ -f "$HOME/composio.offline" ] && { printf '💥  services/HttpServerError  • \\nCaused by: Unable to connect. Is the computer able to access the url? \\n' >&2; exit 1; }
+    [ -f "$HOME/composio.refused" ] && { printf '💥  services/HttpServerError  • \\nCaused by: 401 {"error":{"message":"Invalid or revoked user API key","code":2113,"slug":"UserApiKey_Unauthorized","status":401}} \\n' >&2; exit 1; }
     cur=org_1; [ "$(cat "$HOME/.composio/org" 2>/dev/null)" = Second ] && cur=org_2
     if [ $cur = org_1 ]; then a=true; b=false; else a=false; b=true; fi
     echo "[{\\"id\\":\\"org_1\\",\\"name\\":\\"First\\",\\"is_selected_global_org\\":$a},{\\"id\\":\\"org_2\\",\\"name\\":\\"Second\\",\\"is_selected_global_org\\":$b}]"
@@ -299,7 +311,10 @@ orgs)
     echo "{\\"scope\\":\\"global\\",\\"org_id\\":\\"$4\\"}"
     exit 0
   fi;;
-logout) rm -f "$HOME/.composio/user"; exit 0;;
+logout)
+  # $HOME/composio.logout.fail: the CLI cannot remove what it stored.
+  [ -f "$HOME/composio.logout.fail" ] && exit 1
+  rm -f "$HOME/.composio/user" "$HOME/composio.refused"; exit 0;;
 esac
 exit 1
 `,

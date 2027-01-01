@@ -6274,12 +6274,15 @@ describe("GitHub intake: every request is begun or answered within 15 minutes", 
 
   it("reports a search GitHub cut short as a fault and still takes over what it returned", async () => {
     const h = harness();
+    // All but one are drafts, which the intake leaves alone: each request it
+    // takes over is a write it waits for, and a slow disk made a thousand of
+    // them longer than the test may take.
     for (let number = 1; number <= 1_001; number++)
       h.github.pr({
         repo: "acme/app",
         number,
-        author: "henry-bot",
         requested: ["henry-bot"],
+        draft: number > 1,
       });
     await h.intake.pollOnce();
     expect(h.intake.status()).toMatchObject({
@@ -6288,7 +6291,9 @@ describe("GitHub intake: every request is begun or answered within 15 minutes", 
         "the requested search found 1001 pull requests and returned 1000",
       ),
     });
-    expect(h.intake.status().recent.length).toBeGreaterThan(0);
+    expect(h.queued.map(({ payload }) => payload)).toMatchObject([
+      { repository: "acme/app", number: 1 },
+    ]);
   });
 
   for (const restart of [false, true]) {

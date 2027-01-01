@@ -76,6 +76,12 @@ export async function readFolderTools(folder: string) {
       "none"
         ? { audience: "public" as const }
         : {}),
+      // Settings → Tools, where the person signs a tool in; null where no
+      // browser reaches the Launchpad.
+      toolsPage:
+        preferences.machine?.entry === undefined
+          ? null
+          : `${preferences.machine.entry.externalOrigin}/settings/tools`,
       enabled: enabledTools(preferences),
       notes: toolNotes(preferences),
       tools: toolSelection(enabledTools(preferences)).map((selection) => ({
