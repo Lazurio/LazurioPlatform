@@ -69,8 +69,13 @@ function record(value: unknown): Record<string, unknown> {
 
 /** Only an actual get_app_context answer from the selected connection
  * establishes who is using this Application. A gateway refusal cannot
- * distinguish lost membership from a missing scope (#1647). */
-export function verifiedContext(module: string, answer: unknown) {
+ * distinguish lost membership from a missing scope (#1647). The subject
+ * alone identifies the person. The username only labels them: module-kit's
+ * AppPerson allows null, and like there an unusable one counts as none. */
+export function verifiedContext(
+  module: string,
+  answer: unknown,
+): { subject: string; username: string | null } | null {
   const execution = record(answer);
   const envelope = record(execution.structured);
   const tool = record(envelope.result);
@@ -87,11 +92,10 @@ export function verifiedContext(module: string, answer: unknown) {
     context.deployment !== "production" ||
     context.channel !== "mcp" ||
     (context.app_role !== "user" && context.app_role !== "admin") ||
-    !isAccountSubject(subject) ||
-    !isLazurioUsername(username)
+    !isAccountSubject(subject)
   )
     return null;
-  return { subject, username };
+  return { subject, username: isLazurioUsername(username) ? username : null };
 }
 
 export type ApplicationCard = Readonly<{
