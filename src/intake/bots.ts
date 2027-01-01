@@ -140,13 +140,18 @@ export function botsDoor(options: {
     return parsed.data;
   };
 
-  const opened = async (wanted: WorkSource) => {
+  /** Throws unless a server answers that takes work by this contract. Lazurio MausBot, with an intake of its own, does not. */
+  const speaks = async (): Promise<void> => {
     const { contract } = await call("/api/lazurio/work", healthSchema);
     if (contract !== CONTRACT)
       throw new WorkRefusal(
         "failed",
         `Lazurio Bots speaks contract ${contract} of handing work over, this intake ${CONTRACT}`,
       );
+  };
+
+  const opened = async (wanted: WorkSource) => {
+    await speaks();
     return call(base, openedSchema, "PUT", {
       bot: wanted.bot,
       instructions: wanted.instructions,
@@ -179,6 +184,7 @@ export function botsDoor(options: {
   };
   return {
     work: door,
+    speaks,
     runState: (run: string): RunReceipt | null => {
       const view = views.get(run);
       return view ? receiptOf(view) : null;
