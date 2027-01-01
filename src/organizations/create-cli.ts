@@ -22,7 +22,7 @@ import {
   planOrganizationFounding,
 } from "./founding-plan";
 
-export const createHelp = `organization create <GitHub login> --name <name> (--plan | --apply --confirm <digest>) [--team <name>] [--ports <first port>] [--template-version <version>] [--folder <absolute Folder>] [--json]
+export const createHelp = `organization create <GitHub login> --name <name> (--plan | --apply --confirm <digest>) [--team <name>] [--ports <first port>] [--folder <absolute Folder>] [--json]
 organization create <GitHub login> --check [--json]
   Founds a new Organization on GitHub (LZD-0045 Z1,
   docs/organization-founding.md). --plan shows what would be created and
@@ -35,9 +35,8 @@ organization create <GitHub login> --check [--json]
   everything back, so an interrupted run goes on when the same command runs
   again. --team is the default Team (default: Workspace); --ports the first of
   the Organization's ${organizationPorts.size} ports (default: the first range no Organization of
-  this Environment uses); --template-version a published release of the root
-  template (default: the latest). A GitHub Organization that holds a
-  repository or a Team no founding created is refused, never taken over
+  this Environment uses). The root's template is part of this Lazurio. A
+  GitHub Organization that holds a repository or a Team no founding created is refused, never taken over
   (decision 0254). What GitHub does not say or this account may not see is
   reported as unknown, never as absent. The same input and state give the same
   digest.
@@ -107,11 +106,6 @@ function parse(args: string[]) {
   if (values.ports !== undefined && !/^[1-9]\d{3,4}$/.test(values.ports))
     throw usage("--ports is the first port of the range.");
   if (
-    values["template-version"] !== undefined &&
-    !/^\d+\.\d+\.\d+$/.test(values["template-version"])
-  )
-    throw usage("--template-version is a version such as 1.2.3.");
-  if (
     values.folder !== undefined &&
     (!isAbsolute(values.folder) ||
       resolve(values.folder) !== values.folder ||
@@ -124,7 +118,6 @@ function parse(args: string[]) {
       name,
       team: values.team ?? "Workspace",
       firstPort: values.ports === undefined ? undefined : Number(values.ports),
-      templateVersion: values["template-version"],
     },
     confirm: values.confirm,
     folder: values.folder,
@@ -145,7 +138,6 @@ const parseCreate = (args: string[]) =>
       name: { type: "string" },
       team: { type: "string" },
       ports: { type: "string" },
-      "template-version": { type: "string" },
       folder: { type: "string" },
       json: { type: "boolean" },
     },
@@ -174,8 +166,6 @@ function applyCommand(
     shellWord(plan.teams[0]?.name ?? ""),
     "--ports",
     plan.ports.start,
-    "--template-version",
-    plan.repositories[0]?.template?.version,
     ...(folder === undefined ? [] : ["--folder", shellWord(folder)]),
   ].join(" ");
 }
@@ -197,7 +187,9 @@ export function renderFounding(
       ({ repository, path, branch, template, stack, port }) =>
         `  ${repository} (${path === "." ? "root" : path}, ${branch})${
           template === null
-            ? ": data, starts empty"
+            ? path === "."
+              ? ": from the template of this Lazurio"
+              : ": data, starts from the release of its Module"
             : `: ${template.repository} ${template.tag} ${template.commit}, release verified on GitHub${stack === null ? "" : `, stack ${stack}`}${port === null ? "" : `, port ${port}`}`
         }`,
     ),
