@@ -99,10 +99,10 @@ dialog { --lazurio-overlay: var(--panel-overlay); --shell-overlay: var(--panel-o
 :host([layout="none"]) { position: absolute; width: 0; height: 0; }
 :host([layout="none"]) .profile { display: none; }
 .avatar { display: grid; width: 32px; height: 32px; flex: none; place-items: center; overflow: hidden; border-radius: 50%; background: var(--shell-mark); box-shadow: inset 0 0 0 1px var(--shell-mark-line); color: var(--shell-mark-ink); font-size: 11px; font-weight: var(--lz-weight-akce); object-fit: cover; }
-/* The Organization's mark on the person's picture, as the Lazurio prototype
-   draws it: half its size, parted from it by a ring in the colour under. */
+/* The Organization's mark on the picture of whose Environment it is, as the
+   Lazurio prototype draws it: half its size, parted from it by a ring in the colour under. */
 .person-badged { position: relative; display: grid; flex: none; }
-.org-badge { position: absolute; right: -4px; bottom: -3px; width: 15px; height: 15px; border-radius: 4px; font-size: 9px; font-weight: 700; letter-spacing: 0; line-height: 1; box-shadow: 0 0 0 2px var(--shell-badge-ring), inset 0 0 0 1px var(--shell-mark-line); }
+.org-badge { position: absolute; right: -4px; bottom: -3px; width: 16px; height: 16px; border-radius: 4px; font-size: 10px; font-weight: 700; letter-spacing: 0; line-height: 1; box-shadow: 0 0 0 2px var(--shell-badge-ring), inset 0 0 0 1px var(--shell-mark-line); }
 .profile { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 10px; padding: 6px 8px; border: 0; border-radius: var(--lz-radius-sm); background: transparent; text-align: left; cursor: pointer; }
 :host(:not([layout="icon"], [layout="none"])) .profile { min-height: 55px; border-radius: 7px; }
 .profile:active, .profile[aria-expanded="true"] { background: var(--shell-hover); }
@@ -156,12 +156,19 @@ dialog { --lazurio-overlay: var(--panel-overlay); --shell-overlay: var(--panel-o
 .profile-menu .switcher-name { font-weight: 400; }
 .profile-menu .switcher-copy { padding-block: 5px; }
 .profile-menu hr { height: 1px; margin: 6px -6px; border: 0; background: var(--shell-line); }
-.profile-head { display: flex; min-width: 0; align-items: center; gap: 12px; margin: -6px -6px 6px; padding: 16px 16px 14px; border-bottom: 1px solid var(--shell-line); }
+.profile-head { display: flex; width: calc(100% + 12px); min-width: 0; align-items: center; gap: 12px; margin: -6px -6px 6px; padding: 16px 16px 14px; border: 0; border-bottom: 1px solid var(--shell-line); background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.profile-head:active { background: var(--shell-entry-hover); }
+.profile-head:focus-visible { outline-offset: -3px; }
+.profile-head > svg { flex: none; margin-inline-start: auto; color: var(--shell-ink-muted); }
 .profile-head { --shell-badge-ring: var(--shell-overlay); }
 .profile-head .avatar { width: 40px; height: 40px; font-size: 14px; }
 .profile-head .org-badge { width: 18px; height: 18px; border-radius: 5px; font-size: 10px; }
 .profile-head .profile-name { font-size: 15px; font-weight: 500; line-height: 20px; }
 .profile-head .profile-where { font-size: 13px; line-height: 18px; color: var(--shell-ink-muted); }
+.profile-account { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 6px 10px 8px; }
+.profile-account .avatar { width: 26px; height: 26px; font-size: 10px; }
+.profile-account .profile-name { font-weight: 500; }
+.profile-account .profile-where { font-size: 12px; color: var(--shell-ink-muted); }
 .sheet-head { display: none; }
 .switcher-box, .profile-menu { --shell-ink-muted: color-mix(in oklab, var(--shell-overlay-ink) 80%, var(--shell-overlay)); }
 .switcher-search input::placeholder { color: var(--shell-ink-muted); opacity: 1; }
@@ -173,7 +180,7 @@ dialog { --lazurio-overlay: var(--panel-overlay); --shell-overlay: var(--panel-o
   .profile:hover { background: var(--shell-hover); }
   .update:has(.update-open:hover)::before { opacity: 0.45; }
   .update-later:hover { color: inherit; }
-  .profile-menu .switcher-row:hover { background: var(--shell-entry-hover); }
+  :is(.profile-head, .profile-menu .switcher-row):hover { background: var(--shell-entry-hover); }
 }
 /* Without a precise pointer: rows for a finger, a field that does not make
    the phone zoom, and no key hints. */
