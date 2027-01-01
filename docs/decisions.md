@@ -10048,8 +10048,8 @@ tests (`tests/shell-panel.test.ts`, `tests/shell-interface.test.ts`) and in the 
 ### F36 addendum of 2026-12-29: the Platform's screens in Lazurio Bots too
 
 Root decision [0268](decision-register.md#0268--lazurio-bots-follows-openmausbot-as-lazurio-chat-follows-t3-code)
-makes Lazurio Bots a second host of the same screens as Lazurio Chat (Beta). Direction decided,
-nothing of it is built yet.
+makes Lazurio Bots a second host of the same screens as Lazurio Chat (Beta). Decided, not yet
+deployed.
 
 1. **One screen, two hosts.** Apps, Files, Integrations, Requests, the vault and the Environment's
    settings are mounted in Bots from the same source and by the same contract as in Chat (the
@@ -10061,6 +10061,11 @@ nothing of it is built yet.
    in. An Autonomous one opens in Bots where it has them, every other in Chat. The switch in the
    product's name (the addendum above) leads to the other one.
 4. **The Environment browser** is the one panel for both, with the tabs of the open bot or Chat.
+
+**Built (2027-01).** The Launchpad lets the Chat and the Bots of its own Environment frame a screen
+(`screenPageHeaders`, `screenHostOrigins`), and nobody a step page. Requests are not a screen of the
+Platform yet: Chat draws them from its own server. Until they are, Bots lead to Chat's page of them,
+at the origin that `subscribeBotsChat` of the shell's script gives them (interface v1, additive).
 
 | Alternative | Trade-off / disposition |
 | --- | --- |

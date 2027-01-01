@@ -164,7 +164,7 @@ export type NewTabOverview = Readonly<{
  * Launchpad itself, also `'self'`), `chat` and `automate`, from the recorded
  * entry, as present, and Buddy GEN4's window, whose shared T3 Code places
  * Nová karta in its right panel there (Lazurio/LazurioPlatform#1128); and
- * its type is not sniffed. A screen's page names Chat alone
+ * its type is not sniffed. A screen's page names Chat and Bots
  * (`screenPageHeaders`), and every other page only the Launchpad itself. */
 export function newTabPageHeaders(
   entry: Pick<
