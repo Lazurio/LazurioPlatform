@@ -178,6 +178,13 @@ function isChatgptApps(value: unknown): boolean {
   );
 }
 
+/** A Composio sign-in that no longer works, where the reading has one. */
+function isLapsed(value: unknown): boolean {
+  if (value === undefined) return true;
+  const { state, renew } = (value ?? {}) as Record<string, unknown>;
+  return state === "lapsed" && (renew === null || typeof renew === "string");
+}
+
 /** `GET /api/integrations` as the page takes it, or null for any other
  * answer (a refusal, a shape of another version). */
 export function parseIntegrations(value: unknown): IntegrationsOverview | null {
@@ -195,6 +202,7 @@ export function parseIntegrations(value: unknown): IntegrationsOverview | null {
     typeof composio.allowed !== "boolean" ||
     (composio.source !== "organization" && composio.source !== "environment") ||
     typeof composio.ready !== "boolean" ||
+    !isLapsed(composio.signIn) ||
     typeof composio.disconnect !== "boolean" ||
     typeof composio.update !== "boolean" ||
     (composio.apps !== null && !dashboardLink(composio.apps)) ||

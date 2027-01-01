@@ -176,6 +176,11 @@ export function useEntryWords(): (entry: Entry) => Said | null {
             };
           case "unreadable":
             return unknown;
+          case "lapsed":
+            return {
+              text: gt`The sign-in to Composio is no longer valid, so the apps that go through it do not work here. They stay connected in Composio; sign in again.`,
+              tone: "warning",
+            };
           case "signed-out":
             return quiet(
               gt`A service through which you connect further apps, such as Outlook, Slack or Trello.`,

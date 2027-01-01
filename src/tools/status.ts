@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { type SignInProbe, type ToolEntry, toolCatalog } from "./catalog";
+import { composioSignIn } from "./composio-sign-in";
 import { ghStatus } from "./gh-status";
 import { type SshProofs, type SshStatus, sshStatus } from "./ssh-key";
 import type { GhIdentity } from "./team-github";
@@ -314,6 +315,10 @@ export type ToolSignIn = Readonly<{
   state: "signed-in" | "signed-out" | "unknown";
   account?: string;
   organization?: string;
+  /** composio signed out: its CLI still holds a key, which Composio refuses
+   * (it expired or was revoked), so the person signs in again
+   * (`composio-sign-in.ts`, #1946). */
+  lapsed?: true;
   /** gh signed in: whether this Environment reaches GitHub over SSH as the
    * account, by the sign-in's own proof (decision F19, addenda 2026-09-28
    * and 2026-10-19). */
@@ -486,6 +491,9 @@ export async function toolsSignIn(
       try {
         const run = (command: readonly string[], timeoutMs: number) =>
           input.run(command, timeoutMs, env);
+        // composio: an answer without an account says too little alone.
+        if (status.name === "composio")
+          return await composioSignIn(run, status.path, probe, signInTimeoutMs);
         if (status.name !== "gh")
           return readSignIn(
             probe,

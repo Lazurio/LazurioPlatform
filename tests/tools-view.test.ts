@@ -836,6 +836,12 @@ test("the sign-in line and the curated action follow what the probe said", () =>
       signInLine({ ...installed, signIn: { state: "signed-out" } }, copy),
     ).toBe(copy.toolsSignedOut);
     expect(
+      signInLine(
+        { ...installed, signIn: { state: "signed-out", lapsed: true } },
+        copy,
+      ),
+    ).toBe(copy.toolsSignInLapsed);
+    expect(
       signInLine({ ...installed, signIn: { state: "unknown" } }, copy),
     ).toBe(copy.toolsSignInUnknown);
     // Missing: "Install and sign in". Installed without a known sign-in:

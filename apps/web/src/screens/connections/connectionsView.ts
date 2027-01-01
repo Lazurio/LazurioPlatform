@@ -108,6 +108,8 @@ export type ComposioEntry = Common &
       | "organization"
       | "off"
       | "signed-out"
+      /** Composio refuses the sign-in there is: the person signs in again. */
+      | "lapsed"
       | "unreadable"
       | "not-allowed";
     /** The Launchpad offers an update that lets it disconnect accounts. */
@@ -380,13 +382,16 @@ function composioEntry(
           sources.composio === "unreadable" ||
           sources.composio === "not-allowed"
         ? sources.composio
-        : "signed-out";
+        : composio.signIn === undefined
+          ? "signed-out"
+          : "lapsed";
   const standings: Readonly<Record<ComposioEntry["state"], Standing>> = {
     ready: "connected",
     organization: "attention",
     off: "attention",
     unreadable: "unknown",
     "signed-out": "none",
+    lapsed: "attention",
     "not-allowed": "none",
   };
   return {

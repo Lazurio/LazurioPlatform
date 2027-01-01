@@ -951,6 +951,8 @@ test("the transaction enables and disables tools, keeps an untouched Folder byte
     expect(await readFolderTools(folder)).toEqual({
       revision: 1,
       sharedEnvironment: false,
+      // No browser reaches a computer's Launchpad from elsewhere.
+      toolsPage: null,
       enabled: [],
       notes: {},
       tools: toolSelection([]).map((selection) => ({

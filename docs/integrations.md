@@ -543,7 +543,13 @@ say otherwise.
   account's name from it (see [Account names](#account-names-and-composios-dashboard)).
 - `whoami` prints `{account_type, email, current_org_name, …}`: the sign-in probe
   of Settings → Tools reads the account and its current organization, and the
-  reading uses that organization for the link to Composio's dashboard.
+  reading uses that organization for the link to Composio's dashboard. It prints
+  the same line with `"email": null` for a key Composio refuses and for a CLI that
+  does not reach Composio, so `orgs list`, whose failure carries Composio's answer,
+  tells them apart: a refused key is a sign-out (`composio.signIn` of the reading is
+  then `{state: "lapsed", renew}`, `renew` being Settings → Tools, and the page offers
+  "Přihlásit znovu"), anything else is a source not read. Where no key is stored it
+  prints nothing (#1946).
 - `link <toolkit> --no-wait --no-browser [--alias <name>]` prints `{status:
   "pending", connected_account_id, redirect_url, toolkit}`. The URL must be https
   on `composio.dev`; it is answered only to the request that started the link and

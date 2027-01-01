@@ -551,7 +551,9 @@ export const signInText = (
               }`
       }${sshText(signIn, team, isPublic)}`
     : signIn.state === "signed-out"
-      ? "not signed in"
+      ? signIn.lapsed === true
+        ? "sign-in no longer valid: the provider refuses it"
+        : "not signed in"
       : "sign-in unknown";
 
 // The Folder-bound commands (decision F18). The Folder is always explicit;
@@ -624,6 +626,7 @@ async function runFolderToolsCommand(
         offered: selection.offered,
         ...(organization === undefined ? {} : { organization }),
         ...(signIn === undefined ? {} : { signIn }),
+        ...(signIn?.lapsed === true ? { renew: recorded.toolsPage } : {}),
         ...(note === undefined ? {} : { note }),
       };
     });
@@ -654,6 +657,11 @@ async function runFolderToolsCommand(
                   recorded.audience === "public",
                 )})`
           }`,
+          ...(tool.signIn?.lapsed === true
+            ? [
+                `${" ".repeat(10)}the user signs in again ${recorded.toolsPage === null ? "in the Launchpad under Settings → Tools" : `here: ${recorded.toolsPage}`}`,
+              ]
+            : []),
           ...(tool.note === undefined
             ? []
             : [
