@@ -736,7 +736,9 @@ be answered within 10 seconds. It never starts, stops or restarts them.
   until it is told; it is tried again every five minutes.
 - The watch begins with the intake, also where Bots never answered yet. Before the
   switch it leaves Lazurio MausBot alone, which it knows by the
-  handover's port and the address of the intake inside it; any other answer that is not the contract's is a fault. It does not watch the intake itself: that is the service manager's and the
+  handover's port and the address of the intake inside it; any other answer that is not the contract's is a fault.
+  The status then says so and claims no answer of Bots; what is still owed to a
+  person is told all the same. It does not watch the intake itself: that is the service manager's and the
   status's.
 
 ## Status

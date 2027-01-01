@@ -36,6 +36,8 @@ const reportSchema = z.object({
   answered: z.object({ at: z.number(), ms: z.number() }).optional(),
   /** Since when the oldest work Bots has not begun waits. */
   oldestWaiting: z.number().optional(),
+  /** Lazurio MausBot answers in the place of Bots, so how Bots would stand is not asked. */
+  mausbot: z.boolean().optional(),
   /** The last look found something wrong that is not worth keeping yet: neither a fault nor health. */
   unsure: z.boolean().optional(),
   fault: faultSchema.optional(),
@@ -44,6 +46,8 @@ const reportSchema = z.object({
       until: z.number(),
       /** Its issue does not say yet that it is over, or, without one, nobody was told of it yet though it lasted. */
       endUntold: z.boolean().optional(),
+      /** It ended because Lazurio MausBot answers in their place. */
+      mausbot: z.boolean().optional(),
     }),
   ),
 });
@@ -146,11 +150,12 @@ export function issueTeller(
       kind: BotsFaultKind,
       since: number,
       until?: number,
+      mausbot = false,
     ): Promise<string> {
       const when =
         until === undefined
           ? `since ${utc(since)}.`
-          : `from ${utc(since)} to ${utc(until)}, ${minutes(since, until)} minutes, and nobody could be told then. They work again. Why it happened is still open.`;
+          : `from ${utc(since)} to ${utc(until)}, ${minutes(since, until)} minutes, and nobody could be told then. ${mausbot ? "Lazurio MausBot answers in their place now" : "They work again"}. Why it happened is still open.`;
       const what = until === undefined ? WORDS[kind] : PAST_WORDS[kind];
       const { login } = await call("user", z.object({ login: z.string() }));
       if (login.toLowerCase() === alert.person.toLowerCase())
@@ -178,11 +183,16 @@ export function issueTeller(
       });
       return html_url;
     },
-    async ended(issue: string, since: number, until: number): Promise<void> {
+    async ended(
+      issue: string,
+      since: number,
+      until: number,
+      mausbot = false,
+    ): Promise<void> {
       const number = /\/issues\/(\d+)$/.exec(issue)?.[1];
       if (!number) return;
       await write(`issues/${number}/comments`, {
-        body: `Lazurio Bots work again since ${utc(until)}, after ${minutes(since, until)} minutes. Why it happened is still open.`,
+        body: `${mausbot ? "Lazurio MausBot answers in the place of Lazurio Bots" : "Lazurio Bots work again"} since ${utc(until)}, after ${minutes(since, until)} minutes. Why it happened is still open.`,
       });
     },
   };
@@ -223,19 +233,23 @@ export class BotsWatch {
     let waiting: number | undefined;
     try {
       const answer = await this.options.ask();
-      if (answer === null && !this.report.fault) {
-        this.wrong = undefined;
-        return;
-      }
       waiting = answer ?? undefined;
       const at = this.now();
-      this.report.answered = { at, ms: at - began };
+      if (answer === null) {
+        // Bots gave no answer, so none is claimed, now or from before.
+        this.report.mausbot = true;
+        delete this.report.answered;
+      } else {
+        delete this.report.mausbot;
+        this.report.answered = { at, ms: at - began };
+      }
       if (waiting !== undefined && at - waiting >= WATCH_LATE_MS) {
         kind = "work-waits";
         since = waiting + WATCH_LATE_MS;
       }
     } catch {
       kind = "no-answer";
+      delete this.report.mausbot;
     }
     if (kind !== "no-answer") {
       if (waiting === undefined) delete this.report.oldestWaiting;
@@ -280,7 +294,12 @@ export class BotsWatch {
       fault.issue !== undefined ||
       (this.options.tell !== undefined && until - fault.since >= WATCH_TOLD_MS);
     this.report.past = [
-      { ...fault, until, ...(owed ? { endUntold: true } : {}) },
+      {
+        ...fault,
+        until,
+        ...(owed ? { endUntold: true } : {}),
+        ...(this.report.mausbot ? { mausbot: true } : {}),
+      },
       ...this.report.past,
     ].slice(0, PAST);
     this.triedAt = Number.NEGATIVE_INFINITY;
@@ -300,8 +319,15 @@ export class BotsWatch {
         if (!past.endUntold) continue;
         about = past;
         this.triedAt = now;
-        if (past.issue) await tell.ended(past.issue, past.since, past.until);
-        else past.issue = await tell.began(past.kind, past.since, past.until);
+        if (past.issue)
+          await tell.ended(past.issue, past.since, past.until, past.mausbot);
+        else
+          past.issue = await tell.began(
+            past.kind,
+            past.since,
+            past.until,
+            past.mausbot,
+          );
         delete past.untold;
         delete past.endUntold;
         this.triedAt = Number.NEGATIVE_INFINITY;

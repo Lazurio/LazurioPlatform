@@ -91,12 +91,17 @@ function github() {
 function watched() {
   const file = join(folder(), "state", "watch.json");
   const { state, gh } = github();
-  const bots = { up: true, waiting: undefined as number | undefined };
+  const bots = {
+    up: true,
+    mausbot: false,
+    waiting: undefined as number | undefined,
+  };
   const clock = { now: Date.parse("2027-01-01T08:00:00Z") };
   const make = () =>
     new BotsWatch({
       file,
       ask: async () => {
+        if (bots.mausbot) return null;
         if (!bots.up) throw new Error("no answer");
         return bots.waiting;
       },
@@ -294,6 +299,44 @@ describe("a person hears of every lasting fault, and only where it may be said",
     expect((await report()).past[0]?.untold).toBeUndefined();
   });
 
+  test("also of one that Lazurio MausBot ended, without an answer of Bots that never came", async () => {
+    for (const told of [false, true]) {
+      const { github, bots, pass, report, restart } = watched();
+      github.down = !told;
+      bots.up = false;
+      await pass(14);
+      bots.mausbot = true;
+      await pass(6);
+      restart();
+      await pass(6);
+      const { answered, mausbot, fault, past } = await report();
+      expect([answered, mausbot, fault]).toEqual([undefined, true, undefined]);
+      expect(past[0]?.endUntold).toBe(told ? undefined : true);
+      github.down = false;
+      await pass(6);
+      expect(github.issues).toHaveLength(1);
+      const words = [
+        github.issues[0]?.body,
+        ...(github.issues[0]?.comments ?? []),
+      ];
+      expect(words).toHaveLength(told ? 2 : 1);
+      expect(words.at(-1)).toMatch(
+        told
+          ? /^Lazurio MausBot answers in the place of Lazurio Bots since /
+          : /did not answer on bots-1 from .* Lazurio MausBot answers in their place now\./,
+      );
+      expect(words.join()).not.toMatch(/They work again|Bots work again since/);
+      expect((await report()).past[0]?.endUntold).toBeUndefined();
+
+      // The switch: Bots answer themselves.
+      bots.mausbot = false;
+      bots.up = true;
+      await pass(1);
+      expect((await report()).mausbot).toBeUndefined();
+      expect((await report()).answered).toBeDefined();
+    }
+  });
+
   test("not of one too short to tell", async () => {
     const { github, bots, pass } = watched();
     bots.up = false;
@@ -436,6 +479,9 @@ test("the settings name where and whom a fault is told, and the status says how 
     await said({ fault: { ...fault, issue: "https://a.test/1" } }),
   ).toContain(
     "does not answer since 1970-01-01T00:00:00.000Z. Told in https://a.test/1.",
+  );
+  expect(await said({ mausbot: true })).toContain(
+    "Lazurio MausBot still answers in the place of Lazurio Bots.",
   );
   const past = { ...fault, until: 60_000, endUntold: true, untold: "HTTP 502" };
   const well = { answered: { at: 0, ms: 7 } };

@@ -5,7 +5,8 @@ import type { BotsWatchReport } from "../intake/watch";
 // shows it: it neither asks Bots nor starts them.
 
 /** The answer of `GET /api/bots`. `watched` false: no intake watches Bots in
- * this Environment now, so nothing is known of them. */
+ * this Environment now, or Lazurio MausBot still stands in their place, so
+ * nothing is known of them. */
 export type BotsAnswer =
   | Readonly<{ watched: false }>
   | Readonly<{
@@ -29,6 +30,7 @@ export function botsAnswer(
 ): BotsAnswer {
   if (report === null || now - report.at > STALE_MS) return { watched: false };
   const { fault } = report;
+  if (report.mausbot && !fault) return { watched: false };
   return {
     watched: true,
     unsure:

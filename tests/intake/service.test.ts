@@ -337,7 +337,9 @@ test("the run watches Bots from its start, also such as never answered, but not 
   const written = readFileSync(join(botsData, "listen-url.json"));
   rmSync(join(botsData, "listen-url.json"));
   await Bun.sleep(80);
-  expect(watch()).toBeUndefined();
+  await until(() => watch()?.mausbot);
+  expect(watch()).not.toMatchObject({ unsure: true });
+  expect(watch().answered).toBeUndefined();
   first.end.abort();
   await first.ended;
   writeFileSync(join(botsData, "listen-url.json"), written);

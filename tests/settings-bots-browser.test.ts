@@ -29,6 +29,7 @@ test("only a watch that still looks says how Bots stand, and the page takes exac
   const well = { ...report, answered: { at: since, ms: 5 } };
   const answers = [
     botsAnswer(null, since),
+    botsAnswer({ ...report, mausbot: true }, since),
     botsAnswer(report, since + 4 * 60_000),
     botsAnswer(report, since),
     botsAnswer({ ...well, unsure: true }, since),
@@ -40,6 +41,7 @@ test("only a watch that still looks says how Bots stand, and the page takes exac
     ),
   ];
   expect(answers).toEqual([
+    { watched: false },
     { watched: false },
     { watched: false },
     { watched: true, unsure: true, fault: null },
