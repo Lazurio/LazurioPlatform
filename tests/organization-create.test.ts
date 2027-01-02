@@ -1,10 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, readdir, realpath, rm, symlink } from "node:fs/promises";
+import { mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ReadAnswer } from "../src/content/github";
 import type { MembershipAnswer } from "../src/content/role";
 import type { MarketplaceCatalog } from "../src/launchpad/marketplace";
+import { canonicalJson } from "../src/modules/scaffold";
 import { runOrganizationCheck } from "../src/organizations/check-cli";
 import {
   CreateUsageError,
@@ -21,14 +22,10 @@ import {
 import type { CliContext } from "../src/update/cli";
 import {
   type Answers,
-  blobId,
   commitOf,
   registry,
   release,
-  root,
-  rootCommit,
-  template,
-  templates,
+  releases,
   unavailable,
 } from "./fixtures/founding-world";
 import {
@@ -37,7 +34,7 @@ import {
 } from "./fixtures/owned-files";
 
 // `lazurio organization create --plan` (LZD-0045 Z1): the plan from GitHub's
-// live state, the published root template and the Marketplace, against a
+// live state, this Lazurio's root template and the Marketplace, against a
 // GitHub that is a table of GET answers. What the table does not have is a
 // 404. Fictional Organizations, people and templates only.
 
@@ -67,7 +64,6 @@ const empty = (plan = "free"): Answers => ({
 
 type Scenario = {
   answers?: Answers;
-  files?: Record<string, string>;
   catalog?: MarketplaceCatalog;
   membership?: MembershipAnswer;
   owners?: readonly string[] | "unavailable";
@@ -77,7 +73,7 @@ type Scenario = {
 
 function host(scenario: Scenario, asked: string[] = []): FoundingHost {
   const answers: Answers = {
-    ...templates(scenario.files),
+    ...releases(),
     ...scenario.answers,
   };
   return {
@@ -158,7 +154,7 @@ test("a login nobody has gets the whole plan and waits for an Owner", async () =
       ],
     ),
   ).toEqual([
-    ["Acme-Example/Acme-Example_GEN4", ".", "main", null, rootCommit],
+    ["Acme-Example/Acme-Example_GEN4", ".", "main", null, undefined],
     [
       "Acme-Example/knowledgebase",
       "workspace/knowledgebase",
@@ -192,10 +188,7 @@ test("a login nobody has gets the whole plan and waits for an Owner", async () =
   expect(new Set(ports).size).toBe(3);
   expect(ports.every((port) => port >= 24_000 && port <= 24_099)).toBe(true);
 
-  // Everything "Po založení" asks for is filled in and the list is gone.
-  expect(file(answer, "README.md")).toBe(
-    "# Acme Example\n\nViz [pravidla](AGENTS.md).\n",
-  );
+  expect(file(answer, "README.md")).toStartWith("# Acme Example\n");
   expect(file(answer, ".github/CODEOWNERS")).toBe(
     "* @Acme-Example/vyroba-a-servis @Acme-Example/steward\n",
   );
@@ -223,14 +216,98 @@ test("a login nobody has gets the whole plan and waits for an Owner", async () =
   ]);
   // Only a person knows the rest.
   expect(answer.personSteps).toEqual([
-    "Write in AGENTS.md: Co děláme a pro koho.",
-    "Write in AGENTS.md, Hranice práce: Které údaje kam patří.",
+    ...["", ...Array(3).fill(", Kde co najdeš"), ", Posudek a sloučení"].map(
+      (section) => expect.stringContaining(`Write in AGENTS.md${section}: `),
+    ),
+    ...["Kdy připravit plán", "Hranice práce", "Skilly a postupy"].map(
+      (section) => expect.stringContaining(`Write in AGENTS.md, ${section}: `),
+    ),
     ...["knowledgebase", "mission-control", "design-system"].map((module) =>
       expect.stringContaining(
         `Finish Acme-Example/${module} by docs/adoption.md of ExampleTemplates/${module} v1.2.3`,
       ),
     ),
   ]);
+});
+
+test("the root is the released template v0.2.1 filled in, byte for byte", async () => {
+  // SHA-256 of the files a founding made for these inputs when it still read
+  // that release from GitHub. A change of the template changes them here.
+  const same = {
+    ".editorconfig":
+      "a6b98ea7cb6d61ed8d430dd0dffa46c87012b5cf859d4ce7207898954951fdcd",
+    ".gitattributes":
+      "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
+    ".github/workflows/check.yml":
+      "ff235f2e9c6277c89a9bc044ab1af24166e6743c25104e943239501487c1dbfb",
+    ".gitignore":
+      "f20df9de5bf43eb2e35ae7d77bfe331e665f5d785627ee8de55655b24859b0a1",
+    "CLAUDE.md":
+      "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49",
+  };
+  for (const [request, filled] of [
+    [
+      {},
+      {
+        ".github/CODEOWNERS":
+          "85c231cf58dd086a19d0233301f972fe803feb4089fe3fc48e7207e917f76e62",
+        "AGENTS.md":
+          "8f9618efa4ea3386f03a4fa3c0afa3b83c72e1d5020aa0d3ebd7bff919e9eb49",
+        "README.md":
+          "c1b5bdda2df857455173ebf20687bd769096408007cb165e1f65c71f217cf7a0",
+        "lazurio.organization.json":
+          "e9d3c8945eb93993f9fb109a7029c41d8254549b501ced2d6a9ee5bec87fabff",
+        "modules.manifest.json":
+          "08859894dd9f532a56c691be0acc3e4feca0aeb3f1a269316306573a27a905d6",
+      },
+    ],
+    [
+      {
+        login: "firma-7",
+        name: 'Výroba "Č & Š", s.r.o.',
+        team: "Výroba a servis",
+        firstPort: 25_000,
+      },
+      {
+        ".github/CODEOWNERS":
+          "f7c032d416e7ab1855e8e2255bdac2e49941922e7256ab2804e2e23a3efe94bd",
+        "AGENTS.md":
+          "ecee7dab790a62bd6d9d9adc17319b99446d676fff7f2b29322b4edfc454e261",
+        "README.md":
+          "434feb5a4feedeb993393dd5cab55d5b41892a82c6fa99970f36543b4d57b4da",
+        "lazurio.organization.json":
+          "9457727b5c5cfec59e0b9846b77ad7ce0aaf66a72e5a3e86ae0f97c6936f94bf",
+        "modules.manifest.json":
+          "aef3b70ce8cd8b2a2bf1e18b1fa89f09555701e514acccc8cc8060bef60c9eda",
+      },
+    ],
+  ] as [Partial<FoundingRequest>, Record<string, string>][])
+    expect(
+      Object.fromEntries(
+        (await plan({ request })).plan.files.map(({ path, content }) => [
+          path,
+          new Bun.CryptoHasher("sha256").update(content).digest("hex"),
+        ]),
+      ),
+    ).toEqual({ ...same, ...filled });
+});
+
+test("nothing of the root's template is read from GitHub", async () => {
+  const asked: string[] = [];
+  await planOrganizationFounding(
+    {
+      login: "Acme-Example",
+      name: "Acme Example",
+      team: "Workspace",
+      folder: await emptyFolder(),
+    },
+    host({}, asked),
+  );
+  expect(
+    asked.filter(
+      (path) => !/^(orgs|users)\/|^repos\/ExampleTemplates\//.test(path),
+    ),
+  ).toEqual([]);
 });
 
 test("the planned root passes the check of its own CI, also with GitHub's ids", async () => {
@@ -277,6 +354,16 @@ test("an empty Organization is ready, in GitHub's own spelling, with what its pl
   expect(paid.digest).not.toBe(free.digest);
 });
 
+test("the digest is that of the plan alone, not of the steps people take", async () => {
+  const { digest, plan: planned, ...rest } = await plan({ answers: empty() });
+  expect(digest).toBe(
+    `sha256:${new Bun.CryptoHasher("sha256").update(canonicalJson(planned)).digest("hex")}`,
+  );
+  const text = JSON.stringify(planned);
+  for (const step of [...rest.ownerSteps, ...rest.personSteps])
+    expect(text).not.toContain(step);
+});
+
 test("the same input and state give the same digest, a change another", async () => {
   const first = await plan({ answers: empty() });
   expect((await plan({ answers: empty() })).digest).toBe(first.digest);
@@ -285,7 +372,6 @@ test("the same input and state give the same digest, a change another", async ()
     { request: { team: "Core" } },
     { request: { firstPort: 25_000 } },
     { owners: ["ada-ex"] },
-    { files: { ...template(), ".gitignore": "/workspace/\n" } },
   ])
     expect((await plan({ answers: empty(), ...change })).digest).not.toBe(
       first.digest,
@@ -389,55 +475,30 @@ test("what GitHub does not say is unknown, never empty", async () => {
     expect(await stop(scenario)).toBe(`unknown ${code}`);
 });
 
-test("only a published release of a template counts, at the commit GitHub has now", async () => {
-  const latest = `${root}/releases/latest`;
-  const published = { tag_name: "v0.9.0", draft: false, prerelease: false };
-  const agents = template()["AGENTS.md"] as string;
+test("only a published release of an app template counts, at the commit GitHub has now", async () => {
+  const base = "repos/ExampleTemplates/design-system";
+  const published = { tag_name: "v1.2.3", draft: false, prerelease: false };
+  const released = (answer: unknown): Scenario => ({
+    answers: { [`${base}/releases/tags/v1.2.3`]: answer },
+  });
   const cases: [Scenario, string][] = [
-    [{ request: { templateVersion: "0.9.0" } }, "planned"],
-    [{ request: { templateVersion: "0.8.0" } }, "unknown template-unknown"],
-    [{ answers: { [latest]: unavailable } }, "unknown template-unknown"],
+    [released(undefined), "unknown template-unknown"],
+    [released(unavailable), "unknown template-unknown"],
+    [released({ ...published, draft: true }), "refused template-not-published"],
     [
-      { answers: { [latest]: { ...published, draft: true } } },
-      "refused template-not-published",
-    ],
-    [
-      { answers: { [latest]: { ...published, prerelease: true } } },
+      released({ ...published, prerelease: true }),
       "refused template-not-published",
     ],
     // A tag without an object of its own names the commit itself.
     [
       {
         answers: {
-          [`${root}/git/ref/tags/v0.9.0`]: {
-            object: { type: "commit", sha: rootCommit },
+          [`${base}/git/ref/tags/v1.2.3`]: {
+            object: { type: "commit", sha: commitOf("design-system") },
           },
         },
       },
       "planned",
-    ],
-    // Content that is not what the commit names, or an incomplete list.
-    [
-      {
-        answers: {
-          [`${root}/git/blobs/${blobId(agents)}`]: {
-            encoding: "base64",
-            content: Buffer.from("# Other\n").toString("base64"),
-          },
-        },
-      },
-      "unknown template-unknown",
-    ],
-    [
-      {
-        answers: {
-          [`${root}/git/trees/${rootCommit}?recursive=1`]: {
-            truncated: true,
-            tree: [],
-          },
-        },
-      },
-      "unknown template-unknown",
     ],
     [
       { catalog: { ...registry(), source: "built-in" } },
@@ -447,57 +508,28 @@ test("only a published release of a template counts, at the commit GitHub has no
       { catalog: { ...registry(), offers: registry().offers.slice(1) } },
       "refused template-not-offered",
     ],
+    // A release that keeps no data any more, where the root has a place for it.
     [
       {
-        answers: release(
-          "repos/ExampleTemplates/design-system",
-          "v1.2.3",
-          commitOf("moved"),
-        ),
+        catalog: {
+          ...registry(),
+          offers: registry().offers.map((offer) => ({
+            ...offer,
+            release: { ...offer.release, generation: "app/v2" },
+          })),
+        },
+      },
+      "refused template-unsupported",
+    ],
+    [
+      {
+        answers: release(base, "v1.2.3", commitOf("moved")),
       },
       "refused template-commit-differs",
     ],
   ];
   for (const [scenario, expected] of cases)
     expect(await stop(scenario)).toBe(expected);
-});
-
-test("a root template this Lazurio cannot fill in whole is refused", async () => {
-  const files = template();
-  for (const change of [
-    { "README.md": "# [Název Organizace]\n" },
-    { "AGENTS.md": "# Organizace\n" },
-    { ".github/CODEOWNERS": "* @someone\n" },
-    { "docs/new.md": "Nahraďte vyplnit-github-login.\n" },
-    { "CLAUDE.md": "Other\n" },
-    { "lazurio.organization.json": "{" },
-    { "modules.manifest.json": "[" },
-  ])
-    expect(await stop({ files: { ...files, ...change } })).toBe(
-      "refused template-unsupported",
-    );
-});
-
-test("a root with an unfinished slot is refused, though the check only warns", async () => {
-  const planned = async (change: Record<string, unknown>) => {
-    const files = template();
-    const inventory = JSON.parse(files["modules.manifest.json"] as string);
-    Object.assign(
-      inventory.module_slots.find(
-        (entry: { path: string }) => entry.path === "infra",
-      ),
-      change,
-    );
-    return plan({
-      files: { ...files, "modules.manifest.json": JSON.stringify(inventory) },
-    });
-  };
-  await expect(planned({ status: "active" })).rejects.toThrow(
-    "slot_repository_missing modules.manifest.json/module_slots/1",
-  );
-  await expect(planned({ teams: ["nobody"] })).rejects.toThrow(
-    "slot_team_unknown modules.manifest.json/module_slots/1/teams/0",
-  );
 });
 
 const moduleManifest = (port: number) => ({
@@ -672,27 +704,14 @@ const run = async (args: string[], scenario: Scenario = {}) =>
     host(scenario) as FoundingApplyHost,
   );
 
-test("the root is checked in a directory that is gone afterwards", async () => {
-  const folder = await emptyFolder();
-  const { TMPDIR } = process.env;
-  const own = await temporary();
-  try {
-    process.env.TMPDIR = own;
-    await plan({}, folder);
-    expect(await readdir(own)).toEqual([]);
-  } finally {
-    if (TMPDIR === undefined) delete process.env.TMPDIR;
-    else process.env.TMPDIR = TMPDIR;
-  }
-});
-
 test("the command prints the plan or why there is none, and writes nothing", async () => {
   const args = ["Acme-Example", "--plan", "--name", "Acme Example"];
   const planned = await run(args, { answers: empty() });
   expect(planned.code).toBe(0);
   for (const text of [
     "nothing was created",
-    `v0.9.0 ${rootCommit}, release verified on GitHub`,
+    "_GEN4 (root, main): from the template of this Lazurio",
+    `v1.2.3 ${commitOf("knowledgebase")}, release verified on GitHub`,
     "Workspace (workspace): push",
     "GitHub Free has no branch rules",
     "infra is not among them",
@@ -728,8 +747,9 @@ test("the command takes only what it understands", async () => {
     ["Acme-Example", "--plan"],
     ["Acme-Example", "--plan", "--name", "A\nB"],
     ["Acme-Example", "--plan", "--name", "[A]"],
+    ["Acme-Example", "--plan", "--name", "A\u2028B"],
     ["Acme-Example", "--plan", "--name", "A", "--ports", "x"],
-    ["Acme-Example", "--plan", "--name", "A", "--template-version", "latest"],
+    ["Acme-Example", "--plan", "--name", "A", "--template-version", "0.2.1"],
     ["Acme-Example", "--plan", "--name", "A", "--folder", "here"],
   ])
     await expect(

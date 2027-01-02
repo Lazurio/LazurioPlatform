@@ -689,7 +689,9 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    active GitHub Owners regardless of account type. The field is omitted when unavailable or empty.
    `verified` concerns the GitHub result only. `adminStatus: "unverified"` means
    the command cannot determine an appointment, even for an Owner. Never use
-   these fields to authorize administrative actions (0245, 0254).
+   these fields to authorize administrative actions (0245, 0254). Creating an
+   Organization's module (F52) and changing a Module role (0186) are not such actions:
+   until 0231 and 0254 are deployed, a verified `organization-owner` may do both.
    The role decides scope only, never access, and nothing is
    recorded. A Module Reader's clones are ordinary clones: they are read-only because GitHub
    refuses the account's pushes, and nothing in installation, the product update or

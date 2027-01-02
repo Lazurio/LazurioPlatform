@@ -111,7 +111,8 @@ export type ContentGitHub = Readonly<{
   rateLimit?(): Promise<GithubLimit | undefined>;
   /** The OAuth scopes of this sign-in's token (`parseTokenScopes`). */
   tokenScopes(): Promise<readonly string[] | null>;
-  /** One GET of a REST path. Only `lazurio organization create` uses it. */
+  /** One GET of a REST path. Only `lazurio organization create` and the
+   * access check of a private module (`module-create-private.ts`) use it. */
   read?(path: string): Promise<ReadAnswer>;
   /** One write of a REST path that has no operation of its own here. The
    * caller reads back what it wrote. Only `lazurio organization create`. */

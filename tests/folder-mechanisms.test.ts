@@ -285,6 +285,10 @@ test("the Organization Admin's agent learns how to repair an Application in PROD
       never: "nemění servery ručně mimo opravu Aplikace v PROD",
       user: "Když Aplikace v PROD nejede, opravu má na starosti Admin Organizace",
       request: "**Opravit Aplikaci, která nejede:**",
+      wayBack: "### Nová verze a návrat",
+      dataStay: "**Návrat kódu nevrací data.**",
+      confirmsData:
+        "`resolve` a `--remote-head` potvrzují, že jsou data v pořádku, proto se před nimi zeptej.",
     },
     en: {
       section: "## Repairing an Application in PROD",
@@ -300,6 +304,10 @@ test("the Organization Admin's agent learns how to repair an Application in PROD
         "does not change servers by hand except to repair an Application in PROD",
       user: "When an Application in PROD does not work, the repair is the Organization Admin's",
       request: "**Repair an Application that does not work:**",
+      wayBack: "### A new version and the way back",
+      dataStay: "**Returning the code does not return the data.**",
+      confirmsData:
+        "`resolve` and `--remote-head` confirm that the data are in order, so ask before you use them.",
     },
   } as const;
   for (const environment of environments)
@@ -320,6 +328,17 @@ test("the Organization Admin's agent learns how to repair an Application in PROD
         text.readingOnly,
         text.ownerMerges,
         text.roleEnds,
+        text.wayBack,
+        text.dataStay,
+        text.confirmsData,
+        "apps-runtime.py open <slug>",
+        "/var/lib/lazurio/apps/<slug>/trigger.json",
+        "machines/<server>/owner-overlay.json",
+        "--unix-socket /run/lazurio-apps/<slug>.sock",
+        "redirect_uri",
+        "`2xx`",
+        "/var/lib/lazurio/apps/<slug>/rollouts/",
+        "`data_hold`",
         "`admin_stations`",
         "`dns01_provider`",
         "`firewall_transition`",

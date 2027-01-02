@@ -113,6 +113,8 @@ import {
   updateTools,
 } from "../folder/update-profile";
 import { resolvedVoice } from "../folder/voice";
+import { intakePaths } from "../intake/settings";
+import { readWatch } from "../intake/watch";
 import { applicationOffers } from "../integrations/applications";
 import {
   chatgptAppsItem,
@@ -234,6 +236,7 @@ import { accessCheckAnswer, accessCheckFailed } from "./access-check";
 import { cachedMcpProbe } from "./application-mcp-probe";
 import type { LaunchpadBoot } from "./boot";
 import { launchpadBoot, vaultInAppsOf, withBoot } from "./boot-document";
+import { botsAnswer } from "./bots-view";
 import {
   buddyFactsOf,
   buddyGateAnswer,
@@ -1687,6 +1690,14 @@ export async function startLaunchpad(
           ? integrationSeams.forgetMicrosoftSignIn
           : forgetMicrosoftSignInOf(entry),
       codexApps,
+      microsoft365RegistersAddress:
+        integrationSeams?.microsoft365RegistersAddress,
+      bindAppReturn:
+        integrationSeams?.bindAppReturn !== undefined
+          ? integrationSeams.bindAppReturn
+          : trust === null
+            ? null
+            : trust.bindIntegration,
     }),
     journal: (line) => {
       if (line.level === "error") console.error(JSON.stringify(line));
@@ -2399,7 +2410,7 @@ export async function startLaunchpad(
             `${url.pathname}${url.search}`,
             (page) => (page.ok && absent ? 404 : page.status),
             // Nová karta is framed only by the Environment's own apps (F47
-            // point 1), a screen only by its Chat.
+            // point 1), a screen only by its Chat and Bots.
             entry === null
               ? {}
               : url.pathname === newTabPagePath
@@ -2911,6 +2922,23 @@ export async function startLaunchpad(
           status: 302,
           headers: { ...headers, Location: view.view },
         });
+      }
+      if (url.pathname === "/api/bots") {
+        // Read-only and behind the same admission as every read: how Lazurio
+        // Bots stand, as the intake of work last wrote it (bots-view.ts).
+        if (request.method !== "GET")
+          return response({ error: "method-not-allowed" }, 405);
+        if (url.search !== "")
+          return response({ error: "invalid-request" }, 400);
+        const { home, xdg } = toolsEnvironment;
+        return response(
+          botsAnswer(
+            home === undefined
+              ? null
+              : await readWatch(intakePaths({ ...xdg, HOME: home }).watch),
+            Date.now(),
+          ),
+        );
       }
       if (url.pathname === "/api/ai") {
         // Read-only and behind the same admission as every read: whether an

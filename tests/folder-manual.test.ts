@@ -84,8 +84,8 @@ for (const locale of ["cs", "en"] as const) {
 
     expect(outputs["manual/this-machine.md"]).toContain(
       cs
-        ? "Autonomní Prostředí Henryho Organizace"
-        : "Autonomous Environment of the Organization's Henry",
+        ? "Autonomní Prostředí (decisions 0169 a 0207)"
+        : "An Autonomous Environment (decisions 0169 and 0207)",
     );
   });
 }

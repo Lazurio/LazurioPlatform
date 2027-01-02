@@ -257,9 +257,13 @@ whoami`, `wacli auth status --json --read-only`, `gog auth list --check --json
 contact the tool's provider to verify its token, which is why they run only on
 request. They run in parallel, 10 s each, with only `PATH`, `HOME` and `XDG_*` in their
 environment. `signIn` is `{ state: "signed-in" | "signed-out" | "unknown", account?,
-organization? }`: signed in when the probe exits 0 and its rules hold (composio exits
-0 also when not logged in and counts as signed in only with its JSON line and a
-non-empty email; wacli wraps its answer as `{"success":true,"data":{"authenticated":…,
+organization?, lapsed? }`: signed in when the probe exits 0 and its rules hold (composio
+exits 0 whatever it finds: it prints nothing where no key is stored, and its JSON line
+counts as signed in only with a non-empty email; without one the key was refused or
+Composio was not reached, so `composio orgs list` decides: Composio's refusal of the key
+is `signed-out` with `lapsed: true`, anything else `unknown`
+(`src/tools/composio-sign-in.ts`, #1946); `tools list` then adds `renew`, the page where
+the user signs in again, null where no browser reaches the Launchpad; wacli wraps its answer as `{"success":true,"data":{"authenticated":…,
 "linked_jid":…,"phone":…},"error":null}` and counts as signed in only when
 `data.authenticated` is `true`, with `data.phone`, else `data.linked_jid`, as the
 account (#98: the probe read these fields at the top level before and so reported every
@@ -349,7 +353,11 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
   2.101.0 the code is copied to the clipboard by default, and `--clipboard=false`
   turns that off for this run only);
   for composio the dashboard link (`composio login --no-wait --no-skill-install`, then
-  `composio login --poll --no-skill-install`); for wacli the WhatsApp QR code drawn in
+  `composio login --poll --no-skill-install`; while the CLI stores any key its `login`
+  prints nothing, so the stored sign-in is then read as below: one that works ends the
+  sign-in as `signed-in` with `already: true`, a key Composio itself refuses is removed
+  with `composio logout` and the login starts again by itself, and one that could not be
+  checked is left as it is and fails as `sign-in-unread`, #1946); for wacli the WhatsApp QR code drawn in
   the terminal on a white background, redrawn when it rotates (`wacli auth --events
   --idle-exit 30s`), or with `--phone` the pairing code. wacli prints these as
   `--events` NDJSON on stderr whether or not it has a terminal, so the sign-in works

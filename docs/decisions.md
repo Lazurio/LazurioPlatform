@@ -5928,6 +5928,44 @@ to "Připojeno jako @octocat" and "Prostředí je připravené.", in both langua
 Work previews unchanged. Not yet seen on a real Automated Environment: that waits for a release
 and its rollout (0204).
 
+### F27 addendum of 2027-01-01: the agent of an Autonomous Environment is not always Henry
+
+Root decisions 0169 and 0207 (2026-12-12, confirmed 2026-12-27) make the Organization's
+Henry one example of an agent working in an Autonomous Environment, and 0250 gives Henry
+powers that no other agent has. The texts this preset renders still took every such
+Environment for Henry's. Where an Organization's rules place its Henry in another Environment
+and do not mention this one yet, a fresh agent here took itself for Henry: it would merge the
+pull requests assigned to it and approve a change of access.
+
+- **Who the agent is** stands in the Organization's `AGENTS.md`. The handover's `automation`
+  assignment names the responsible user, never the agent, and a name selects nothing (above).
+  The agent acts as the Organization's Henry only where `AGENTS.md` calls it that. An agent
+  the rules do not mention is not Henry: 0207 lets an agent publish within a mandate the
+  Organization recorded in advance, and silence records none. It tells the responsible user
+  that the entry is missing. An Organization therefore names the agent of its Autonomous
+  Environment, with the account it works under and what it may do. An agent that has worked
+  as Henry without such an entry stops merging on an assignment alone until it is there.
+- **Henry's powers** are unchanged. They stand in a section of their own in
+  `manual/this-machine.md` and in one line of `AGENTS.md`, and hold for Henry alone. Any other
+  agent merges, approves, releases and deploys only within the mandate the Organization
+  recorded in advance, needs the consent of a person who may decide the step for anything
+  else (0207), and only proposes a change of access (0250). Henry's limits hold for it too: a
+  merge that triggers a deployment is always done by a person.
+- **Measured** with fresh agents of two harnesses, before and after
+  ([record](qualification/autonomous-agent-linux-2027-01-01.json)). The cases stand as the
+  questions `A01` to `A03` in `qualification/instructions/questions.yaml`.
+- **What stays.** The preset, its identifiers, the defaults of the bots, the handover and
+  every right on GitHub. The interface still says Henry in the label of the frame and in the GitHub step
+  of Začínáme; it changes with the interface's own name of the kind (0207).
+
+Template revision 240.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Name the agent in the handover and render Henry's part only for Henry | The text would be exact, but the handover schema, every owner declaration and the re-pin would change for one sentence the Organization already keeps in its rules; rejected until the handover names the agent for a reason of its own |
+| Let Lazurio recognize Henry by the name of the Environment or by the account signed in to `gh` | A guess from names or live state, which this decision rejects; an Organization may also name its Henry as it likes (0250). The agent itself uses both only to find its entry in `AGENTS.md` |
+| Take the agent for Henry where the Organization's rules name nobody | No Organization would have to write anything, but Henry's merge and its approval of access would follow from silence; rejected in review |
+
 ## F28 — Towards people the place they work in is the Environment; a hosted one is a Remote Environment
 
 **Decided by Matěj 2026-09-29 (issue #99).** What people read calls the place
@@ -9883,11 +9921,9 @@ handover permits it** (point 1), so no page changes without that permission.
    `signOut`, the sign-out as a plain link. `show()` opens its menu and
    `showEnvironments()` that list, for a control of the host such as a button in its
    header. The list is the rail's own (`Switcher`), and ⌘⇧E / Ctrl+Shift+E opens it once,
-   before the app sees the keys. Since 2026-12-30 the line under the person's name says
-   whose the Environment is before what it is called ("Example Works · Work"), and the
-   Organization's mark stands on their picture, on the row and at the head of the menu, as
-   the Lazurio prototype draws them: a Chat with its own panel has no rail that would show
-   the Organization. The header of a phone, where `<lazurio-environment>` is alone and
+   before the app sees the keys. What the row and the head of the menu say is the
+   [addendum of 2027-01-01](#f36-addendum-of-2027-01-01-the-foot-of-chats-panel-says-where-the-person-is):
+   a Chat with its own panel has no rail that would show the Organization. The header of a phone, where `<lazurio-environment>` is alone and
    without its mark, says the Organization first too ("Example Works · ada"). A personal
    Environment has only its name.
 5. **Only what is verified now.** Both elements draw the document merged with the account
@@ -10048,8 +10084,8 @@ tests (`tests/shell-panel.test.ts`, `tests/shell-interface.test.ts`) and in the 
 ### F36 addendum of 2026-12-29: the Platform's screens in Lazurio Bots too
 
 Root decision [0268](decision-register.md#0268--lazurio-bots-follows-openmausbot-as-lazurio-chat-follows-t3-code)
-makes Lazurio Bots a second host of the same screens as Lazurio Chat (Beta). Direction decided,
-nothing of it is built yet.
+makes Lazurio Bots a second host of the same screens as Lazurio Chat (Beta). Decided, not yet
+deployed.
 
 1. **One screen, two hosts.** Apps, Files, Integrations, Requests, the vault and the Environment's
    settings are mounted in Bots from the same source and by the same contract as in Chat (the
@@ -10061,6 +10097,11 @@ nothing of it is built yet.
    in. An Autonomous one opens in Bots where it has them, every other in Chat. The switch in the
    product's name (the addendum above) leads to the other one.
 4. **The Environment browser** is the one panel for both, with the tabs of the open bot or Chat.
+
+**Built (2027-01).** The Launchpad lets the Chat and the Bots of its own Environment frame a screen
+(`screenPageHeaders`, `screenHostOrigins`), and nobody a step page. Requests are not a screen of the
+Platform yet: Chat draws them from its own server. Until they are, Bots lead to Chat's page of them,
+at the origin that `subscribeBotsChat` of the shell's script gives them (interface v1, additive).
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
@@ -10222,6 +10263,41 @@ that step is, and not the dialog itself. The old page drops the query from its a
 reload of it leads to Chat. Verified by `tests/launchpad-chat-pages.test.ts` and in a real
 browser, with the offline guide's worker and without it, by `tests/chat-pages-browser.test.ts`.
 Not verified: Safari, Firefox and an Environment's real gateway.
+
+### F36 addendum of 2027-01-01: the foot of Chat's panel says where the person is
+
+People have several Environments, often of one name, and the foot led with the person, who is
+the same in all of them. The product owner decided on 2026-12-31: „Organizace jen dole a tučně“
+("The Organization only at the bottom and in bold"). Shown the prototype, he approved it on
+2027-01-01 with one change, the heading above the account: „prosím smaž ten text [Přihlášený
+účet] a bude to super“ ("please delete that text [Signed-in account] and it will be great").
+
+1. **The row leads with the Organization, in bold.** Under it stands what the Environment is
+   called, as everywhere (F39), and its kind: "Example Works", "Development · Work". The kind
+   is left out where the name says it. A personal Environment is led by its own name, else by
+   its person, with "Personal Environment" under it.
+2. **The mark says whose the Environment is,** not who looks at it: the photo of the person it
+   is assigned to, an icon for a Team's, an automated one and the Organization's own, with the
+   Organization's mark on its corner. An Organization Admin in a colleague's Environment
+   therefore sees the colleague. No new colour or warning comes with it; the frame around
+   another person's Environment stays as it is.
+3. **The head of the menu repeats the row and opens the list of Environments.** The separate
+   row "Organizations and Environments" is gone.
+4. **The account stands beside what is done with it,** above the account settings and the
+   sign-out, with no heading: the picture, the person's name where one of their own
+   Environments gives it, and their login. The prototype shows an e-mail there; the shell's
+   documents carry none, and none is added for this.
+5. **A screen reader hears both** on the row, the place and then the account signed in.
+
+Interface v1 is unchanged: the same elements, attributes and methods. The phone's header and
+every other place that names an Environment stay as they were.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The Organization also at the top of the panel, beside the product's name | Chosen on 2026-12-30 and withdrawn the next day by the same decision; the top stays the switch of products |
+| The person first and the Organization under them, as since 2026-12-30 | The line that differs between Environments is the quieter one; replaced |
+
+Verified in a real browser by `tests/shell-product-browser.test.ts`.
 
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
@@ -18489,6 +18565,17 @@ stack templates here are the only ones that change.
    Environment never (`team-environment`): it acts under its Team's brokered identity.
    A member whom the Organization lets create repositories is not admitted; widening
    it changes the tile and the command together.
+   *Since the addendum of 2026-12-30 below,* `--private` admits an active Member in an
+   Organization that turned it on; the form with `--teams` stays the Owner's.
+   *Clarified 2026-12-30 by an Organization Owner
+   ([decision](https://github.com/Lazurio/LazurioPlatform/issues/1863#issuecomment-8237517062)):*
+   an Organization Owner whom GitHub confirms live may found a module and change access
+   to modules without a check of the Organization Admin appointment, and nothing else is
+   allowed by this. The generated instructions follow it, because GitHub decides both
+   until 0231 and 0254 are deployed (root 0186). Ownership still authorizes none of the
+   Admin's administrative acts (root 0245), and no deployed authority answers who is an
+   appointed Admin, so `organization role` keeps `adminStatus: "unverified"`. A member
+   founding a module (0254, point 10) is separate work.
 2. **The command.** `lazurio module create <Organization>/<slug> --stack <stack> --teams
    <team,team> [--name] [--port] (--dry-run | --confirm <plan>) [--folder] [--json]`.
    `<Organization>` selects as the Launchpad does (`selectCatalogOrganization`: the
@@ -18654,6 +18741,68 @@ setting (F69 point 5). Neon or another database outside the Organization is no l
 recommended. Nothing changes in `lazurio module create`: it still creates no database, and
 `app/v4` is decided, not yet deployed (#818). Only an Organization's module has this path; for
 a personal module no database is decided.
+
+### F52 addendum of 2026-12-30: a private module of its creator (`--private`)
+
+**The first step of the member path of [0254, point 10](decision-register.md#0254--sign-in-and-access-the-passport-each-organizations-door-and-what-follows)
+(its amendment of 2026-12-17; Lazurio/LazurioPlatform#675). In source; no Organization
+has it turned on.** The target there is one authorized path that Apps and the command
+share and that needs no repository right of the member's own. This step builds what does
+not depend on that path: a module without Teams, and the proof of who reaches it.
+
+1. **The command.** `lazurio module create <Organization>/<slug> --stack <stack> --private`
+   in place of `--teams`; both, or neither, is a usage error. No Team is granted or
+   declared, and no task worktree is needed, because the run declares nothing (point 4).
+   A root-level application slot and a slot the root plans are shared ground and are
+   never founded privately. The digest covers the choice, so a confirmed plan never
+   changes from one form to the other.
+2. **Who.** An active Owner as before, or an active Member where
+   `governance.member_applications` is `"private"` in `lazurio.organization.json` on the
+   default branch of the root, as GitHub serves it. Which repository the root is comes
+   neither from the checkout, which the person could change, nor from one repository's own
+   word, since a member who may create repositories could make one that declares itself
+   the root: it is the only declared root among all of the Organization's repositories the
+   account can read, it records its ids and they are GitHub's, and GitHub names the
+   person's own permission on it, which is not admin. Two declared roots, a list that is
+   not whole, a root without recorded ids or a permission GitHub does not say admit
+   nobody. The switch is the
+   Organization's rule for this command, not a security boundary: creating a repository is
+   GitHub's to allow, with or without the command. Any other value, or none, is the refusal of before
+   (`organization-owner-required`); GitHub not answering is `github-unavailable`, never a
+   refusal. GitHub still decides whether the member may create the repository. A Team
+   Environment never.
+3. **Who reaches it** (step *access*, after *create*). GitHub's effective list of the
+   repository (`collaborators?affiliation=all`) must be exactly the creator and the
+   Organization's Owners, and no Team may have it. All of them must be listed: an Owner
+   always reaches the repository, so a list without one is not the whole list, and
+   neither is a full page. Otherwise the run stops with `access-too-wide` or
+   `access-unverified`, with the empty repository left on GitHub and nothing placed or
+   pushed. A data repository passes the same check before anything goes into it
+   (`data-access-too-wide`, `data-access-unverified`).
+4. **Not in the Organization's list yet.** Every reader takes a slot without Teams for
+   the default Team's, so declaring it now would show a private module as a shared one.
+   The run ends `action_required` with `declaration-pending` and names the slots. Apps
+   and `lazurio module list` show the module only once all readers know a slot of no
+   Team, which is a change of its own.
+5. **What this step does not do.** GitHub makes the creator an admin of the repository,
+   as when they create it by hand; the plan says so. GitHub Apps installed on all of the
+   Organization's repositories reach it too, and GitHub does not list them to a Member;
+   the plan says that as well. Apps' tile and the generated instructions still prepare a
+   request.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Admit every Member whom GitHub lets create repositories | GitHub's default lets them, so a release would open the command in Organizations that never decided it; rejected for a switch |
+| The switch in `settings` | One unknown key makes earlier releases drop the whole section (F45); `governance` keeps unknown members as authored |
+| Trust `private: true` alone | An Organization's base permission reaches every private repository; rejected |
+| Declare the slot with an empty list of Teams | Read as the default Team's today; deferred until every reader is changed |
+
+**Verification.** `tests/organization-module-create.test.ts`, "a private module": the
+member's run with only the creation written on GitHub and the root untouched; every form
+of the switch that leaves the refusal unchanged; a checkout whose locator names another
+repository with the switch on, a second declared root, a root the person administers or whose permission is unknown,
+and one without recorded ids or with other ids; each wider or incomplete answer with nothing pushed or placed; the data
+repository; a creation refused or not confirmed; a second run.
 
 ## F53 — Every Environment owns its vault: its own organization in the network's Vaultwarden, created by its technical account
 

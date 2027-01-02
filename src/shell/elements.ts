@@ -98,19 +98,19 @@ import {
 import { installShellTokens } from "./tokens";
 import { vendorText } from "./vendor-text" with { type: "macro" };
 import {
+  botsChatOrigin,
   type ColumnNotice,
   type ColumnSetupPrompt,
   columnHead,
   elementIdentity,
-  environmentName,
-  environmentOrganization,
   environmentSettingsHref,
   hereOf,
   identityOrganization,
   identityText,
   initialsOf,
-  organizationBadge,
   type Product,
+  panelAccount,
+  panelPlace,
   panelTools,
   personalSpace,
   personalStandIn,
@@ -273,7 +273,35 @@ const permitsPanel = (shell: Shell | ShellSignedOut | null): boolean =>
   shell.chatPanel === true &&
   !onBuddysOwnPage();
 
+// The Chat that the switch in Lazurio Bots leads to (F36's addendum of
+// 2026-12-29 on the screens in Bots), by the same reads and losses as the
+// panel: it can change or go while the panel stays ready.
+let botsChat: string | null = null;
+const botsChatChanges = new EventTarget();
+
+function publishBotsChat(shell: Shell | ShellSignedOut | null): void {
+  const next =
+    !pageAway && shell?.schema === shellSchema && permitsPanel(shell)
+      ? botsChatOrigin(shell, location.origin)
+      : null;
+  if (next === botsChat) return;
+  botsChat = next;
+  botsChatChanges.dispatchEvent(new Event("change"));
+}
+
+/** Interface v1: the origin of that Chat or null, immediately and then on
+ * each change until unsubscribed. */
+export function subscribeBotsChat(
+  listener: (origin: string | null) => void,
+): () => void {
+  const notify = () => listener(botsChat);
+  notify();
+  botsChatChanges.addEventListener("change", notify);
+  return () => botsChatChanges.removeEventListener("change", notify);
+}
+
 function publishPanel(shell: Shell | ShellSignedOut | null): void {
+  publishBotsChat(shell);
   const next = !pageAway && permitsPanel(shell);
   if (next === panelReady) return;
   panelReady = next;
@@ -930,10 +958,18 @@ function openSwitcher(
   return switcher;
 }
 
-/** The person's picture; their initials or the person icon where there is
- * none or it does not load. */
-function accountPhoto(shell: Shell): HTMLElement {
-  const { avatar, initials } = shell.operator;
+/** The picture of the person signed in. */
+const accountPhoto = (shell: Shell): HTMLElement => roundPhoto(shell.operator);
+
+/** A person's picture; their initials or the person icon where there is none
+ * or it does not load. */
+function roundPhoto({
+  avatar,
+  initials,
+}: Readonly<{
+  avatar: string | null;
+  initials: string | null;
+}>): HTMLElement {
   const standIn = () => {
     const mark = element("span", "avatar");
     if (initials !== null) mark.textContent = initials;
@@ -1564,38 +1600,49 @@ export class LazurioProfile extends PanelElement {
     this.drawn = next;
     const copy = this.copy(shell);
     const environment = currentEnvironment(shell);
-    const person = shell.operator.login ?? copy.account;
-    // Whose Environment it is comes first: people have several, often of the
-    // same name.
-    const organization =
-      environment === null
-        ? undefined
-        : environmentOrganization(shell, environment);
-    const where =
-      environment === null
-        ? null
-        : [organization?.name, environmentName(environment, copy)]
-            .filter((part) => part !== undefined)
-            .join(" · ");
-    const photo = () => {
-      const picture = accountPhoto(shell);
-      if (organization === undefined) return picture;
-      const mark = badgedMark(picture, organizationBadge(organization));
-      // The words beside it name the Organization.
-      mark.setAttribute("aria-hidden", "true");
-      return mark;
-    };
-    const words = () => {
+    const who = panelAccount(shell, copy);
+    const place =
+      environment === null ? null : panelPlace(shell, environment, copy);
+    const words = ({
+      title,
+      detail,
+    }: Readonly<{ title: string; detail: string | null }>) => {
       const text = element("span", "profile-words");
-      text.append(element("span", "profile-name", person));
-      if (where !== null) {
-        const place = element("span", "profile-where", where);
-        // A narrow panel cuts it at the end.
-        place.title = where;
-        text.append(place);
+      // A narrow panel cuts either at the end.
+      for (const [name, line] of [
+        ["profile-name", title],
+        ["profile-where", detail],
+      ] as const) {
+        if (line === null) continue;
+        const part = element("span", name, line);
+        part.title = line;
+        text.append(part);
       }
       return text;
     };
+    // Where the person is: whose Environment it is, then what it is called.
+    const here = () => {
+      if (place === null) return [accountPhoto(shell), words(who)];
+      const { mark, organization } = place;
+      let picture: HTMLElement;
+      if (mark.kind === "account") picture = accountPhoto(shell);
+      else if (mark.kind === "person") picture = roundPhoto(mark);
+      else {
+        picture = element("span", "avatar");
+        picture.append(icon(mark.icon, 18));
+      }
+      if (organization !== undefined)
+        picture = badgedMark(picture, organization);
+      // The words beside it say the same.
+      picture.setAttribute("aria-hidden", "true");
+      return [picture, words(place)];
+    };
+    const where =
+      place === null
+        ? null
+        : [place.title, place.detail]
+            .filter((part) => part !== null)
+            .join(", ");
     // A newer Lazurio stands on its card; where there is none, or it was put
     // off, a dot here says so. The menu leads to it either way.
     const carded = version !== null && !putOff && layout !== "icon";
@@ -1605,10 +1652,10 @@ export class LazurioProfile extends PanelElement {
         : copy.updateWaits.replace("{version}", version);
     this.button.setAttribute(
       "aria-label",
-      `${copy.profile}: ${[person, where].filter((part) => part !== null).join(", ")}${dot === null ? "" : `. ${dot}`}`,
+      `${copy.profile}: ${[where, shell.operator.login === null ? null : fillShell(copy.signedInAs, { login: shell.operator.login })].filter((part) => part !== null).join(", ")}${dot === null ? "" : `. ${dot}`}`,
     );
     this.button.title = dot ?? "";
-    this.button.replaceChildren(photo(), words());
+    this.button.replaceChildren(...here());
     if (dot !== null) this.button.append(element("span", "update-dot"));
     this.announce(
       carded && environment !== null ? version : null,
@@ -1645,16 +1692,19 @@ export class LazurioProfile extends PanelElement {
       settings.addEventListener("click", close);
       rows.push(settings);
     }
-    const environments = element("button", "switcher-row");
-    environments.type = "button";
-    environments.setAttribute("aria-haspopup", "dialog");
-    environments.setAttribute(
-      "aria-keyshortcuts",
-      "Meta+Shift+E Control+Shift+E",
+    // The head is where the person is, and a press on it changes that.
+    const head = element("button", "profile-head");
+    head.type = "button";
+    head.setAttribute("aria-haspopup", "dialog");
+    head.setAttribute("aria-keyshortcuts", "Meta+Shift+E Control+Shift+E");
+    head.setAttribute(
+      "aria-label",
+      [copy.switchEnvironment, where]
+        .filter((part) => part !== null)
+        .join(": "),
     );
-    environments.append(...rowWords("building", copy.environments));
-    environments.addEventListener("click", () => this.showEnvironments());
-    rows.push(environments);
+    head.append(...here(), icon("chevron-right", 16));
+    head.addEventListener("click", () => this.showEnvironments());
     const theirs: readonly RailAccountEntry[] =
       account.kind === "menu"
         ? account.entries
@@ -1667,17 +1717,17 @@ export class LazurioProfile extends PanelElement {
             },
           ];
     const own = theirs.map((entry) => accountRow(this, entry, "user", close));
-    const head = element("div", "profile-head");
-    head.append(photo(), words());
+    const signedIn = element("div", "profile-account");
+    signedIn.append(accountPhoto(shell), words(who));
     const list = element("div", "switcher-list");
-    list.append(head, ...rows, element("hr"), ...own);
+    list.append(head, ...rows, element("hr"), signedIn, ...own);
     // The account may answer while the menu or the list is open.
     const at = [...this.menu.querySelectorAll("a, button")].indexOf(
       this.root.activeElement as Element,
     );
     this.menu.setAttribute("aria-label", copy.profile);
     this.menu.replaceChildren(list);
-    if (at >= 0) [...rows, ...own][at]?.focus();
+    if (at >= 0) [head, ...rows, ...own][at]?.focus();
     if (this.picker.open) this.switcher?.update(shell);
     if (this.button.parentNode === null)
       this.root.replaceChildren(

@@ -231,7 +231,9 @@ test("a confirmed plan is founded whole, and a second run writes nothing", async
   expect(answer.without).toEqual([
     expect.stringContaining("GitHub has no branch rules"),
   ]);
-  expect(answer.left.join("\n")).toContain("install the GitHub App");
+  expect(answer.left.join("\n")).toContain(
+    `Install the GitHub App Lazurio for GitHub in ${founding.login} for all repositories, so that it also reaches infra`,
+  );
 
   const writes = founding.state.writes.length;
   const again = await founding.apply();
@@ -522,10 +524,42 @@ test("content an earlier run could not compare is compared before it counts", as
     for (const _ of [1, 2])
       expect((await founding.apply()).stopped).toEqual({
         part: expect.stringMatching(new RegExp(`^Content of .*${name}\\b`)),
-        reason: expect.stringContaining("does not start with the content"),
+        reason: expect.stringContaining(
+          'does not start with the content of this plan but with "Incomplete"',
+        ),
       });
     expect(founding.state.writes.length).toBe(writes);
   }
+});
+
+test("a root from another Lazurio's template is the same to --check, and only that Lazurio finishes its founding", async () => {
+  const founding = await begin("team");
+  const { login, host, state } = founding;
+  const { git } = host;
+  const other = "Found the Organization with Lazurio 0.1.99";
+  const commitAll: typeof git.commitAll = async (
+    directory,
+    message,
+    ...more
+  ) => {
+    if (!message.startsWith("Found the Organization"))
+      return git.commitAll(directory, message, ...more);
+    await writeFile(join(directory, "README.md"), "# Another template\n");
+    return git.commitAll(directory, other, ...more);
+  };
+  Object.assign(host, { git: { ...git, commitAll } });
+  expect((await founding.apply()).status).toBe("founded");
+  Object.assign(host, { git });
+  expect(await checkOrganizationFounding(login, host)).toMatchObject({
+    status: "same",
+    differs: [],
+  });
+  const writes = state.writes.length;
+  const { stopped } = await founding.apply();
+  expect(stopped?.reason).toContain(
+    `but with "${other}". If another version of Lazurio began this founding, finish it with that one`,
+  );
+  expect(state.writes.length).toBe(writes);
 });
 
 test("a root people already write in stays theirs when the founding goes on", async () => {
@@ -579,7 +613,7 @@ test("the command confirms by the digest the plan printed", async () => {
   expect(planned.text).toContain("Only an Owner decides to create this.");
   // The printed command founds that plan, every choice of it named.
   expect(planned.text).toContain(
-    `lazurio organization create ${login} --apply --confirm ${digest} --name 'Acme Example' --team Workspace --ports 24000 --template-version 0.9.0`,
+    `lazurio organization create ${login} --apply --confirm ${digest} --name 'Acme Example' --team Workspace --ports 24000 --folder ${folder}`,
   );
   const wrong = await run("--apply", "--confirm", `sha256:${"0".repeat(64)}`);
   expect(wrong.code).toBe(2);
@@ -587,16 +621,107 @@ test("the command confirms by the digest the plan printed", async () => {
   expect(state.writes).toEqual([]);
   const applied = await run(
     ...["--apply", "--confirm", digest, "--team", "Workspace"],
-    ...["--ports", "24000", "--template-version", "0.9.0"],
+    ...["--ports", "24000"],
   );
   expect(applied.code).toBe(0);
   expect(applied.text).toContain("Founded. Everything was read back");
+  expect(applied.text).not.toContain("earlier run");
   expect(applied.text).toContain("docs/adoption.md of ExampleTemplates");
   expect(applied.text).toContain(`Repository ${login}/${login}_GEN4`);
   // A founding under way is the same plan.
   const again = await run("--plan");
   expect(again.text).toContain("with a founding under way");
   expect(again.text).toContain(digest);
+});
+
+test("the printed command keeps a named Folder and names no other", async () => {
+  const { login, host } = await begin();
+  const run = async (args: string[], context: Partial<CliContext> = {}) =>
+    runOrganizationCreateCommand(args, context as CliContext, host);
+  const plan = [login, "--name", "Acme\\Example's $HOME", "--plan"];
+  const line = ({ text }: { text: string }) =>
+    text.split("\n").find((each) => each.includes("--apply --confirm")) ?? "";
+  // Everything a shell or the terminal's own escapes could read otherwise.
+  for (const name of [
+    "Folder of Acme's people",
+    "Acme\\Ops\\\\new\\n",
+    '"$(id)" `id` $HOME * ; & | # ~ %s',
+    "Výroba – 会社",
+  ]) {
+    const own = join(world.root, name);
+    await mkdir(join(own, "organizations"), { recursive: true });
+    const printed = line(await run([...plan, "--folder", own]));
+    // As a shell reads the line, without its first three words.
+    const shell = await runChild(["sh", "-c", `printf '%s\\n' ${printed}`], {
+      env: { PATH: Bun.env.PATH ?? "/usr/bin:/bin", HOME: "/nobody" },
+    });
+    const words = shell.stdout.trimEnd().split("\n").slice(3);
+    expect(words.slice(-2)).toEqual(["--folder", own]);
+    expect(words[words.indexOf("--name") + 1]).toBe(plan[2] as string);
+    // No default Folder is known here, so only the named one lets it run.
+    expect((await run(words)).code).toBe(0);
+  }
+  // What a terminal would act on is no Folder, so no command names it.
+  for (const character of ["\n", "\u001b[2J", "\u007f", "\u202e", "\u2028"])
+    await expect(
+      run([...plan, "--folder", join(world.root, `a${character}b`)]),
+    ).rejects.toThrow("--folder is an absolute path without control");
+  // A Folder nobody named is not in it.
+  const standard = line(
+    await run(plan, {
+      env: { HOME: world.home },
+      platform: "linux",
+      hostedFolder: async () => folder,
+    }),
+  );
+  expect(standard).toContain("--ports 24000");
+  expect(standard).not.toContain("--folder");
+});
+
+test("a first run names what GitHub set up right as there, not as an earlier run's", async () => {
+  const { login, host, state } = await begin();
+  state.basePermission = "none";
+  const plan = [login, "--name", "Acme Example", "--folder", folder];
+  const run = (...args: string[]) =>
+    runOrganizationCreateCommand([...plan, ...args], {} as CliContext, host);
+  const { digest } = JSON.parse((await run("--plan", "--json")).text);
+  const { text } = await run("--apply", "--confirm", digest);
+  expect(text).toContain(
+    `There already:\n  ${login}: membership alone gives access to no repository`,
+  );
+  expect(text).not.toContain("earlier run");
+});
+
+test("the access of a missing Team is missing, and unknown only where GitHub does not answer", async () => {
+  const founding = await begin();
+  const { login, host, state } = founding;
+  await founding.apply();
+  state.teams.delete("steward");
+  const { read } = host.github;
+  const answers = async (kind?: "unavailable") => {
+    Object.assign(host.github, {
+      read: async (path: string) =>
+        kind !== undefined && path.includes("/teams/steward/repos")
+          ? { kind }
+          : read(path),
+    });
+    const { differs, unknown } = await checkOrganizationFounding(login, host);
+    const access = (lines: readonly string[]) =>
+      lines.filter((line) => line.startsWith("Team steward: maintain on"));
+    return [access(differs).length, access(unknown).length];
+  };
+  expect(await answers()).toEqual([5, 0]);
+  expect(await answers("unavailable")).toEqual([0, 5]);
+  // The next founding puts back exactly that.
+  Object.assign(host.github, { read });
+  const again = await founding.apply();
+  expect(again.status).toBe("founded");
+  expect(again.created).toEqual([
+    "Team Steward (steward)",
+    ...[`${login}_GEN4`, ...names].map((name) =>
+      expect.stringContaining(`Team steward: maintain on ${login}/${name}`),
+    ),
+  ]);
 });
 
 test("a founded Organization is compared by the same reads, whatever its people did since", async () => {

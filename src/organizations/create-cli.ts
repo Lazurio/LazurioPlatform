@@ -22,7 +22,7 @@ import {
   planOrganizationFounding,
 } from "./founding-plan";
 
-export const createHelp = `organization create <GitHub login> --name <name> (--plan | --apply --confirm <digest>) [--team <name>] [--ports <first port>] [--template-version <version>] [--folder <absolute Folder>] [--json]
+export const createHelp = `organization create <GitHub login> --name <name> (--plan | --apply --confirm <digest>) [--team <name>] [--ports <first port>] [--folder <absolute Folder>] [--json]
 organization create <GitHub login> --check [--json]
   Founds a new Organization on GitHub (LZD-0045 Z1,
   docs/organization-founding.md). --plan shows what would be created and
@@ -35,9 +35,8 @@ organization create <GitHub login> --check [--json]
   everything back, so an interrupted run goes on when the same command runs
   again. --team is the default Team (default: Workspace); --ports the first of
   the Organization's ${organizationPorts.size} ports (default: the first range no Organization of
-  this Environment uses); --template-version a published release of the root
-  template (default: the latest). A GitHub Organization that holds a
-  repository or a Team no founding created is refused, never taken over
+  this Environment uses). The root's template is part of this Lazurio. A
+  GitHub Organization that holds a repository or a Team no founding created is refused, never taken over
   (decision 0254). What GitHub does not say or this account may not see is
   reported as unknown, never as absent. The same input and state give the same
   digest.
@@ -57,6 +56,10 @@ type Stopped = Readonly<{
   code: string;
   message: string;
 }>;
+
+/** Whether a terminal may be given `text` as it is, so that the printed command
+ * needs no escapes a shell would read as something else (`shown`). */
+const printable = (text: string) => !/[\p{C}\p{Zl}\p{Zp}]/u.test(text);
 
 function parse(args: string[]) {
   let parsed: ReturnType<typeof parseCreate>;
@@ -94,7 +97,8 @@ function parse(args: string[]) {
   if (
     name === undefined ||
     name.trim() !== name ||
-    !/^[^\p{C}[\]<>]{1,100}$/u.test(name)
+    !/^[^[\]<>]{1,100}$/u.test(name) ||
+    !printable(name)
   )
     throw usage(
       "--name is the Organization's name: one line of at most 100 characters, without brackets.",
@@ -102,22 +106,18 @@ function parse(args: string[]) {
   if (values.ports !== undefined && !/^[1-9]\d{3,4}$/.test(values.ports))
     throw usage("--ports is the first port of the range.");
   if (
-    values["template-version"] !== undefined &&
-    !/^\d+\.\d+\.\d+$/.test(values["template-version"])
-  )
-    throw usage("--template-version is a version such as 1.2.3.");
-  if (
     values.folder !== undefined &&
-    (!isAbsolute(values.folder) || resolve(values.folder) !== values.folder)
+    (!isAbsolute(values.folder) ||
+      resolve(values.folder) !== values.folder ||
+      !printable(values.folder))
   )
-    throw usage("--folder is an absolute path.");
+    throw usage("--folder is an absolute path without control characters.");
   return {
     request: {
       login,
       name,
       team: values.team ?? "Workspace",
       firstPort: values.ports === undefined ? undefined : Number(values.ports),
-      templateVersion: values["template-version"],
     },
     confirm: values.confirm,
     folder: values.folder,
@@ -138,7 +138,6 @@ const parseCreate = (args: string[]) =>
       name: { type: "string" },
       team: { type: "string" },
       ports: { type: "string" },
-      "template-version": { type: "string" },
       folder: { type: "string" },
       json: { type: "boolean" },
     },
@@ -149,8 +148,13 @@ const steps = (title: string, entries: readonly string[]) =>
     ? []
     : ["", title, ...entries.map((entry, at) => `  ${at + 1}. ${entry}`)];
 
-/** The command that carries the shown plan out, with every choice named. */
-function applyCommand({ digest, plan }: FoundingAnswer): string {
+/** The command that carries the shown plan out, with every choice named, and
+ * the Folder where the person named one. For a shell to read, so it is printed
+ * as it is; what goes into it is `printable`. */
+function applyCommand(
+  { digest, plan }: FoundingAnswer,
+  folder: string | undefined,
+): string {
   return [
     "lazurio organization create",
     plan.organization.login,
@@ -162,12 +166,14 @@ function applyCommand({ digest, plan }: FoundingAnswer): string {
     shellWord(plan.teams[0]?.name ?? ""),
     "--ports",
     plan.ports.start,
-    "--template-version",
-    plan.repositories[0]?.template?.version,
+    ...(folder === undefined ? [] : ["--folder", shellWord(folder)]),
   ].join(" ");
 }
 
-export function renderFounding(answer: FoundingAnswer): string {
+export function renderFounding(
+  answer: FoundingAnswer,
+  folder?: string,
+): string {
   const { plan } = answer;
   const { organization, teams, ports, settings, rootRules } = plan;
   return [
@@ -181,7 +187,9 @@ export function renderFounding(answer: FoundingAnswer): string {
       ({ repository, path, branch, template, stack, port }) =>
         `  ${repository} (${path === "." ? "root" : path}, ${branch})${
           template === null
-            ? ": data, starts empty"
+            ? path === "."
+              ? ": from the template of this Lazurio"
+              : ": data, starts from the release of its Module"
             : `: ${template.repository} ${template.tag} ${template.commit}, release verified on GitHub${stack === null ? "" : `, stack ${stack}`}${port === null ? "" : `, port ${port}`}`
         }`,
     ),
@@ -210,14 +218,16 @@ export function renderFounding(answer: FoundingAnswer): string {
     ...steps("A person writes:", answer.personSteps),
     "",
     `Digest: ${answer.digest}`,
-    ...(answer.status === "waiting"
-      ? []
-      : [
-          "Only an Owner decides to create this. Once they have read and confirmed it:",
-          `  ${applyCommand(answer)}`,
-        ]),
   ]
     .map((line) => shown(line))
+    .concat(
+      answer.status === "waiting"
+        ? []
+        : [
+            "Only an Owner decides to create this. Once they have read and confirmed it:",
+            `  ${applyCommand(answer, folder)}`,
+          ],
+    )
     .join("\n");
 }
 
@@ -251,7 +261,7 @@ export function renderApplied(answer: FoundingApplied): string {
       ? "Founded. Everything was read back from GitHub."
       : `Stopped at: ${stopped.part}\n  ${stopped.reason}\nNothing was deleted. Once the reason is gone, run the same command again: it goes on from here.`,
     ...part("Created:", answer.created),
-    ...part("There already from an earlier run:", answer.kept),
+    ...part("There already:", answer.kept),
     ...part("This Organization goes without:", answer.without),
     ...steps("Left for people:", answer.left),
   ]
@@ -311,16 +321,17 @@ export async function runOrganizationCreateCommand(
     }
   };
   const result = await answer();
-  const [code, text] = rendered(result);
+  const [code, text] = rendered(result, parsed.folder);
   return { code, text: parsed.json ? JSON.stringify(result) : text };
 }
 
 function rendered(
   result: FoundingAnswer | FoundingApplied | FoundingChecked | Stopped,
+  folder: string | undefined,
 ): readonly [code: number, text: string] {
   switch (result.kind) {
     case "organization-create-plan":
-      return [0, renderFounding(result)];
+      return [0, renderFounding(result, folder)];
     case "organization-create-applied":
       return [result.status === "founded" ? 0 : 1, renderApplied(result)];
     case "organization-create-checked":

@@ -22,7 +22,7 @@ import { moduleScaffoldStacks } from "./scaffold";
  * (decision F52). CLI first (root decision 0167): the Launchpad has no route
  * for it; an agent runs it for the person. */
 export const moduleCreateHelp = `module create personalspace/<module> --stack <stack> [--name <name>] [--port N] [--data] (--dry-run | --confirm <plan>) [--folder <absolute Folder>] [--json]
-module create <Organization>/<module> --stack <stack> --teams <team,team> [--name <name>] [--port N] [--data] (--dry-run | --confirm <plan>) [--folder <absolute Folder>] [--json]
+module create <Organization>/<module> --stack <stack> (--teams <team,team> | --private) [--name <name>] [--port N] [--data] (--dry-run | --confirm <plan>) [--folder <absolute Folder>] [--json]
   Creates a module of your own in your Personalspace (decision F52): a private
   repository <login>/<module> on the GitHub account gh is signed in with here,
   checked out in the Personalspace's workspace/<module>, with no Organization
@@ -65,9 +65,9 @@ module create <Organization>/<module> --stack <stack> --teams <team,team> [--nam
   repository <GitHub login>/<module> of the Organization, Write for each Team
   of --teams (required; Teams of lazurio.organization.json that exist on
   GitHub: unknown_team, team-not-on-github, team-binding-mismatch), checked out
-  in the Organization root's workspace/<module>. Verify the Organization Admin
-  appointment separately before proceeding. The command also requires a GitHub
-  Organization Owner (organization-owner-required) and rejects a Team
+  in the Organization root's workspace/<module>. It requires an active
+  GitHub Organization Owner (organization-owner-required), not an Organization
+  Admin appointment, and rejects a Team
   Environment (team-environment; a Folder whose preset cannot be read is
   folder-unavailable); the Organization root resolves cleanly
   (organization_not_found, organization_manifest_not_mutation_safe) and its
@@ -100,6 +100,17 @@ module create <Organization>/<module> --stack <stack> --teams <team,team> [--nam
   exactly those in --teams (root-slot-teams-differ). A slot workspace/<module>
   the root plans (planned_slot) is founded in place the same way. A personal
   module never takes these names.
+  --private instead of --teams (decision 0254) founds an Organization's module
+  of its creator alone: no Teams, no task worktree, and before anything is
+  pushed GitHub's list of who reaches the repository must be exactly the
+  creator and the Organization's Owners (access-too-wide, access-unverified;
+  data-access-too-wide and data-access-unverified for its data: the empty
+  repository stays and nothing goes into it). An active Member may do it too
+  where governance.member_applications in lazurio.organization.json on the
+  root's default branch is "private" and GitHub lets them create the
+  repository; otherwise organization-owner-required. The Organization's list
+  does not name such a module yet (declaration-pending, exit status 1): it
+  would show it as the default Team's.
   --json prints one JSON line per
   step, then the report (lazurio.module_create.report.v1). Exit status: 0
   planned or created, 1 created with a step left to you (its next step says
@@ -109,7 +120,7 @@ export class ModuleCreateUsageError extends Error {}
 
 const usage = [
   "Usage: module create personalspace/<module> --stack <stack> [--name <name>] [--port N] [--data] (--dry-run | --confirm <plan>) [--folder <Folder>] [--json]",
-  "       module create <Organization>/<module> --stack <stack> --teams <team,team> [--name <name>] [--port N] [--data] (--dry-run | --confirm <plan>) [--folder <Folder>] [--json]",
+  "       module create <Organization>/<module> --stack <stack> (--teams <team,team> | --private) [--name <name>] [--port N] [--data] (--dry-run | --confirm <plan>) [--folder <Folder>] [--json]",
 ].join("\n");
 
 function parse(args: string[]) {
@@ -120,6 +131,7 @@ function parse(args: string[]) {
     name?: string | undefined;
     port?: string | undefined;
     teams?: string | undefined;
+    private?: boolean | undefined;
     confirm?: string | undefined;
     "dry-run"?: boolean | undefined;
     data?: boolean | undefined;
@@ -138,6 +150,7 @@ function parse(args: string[]) {
         name: { type: "string" },
         port: { type: "string" },
         teams: { type: "string" },
+        private: { type: "boolean" },
         confirm: { type: "string" },
         "dry-run": { type: "boolean" },
         data: { type: "boolean" },
@@ -179,17 +192,27 @@ function parse(args: string[]) {
     throw new ModuleCreateUsageError(
       `A personal module has no Teams: leave out --teams.\n${usage}`,
     );
+  const creatorOnly = values.private === true;
+  if (creatorOnly && personal)
+    throw new ModuleCreateUsageError(
+      `A personal module is always your own: leave out --private.\n${usage}`,
+    );
+  if (creatorOnly && values.teams !== undefined)
+    throw new ModuleCreateUsageError(
+      `Either --teams <team,team> or --private, not both.\n${usage}`,
+    );
   const teams =
     values.teams === undefined
       ? undefined
       : values.teams.split(",").map((team) => team.trim());
   if (
     !personal &&
+    !creatorOnly &&
     selector.includes("/") &&
     (teams === undefined || teams.some((team) => team === ""))
   )
     throw new ModuleCreateUsageError(
-      `An Organization's module names its Teams: --teams <team,team>, the Teams of lazurio.organization.json that work on it.\n${usage}`,
+      `An Organization's module names its Teams: --teams <team,team>, the Teams of lazurio.organization.json that work on it, or --private for its creator alone.\n${usage}`,
     );
   if (dryRun && values.confirm !== undefined)
     throw new ModuleCreateUsageError(
@@ -212,6 +235,7 @@ function parse(args: string[]) {
     name: values.name,
     port: values.port === undefined ? undefined : Number(values.port),
     teams,
+    private: creatorOnly,
     data: values.data === true,
     folder: values.folder,
     json: values.json === true,
@@ -245,7 +269,9 @@ export function renderModuleCreate(report: ModuleCreateReport): string {
     lines.push(
       `Teams: ${report.teams.map((team) => `${shown(team.slug)} (${team.permission})`).join(", ")}`,
     );
-  if (report.slot !== null && report.manifest !== null)
+  if (report.access === "creator")
+    lines.push("Access: only its creator and the Organization's Owners");
+  else if (report.slot !== null && report.manifest !== null)
     lines.push(
       `Slot: ${report.slot.path} into ${shown(report.manifest.path)}${report.manifest.adds_pool ? ` (with module_port_pool ${report.manifest.module_port_pool.start}-${report.manifest.module_port_pool.end})` : ""}`,
     );
@@ -258,7 +284,7 @@ export function renderModuleCreate(report: ModuleCreateReport): string {
   if (report.tree_hash !== null)
     lines.push(`Content: ${report.files.length} files, ${report.tree_hash}`);
   if (report.plan !== null) lines.push(`Plan: ${report.plan}`);
-  if (report.status === "actionable")
+  if (report.status === "actionable" && report.access !== "creator")
     lines.push(
       report.worktree === null
         ? "Task worktree: none (the real run needs one)"
@@ -492,6 +518,7 @@ export async function runModuleCreateCommand(
     ...(options.name === undefined ? {} : { name: options.name }),
     ...(options.port === undefined ? {} : { port: options.port }),
     ...(options.teams === undefined ? {} : { teams: options.teams }),
+    ...(options.private ? { private: true } : {}),
     ...(options.data ? { data: true } : {}),
   };
   let report: ModuleCreateReport;

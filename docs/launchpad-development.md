@@ -59,6 +59,8 @@ the Platform in a frame: `<lazurio-screen>` places it, the host keeps the
 address and the history ([F36's addendum of 2026-12-26](decisions.md#f36-addendum-of-2026-12-26-a-screen-of-the-platform-inside-chat)).
 The screens are written in [`apps/web`](../apps/web/README.md) on the stack of
 T3 Code ([F76](decisions.md#f76--the-platforms-web-new-screens-on-the-stack-of-t3-code-in-a-package-of-their-own)).
+The section Environment of Settings reads `GET /api/bots`, how Lazurio Bots stand by
+the record of the [intake's watch](intake.md#watching-bots); `{"watched": false}` where nobody watches them.
 The section Skills of Settings reads `GET /api/skills`, `GET /api/skills/document`
 and `GET /api/skills/write`, which answer only where the screens do
 ([F76's addendum of 2026-12-29](decisions.md#f76-addendum-of-2026-12-29-skills-are-an-organizations-and-stand-in-settings)).
@@ -1535,7 +1537,11 @@ point 4a); it is not readiness,
 provider permission or a lease. The contents of the install inputs (lockfile bytes,
 local dependencies, patches, configuration) are still the start's to refuse (F23 point
 6), and so are a Bun version mismatch and a failing install. A malformed
-Team membership is reported as `teams-invalid` on the module and never blocks it.
+Team membership is reported as `teams-invalid` on the module and never blocks it. A slot
+with none of `teams`, `workspaces` and `workspace` belongs to the default Team, unless it
+says `default_team: false`: then the module has no Team (`teamsSource` `none`). Beside any
+of the three fields, an empty one included, or with another value, `default_team` does not
+count and is reported as `default-team-conflict`.
 
 **Production repositories (F32 final addendum of 2026-10-03).** Per Organization,
 `repositories` lists in declaration order the declared `productionspace/<repository>`

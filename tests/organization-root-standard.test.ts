@@ -27,7 +27,7 @@ import {
   writeOwnedFixture as writeFile,
 } from "./fixtures/owned-files";
 
-// `lazurio organization check` on a GEN4 root and on the template
+// `lazurio organization check` on a GEN4 root
 // (docs/organization-root-standard.md, LZD-0101). The fixture is the shape of
 // OrganizationTemplate_GEN4 and the Organization founded from it. Every rule
 // has a root that breaks it alone, so each case expects its one finding and
@@ -206,42 +206,29 @@ async function check(
   return { code, answer, findings: answer.findings ?? [] };
 }
 
-test("the template passes and never runs, in GitHub Actions too, where its placeholder names are not compared", async () => {
-  const directory = await written(template());
-  for (const env of [{}, actions("Templates/OrganizationTemplate_GEN4")]) {
-    const { code, answer } = await check(directory, env);
-    expect(answer).toEqual({
-      kind: "organization-check",
-      directory,
-      state: "current",
-      executable: false,
-      issues: [],
-      findings: [],
-    } as never);
-    expect(code).toBe(0);
+test("a template is no root: an error wherever it is, and the text says it does not run", async () => {
+  const filled = organization();
+  filled.manifest.kind = "template";
+  for (const root of [template(), filled]) {
+    const directory = await written(root);
+    const { code, answer, findings } = await check(directory);
+    expect(answer).toMatchObject({ state: "current", executable: false });
+    expect(findings).toEqual([
+      expect.objectContaining({
+        severity: "error",
+        code: "organization_kind_template",
+        path: "lazurio.organization.json",
+        pointer: "/kind",
+      }),
+    ]);
+    expect(code).toBe(1);
+    const { text } = await runOrganizationCheckCommand(
+      ["organization", "check", directory],
+      "/",
+      {},
+    );
+    expect(text).toStartWith(`${directory}: current (does not run)\n`);
   }
-  const { text } = await runOrganizationCheckCommand(
-    ["organization", "check", directory],
-    "/",
-    {},
-  );
-  expect(text).toBe(
-    `${directory}: current (a template, never runs)\n  Checked as a template (kind: template), which Lazurio never runs. The root of an Organization needs kind: organization.\n  0 errors, 0 warnings`,
-  );
-});
-
-test("a filled-in root left at kind template passes, and only the text says it was checked as one", async () => {
-  const root = organization();
-  root.manifest.kind = "template";
-  const directory = await written(root);
-  const { code, answer } = await check(directory);
-  expect(answer).toMatchObject({ executable: false, findings: [] });
-  expect(code).toBe(0);
-  const text = async (at: string) =>
-    (await runOrganizationCheckCommand(["organization", "check", at], "/", {}))
-      .text;
-  expect(await text(directory)).toContain("Checked as a template");
-  expect(await text(await written(organization()))).not.toContain("template");
 });
 
 test("an Organization founded from the template passes and runs, with extensions left out, empty or with an empty legacy", async () => {
@@ -488,18 +475,6 @@ const cases: readonly Case[] = [
       code: "gen3_extensions_legacy",
       path: manifest,
       pointer: "/extensions/legacy",
-    },
-  ],
-  [
-    "a template of a GEN3 root",
-    (root) => {
-      root.manifest.kind = "template";
-      root.manifest.root_repository.locator = "HostOrg/HostOrg_GEN3";
-    },
-    {
-      code: "gen3_root_repository",
-      path: manifest,
-      pointer: "/root_repository/locator",
     },
   ],
   [

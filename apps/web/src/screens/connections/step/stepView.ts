@@ -1,5 +1,6 @@
 import { microsoft365Card } from "@lazurio/platform/integrations/microsoft365-card";
 import { isApplicationKey } from "@lazurio/platform/launchpad/integrations-view";
+import { appCarriesSignIns } from "@lazurio/platform/launchpad/lazurio-app";
 import { stepUrl } from "@lazurio/platform/shell/screen-protocol";
 
 // Pure rules of the step page of Connections (`/step/connections?at=…`): what
@@ -108,18 +109,24 @@ export const isSignIn = (place: StepPlace | null): place is SignInPlace =>
     place.kind,
   );
 
+/** Lazurio App carries a direct sign-in where the page says it is shown by
+ * one that can (`src/launchpad/app-return.ts`). */
+export const byApp = (userAgent: string): Readonly<{ browser?: "app" }> =>
+  appCarriesSignIns(userAgent) ? { browser: "app" } : {};
+
 /** What the Launchpad is asked to start that sign-in. */
 export function signInRequest(
   place: SignInPlace,
   name: string,
   inEnvironment: boolean,
+  userAgent = "",
 ): Readonly<{ path: string; body: Readonly<Record<string, unknown>> }> {
   const back = { return: "step" };
   switch (place.kind) {
     case "server-again":
       return {
         path: "/api/integrations/custom/reconnect",
-        body: { id: place.id, ...back },
+        body: { id: place.id, ...byApp(userAgent), ...back },
       };
     case "application":
       return {
@@ -138,7 +145,7 @@ export function signInRequest(
           app: place.app,
           ...(name === "" ? {} : { name }),
           ...(place.kind === "again" ? { account: place.account } : {}),
-          ...(inEnvironment ? { browser: "environment" } : {}),
+          ...(inEnvironment ? { browser: "environment" } : byApp(userAgent)),
           ...back,
         },
       };
@@ -202,9 +209,11 @@ export function readProgress(value: unknown): Progress | null {
 export type Begun = Readonly<{ session: string; app: string }> &
   /** The person signs in at `url`, in this very tab. */
   (
-    | Readonly<{ kind: "leave"; url: string }>
+    | Readonly<{ kind: "leave"; url: string; setup?: string }>
     /** The person signs in in the Environment browser, shown here. */
     | Readonly<{ kind: "view"; view: string }>
+    /** Lazurio App takes the sign-in over at this address and the page stays. */
+    | Readonly<{ kind: "app"; handOver: string }>
   );
 
 export type Started =
@@ -234,7 +243,18 @@ export function readStarted(value: unknown): Started {
     const begun = { session: answer.session, app: answer.app };
     if (https(answer.view))
       return { ...begun, kind: "view", view: answer.view };
-    if (https(answer.url)) return { ...begun, kind: "leave", url: answer.url };
+    if (
+      typeof answer.handOver === "string" &&
+      answer.handOver.startsWith("/api/integrations/app-return?")
+    )
+      return { ...begun, kind: "app", handOver: answer.handOver };
+    if (https(answer.url))
+      return {
+        ...begun,
+        kind: "leave",
+        url: answer.url,
+        ...(typeof answer.setup === "string" ? { setup: answer.setup } : {}),
+      };
   }
   return {
     kind: "refused",

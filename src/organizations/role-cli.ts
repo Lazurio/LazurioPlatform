@@ -32,7 +32,9 @@ export const roleHelp = `organization role <Organization> [--folder <absolute Fo
   repository may give the account another Module role. The owners list contains active
   GitHub Organization Owners visible to this account, regardless of account type.
   GitHub cannot verify an Organization Admin appointment (0245, 0254).
-  adminStatus stays unverified even for an Owner. The root is
+  adminStatus stays unverified even for an Owner. An active Owner needs no
+  appointment to create an Organization's module or to change a Module role
+  (F52, 0186); every other administrative act does. The root is
   the one the Folder holds, otherwise the one GitHub declares, as for content
   install; the Folder is --folder, otherwise the supervised unit's or the
   declared operator's, and without one only GitHub is asked. A role GitHub

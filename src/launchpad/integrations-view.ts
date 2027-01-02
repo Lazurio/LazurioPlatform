@@ -178,6 +178,13 @@ function isChatgptApps(value: unknown): boolean {
   );
 }
 
+/** A Composio sign-in that no longer works, where the reading has one. */
+function isLapsed(value: unknown): boolean {
+  if (value === undefined) return true;
+  const { state, renew } = (value ?? {}) as Record<string, unknown>;
+  return state === "lapsed" && (renew === null || typeof renew === "string");
+}
+
 /** `GET /api/integrations` as the page takes it, or null for any other
  * answer (a refusal, a shape of another version). */
 export function parseIntegrations(value: unknown): IntegrationsOverview | null {
@@ -195,6 +202,7 @@ export function parseIntegrations(value: unknown): IntegrationsOverview | null {
     typeof composio.allowed !== "boolean" ||
     (composio.source !== "organization" && composio.source !== "environment") ||
     typeof composio.ready !== "boolean" ||
+    !isLapsed(composio.signIn) ||
     typeof composio.disconnect !== "boolean" ||
     typeof composio.update !== "boolean" ||
     (composio.apps !== null && !dashboardLink(composio.apps)) ||
@@ -1151,7 +1159,39 @@ export type Note = Readonly<{
   tone: NoticeTone;
   /** One button beside the text: the next step the line asks for. */
   action?: Readonly<{ label: string; run: () => void }>;
+  /** Another way to the same thing, on a page of its own. */
+  link?: Readonly<{ label: string; href: string }>;
 }>;
+
+/** What a page Lazurio App shows says while a person signs in in the
+ * computer's browser. A sign-in the app does not carry returns to the
+ * Launchpad's own address, which that browser reaches only with a connection
+ * of its own to the Organization's network: then the page says so before the
+ * person gets lost there, with the way that works (#1633). `composio`: where
+ * the person connects the same app through Composio, null where they cannot. */
+export function browserSignInText(
+  options: Readonly<{
+    /** Composio's own sign-in returns to Composio, so it always works. */
+    direct: boolean;
+    /** This app carries sign-ins (`appCarriesSignIns`), but not this one. */
+    carries: boolean;
+    /** The answer's `setup`. */
+    setup?: unknown;
+    composio: string | null;
+  }>,
+  copy: Copy,
+): string {
+  if (!options.direct) return copy.integrationsWaitingInBrowser;
+  const text =
+    options.setup === "microsoft-localhost"
+      ? copy.integrationsAppReturnMicrosoft
+      : options.carries
+        ? copy.integrationsAppReturnNetwork
+        : copy.integrationsAppReturnOld;
+  return options.composio === null
+    ? text
+    : `${text} ${copy.integrationsAppReturnComposio}`;
+}
 
 /** The icon a notice of each tone shows before its text. */
 export function noticeIcon(tone: NoticeTone): string {

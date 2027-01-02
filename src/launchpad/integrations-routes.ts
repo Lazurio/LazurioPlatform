@@ -23,6 +23,8 @@ import {
   accountName,
   type ConnectHost,
   type ConnectProgress,
+  type ConnectStart,
+  connectSessionMs,
   createConnectSessions,
 } from "../integrations/connect";
 import {
@@ -39,6 +41,7 @@ import { readExecutor } from "../integrations/executor-source";
 import {
   microsoft365Card,
   microsoft365Here,
+  microsoft365RegistersAddress,
 } from "../integrations/microsoft365";
 import { composioToolkitOf } from "../integrations/model";
 import type { ComposioPolicySource } from "../integrations/policy";
@@ -48,6 +51,11 @@ import { stepUrl } from "../shell/screen-protocol";
 import type { CodexAppsInput } from "../tools/codex-apps";
 import type { ToolsEnvironment } from "../tools/overview";
 import { resolveOnPath } from "../tools/status";
+import {
+  appReturnPath,
+  type BindAdmission,
+  createAppReturns,
+} from "./app-return";
 import { BodyTooLarge, readJsonBody } from "./json-body";
 import { messages } from "./messages";
 import { integrationsPath } from "./routes";
@@ -60,6 +68,11 @@ import { fill } from "./update-view";
 //
 //   GET  /api/integrations[?refresh=1]      the Integrace of this Environment
 //   POST /api/integrations/applications   list, start or remove by current selection
+//   GET  /api/integrations/app-return     where a page hands a sign-in to
+//                                         Lazurio App (app-return.ts, #1633)
+//   POST /api/integrations/app-return/start   {session, port, subject}, from
+//                                         the app: the address it opens
+//   POST /api/integrations/app-return/finish  {session, answer}, from the app
 //   POST /api/integrations/connect          {app, name?, account?, browser?,
 //                                           return?}
 //   POST /api/integrations/poll             {session}
@@ -124,6 +137,15 @@ export type IntegrationsSeams = Readonly<{
    * supervised Launchpad; null or absent where it does not (a development
    * run, the person's own computer). */
   codexApps?: CodexAppsInput | null | undefined;
+  /** Ties a sign-in that Lazurio App carries to the session, account and
+   * Environment it began in (`app-return.ts`); null or absent where the
+   * Launchpad has no gateway, and then the app carries none. */
+  bindAppReturn?: BindAdmission | null | undefined;
+  /** Whether Microsoft has the company app's return address registered;
+   * Microsoft itself is asked by default. */
+  microsoft365RegistersAddress?:
+    | typeof microsoft365RegistersAddress
+    | undefined;
   /** Called after the person's choice of ChatGPT's apps changed the Folder. */
   chatgptAppsChanged?: (() => void) | undefined;
 }>;
@@ -259,6 +281,7 @@ export function createIntegrationsRoutes(
           folderOrganizationSettings(preferences),
         );
       },
+      microsoft365LoopbackRegistered,
       ...(seams.forgetMicrosoftSignIn == null
         ? {}
         : { forgetMicrosoftSignIn: seams.forgetMicrosoftSignIn }),
@@ -266,6 +289,31 @@ export function createIntegrationsRoutes(
       ...(input.journal === undefined ? {} : { journal: input.journal }),
     };
   });
+
+  /** Microsoft's own answer for this tenant and client. Kept once it was yes,
+   * for as long as a sign-in may last, since it is asked before the start and
+   * again before the answer is delivered. */
+  const loopbacks = new Map<string, number>();
+  async function microsoft365LoopbackRegistered(
+    tenant: string,
+    client: string,
+    uri: string,
+  ): Promise<boolean> {
+    const key = JSON.stringify([tenant, client, uri]);
+    if ((loopbacks.get(key) ?? 0) > Date.now()) return true;
+    loopbacks.delete(key);
+    const ask =
+      input.seams().microsoft365RegistersAddress ??
+      microsoft365RegistersAddress;
+    if (!(await ask(tenant, client, uri))) return false;
+    loopbacks.set(key, Date.now() + connectSessionMs);
+    return true;
+  }
+  const appReturns = createAppReturns(sessions);
+  /** Whether the page asked for Lazurio App and this Launchpad can tie the
+   * sign-in to the person's session. */
+  const inApp = (browser: unknown) =>
+    browser === "app" && input.seams().bindAppReturn != null;
 
   const applications = createApplicationIntegrations({
     read: () => {
@@ -296,7 +344,10 @@ export function createIntegrationsRoutes(
   /** The answer of a sign-in that starts. One a step page asked for
    * (`return: "step"`, F36's addendum of 2026-12-29) comes back to that page,
    * which learns here under which app. */
-  function started(result: Readonly<{ kind: string }>, step: unknown) {
+  function started(
+    result: Readonly<{ kind: string; setup?: string }>,
+    step: unknown,
+  ) {
     const session = ownDataValue(result, "session");
     const app =
       step === "step" && typeof session === "string"
@@ -308,6 +359,14 @@ export function createIntegrationsRoutes(
     );
   }
   const returns = (value: unknown) => value === undefined || value === "step";
+  /** A sign-in Lazurio App did not take over, back to its step page as one that
+   * `started` answers. */
+  async function elsewhere(starting: Promise<ConnectStart>, step: unknown) {
+    const result = await starting;
+    if (step === "step" && result.kind === "authorize")
+      sessions.returnToStep(result.session);
+    return result;
+  }
 
   /** One POST body with exactly these keys (and these optional ones). */
   async function body(
@@ -478,9 +537,14 @@ export function createIntegrationsRoutes(
         );
         if (value instanceof Response) return value;
         const name = accountName(value.name);
-        // Only "environment": the company app's sign-in again in the
-        // Environment browser, after Microsoft wanted MFA (#596).
-        if (value.browser !== undefined && value.browser !== "environment")
+        // "environment": the company app's sign-in again in the Environment
+        // browser, after Microsoft wanted MFA (#596). "app": the page is
+        // shown by Lazurio App, which carries the sign-in where it can.
+        if (
+          value.browser !== undefined &&
+          value.browser !== "environment" &&
+          value.browser !== "app"
+        )
           return response({ error: "invalid-browser" }, 400);
         if (!returns(value.return))
           return response({ error: "invalid-return" }, 400);
@@ -522,6 +586,35 @@ export function createIntegrationsRoutes(
           );
         if (path.path !== "direct" && path.path !== "composio")
           return response({ kind: "blocked", reason: "path-unavailable" }, 409);
+        if (path.path === "direct" && inApp(value.browser)) {
+          const start = await sessions.appCatalog(
+            app.id,
+            name,
+            typeof value.account === "string" ? value.account : undefined,
+          );
+          if (start !== null)
+            return response(
+              appReturns.open(
+                {
+                  app: app.id,
+                  start,
+                  elsewhere: () =>
+                    elsewhere(
+                      sessions.start(
+                        app.id,
+                        "direct",
+                        name,
+                        typeof value.account === "string"
+                          ? value.account
+                          : undefined,
+                      ),
+                      value.return,
+                    ),
+                },
+                value.return === "step",
+              ),
+            );
+        }
         const result = await sessions.start(
           app.id,
           path.path,
@@ -535,7 +628,14 @@ export function createIntegrationsRoutes(
         // A Composio sign-in that now waits lists its pending account.
         if (result.kind === "connected" || path.path === "composio")
           reader.forget();
-        return started(result, value.return);
+        // Microsoft does not return to Lazurio App for this company app: the
+        // page says what its administrator adds there.
+        return started(
+          inApp(value.browser) && app.id === microsoft365Card.id
+            ? { ...result, setup: "microsoft-localhost" }
+            : result,
+          value.return,
+        );
       }
       if (url.pathname === "/api/integrations/oauth/callback") {
         if (request.method !== "GET")
@@ -611,6 +711,75 @@ export function createIntegrationsRoutes(
           });
         return page(outcome, 200);
       }
+      if (url.pathname === appReturnPath) {
+        // Nobody took the page's navigation over: no Lazurio App here, or one
+        // without a signed-in account. The sign-in goes on as in any browser.
+        if (request.method !== "GET")
+          return response({ error: "method-not-allowed" }, 405);
+        const id = url.searchParams.get("session") ?? "";
+        extend(180);
+        const back = sessionPattern.test(id)
+          ? await appReturns.arrived(id)
+          : null;
+        return new Response(null, {
+          status: 303,
+          headers: {
+            ...input.headers,
+            Location:
+              back?.url ??
+              (back?.step
+                ? stepUrl("connections", `done/${back.app}`)
+                : "/integrations"),
+          },
+        });
+      }
+      if (url.pathname === `${appReturnPath}/start`) {
+        const value = await body(request, ["session", "port", "subject"]);
+        if (value instanceof Response) return value;
+        const { session, port, subject } = value;
+        if (
+          typeof session !== "string" ||
+          !sessionPattern.test(session) ||
+          !Number.isInteger(port) ||
+          typeof subject !== "string" ||
+          subject.length > 512
+        )
+          return response({ error: "invalid-request" }, 400);
+        extend(180);
+        const bind = input.seams().bindAppReturn;
+        const started = await appReturns.start(
+          session,
+          port as number,
+          (await bind?.(request, subject)) ?? null,
+        );
+        reader.forget();
+        return started === null
+          ? response({ kind: "blocked", reason: "connect-failed" }, 409)
+          : response(started);
+      }
+      if (url.pathname === `${appReturnPath}/finish`) {
+        const value = await body(request, ["session", "answer"]);
+        if (value instanceof Response) return value;
+        const { session } = value;
+        const answer: Partial<
+          Record<(typeof oauthReturnParameters)[number], string>
+        > = {};
+        for (const key of oauthReturnParameters) {
+          const field = ownDataValue(value.answer, key);
+          if (field === undefined) continue;
+          if (typeof field !== "string" || field.length > returnParameterMax)
+            return response({ error: "invalid-request" }, 400);
+          answer[key] = field;
+        }
+        if (typeof session !== "string" || !sessionPattern.test(session))
+          return response({ error: "invalid-request" }, 400);
+        extend(90);
+        const progress = await appReturns.finish(session, answer, request);
+        if (progress === null)
+          return response({ kind: "blocked", reason: "connect-failed" }, 409);
+        if (progress.kind !== "pending") reader.forget();
+        return response(progress);
+      }
       if (
         url.pathname === "/api/integrations/poll" ||
         url.pathname === "/api/integrations/cancel"
@@ -623,8 +792,9 @@ export function createIntegrationsRoutes(
         )
           return response({ error: "invalid-session" }, 400);
         extend(60);
+        const following = appReturns.has(value.session) ? appReturns : sessions;
         if (url.pathname === "/api/integrations/cancel") {
-          const outcome = await sessions.cancel(value.session);
+          const outcome = await following.cancel(value.session);
           if (outcome === null)
             return response(
               { kind: "blocked", reason: "session-unknown" },
@@ -647,7 +817,7 @@ export function createIntegrationsRoutes(
             outcome === "cancelled" ? { kind: "cancelled" } : outcome,
           );
         }
-        const progress = await sessions.poll(value.session);
+        const progress = await following.poll(value.session);
         if (progress === null)
           return response({ kind: "blocked", reason: "session-unknown" }, 404);
         // A sign-in that ended no longer waits: its pending account goes.
@@ -717,11 +887,29 @@ export function createIntegrationsRoutes(
             ? { ...parsed.server, cwd: cwd === "unresolved" ? null : cwd }
             : parsed.server;
         extend(180);
+        const toApp = inApp(parsed.browser);
         const result =
           parsed.id === undefined
-            ? await sessions.addCustom(server)
-            : await sessions.updateCustom(parsed.id, server);
+            ? await sessions.addCustom(server, undefined, toApp)
+            : await sessions.updateCustom(parsed.id, server, toApp);
         reader.forget();
+        if (result.kind === "deferred") {
+          const { app } = result;
+          return response(
+            appReturns.open(
+              {
+                app,
+                start: (attempt) => sessions.reconnectCustom(app, attempt),
+                elsewhere: () =>
+                  elsewhere(sessions.reconnectCustom(app), parsed.step),
+                // A new server whose sign-in could not start is not left
+                // half-saved (#1345).
+                ...(update ? {} : { undo: () => sessions.removeCustom(app) }),
+              },
+              parsed.step !== undefined,
+            ),
+          );
+        }
         if (
           result.kind === "blocked" &&
           (result.reason === "invalid-server" ||
@@ -759,13 +947,31 @@ export function createIntegrationsRoutes(
         return response(result, result.kind === "blocked" ? 409 : 200);
       }
       if (url.pathname === "/api/integrations/custom/reconnect") {
-        const value = await body(request, ["id"], ["return"]);
+        const value = await body(request, ["id"], ["return", "browser"]);
         if (value instanceof Response) return value;
+        if (value.browser !== undefined && value.browser !== "app")
+          return response({ error: "invalid-browser" }, 400);
         if (!returns(value.return))
           return response({ error: "invalid-return" }, 400);
         if (typeof value.id !== "string" || !appPattern.test(value.id))
           return response({ error: "invalid-server" }, 400);
         extend(180);
+        const { id } = value;
+        const start = inApp(value.browser)
+          ? await sessions.appServer(id)
+          : null;
+        if (start !== null)
+          return response(
+            appReturns.open(
+              {
+                app: id,
+                start,
+                elsewhere: () =>
+                  elsewhere(sessions.reconnectCustom(id), value.return),
+              },
+              value.return === "step",
+            ),
+          );
         const result = await sessions.reconnectCustom(value.id);
         reader.forget();
         return started(result, value.return);
@@ -800,7 +1006,12 @@ function keyOf(value: unknown): CustomKey | null {
 function customServerBody(
   input: unknown,
   update: boolean,
-): Readonly<{ id?: string; server: CustomServerInput; step?: "step" }> | null {
+): Readonly<{
+  id?: string;
+  server: CustomServerInput;
+  step?: "step";
+  browser?: "app";
+}> | null {
   const type = ownDataValue(input, "type");
   const id = update ? ["id"] : [];
   const value =
@@ -814,7 +1025,7 @@ function customServerBody(
         ? exactly(
             input,
             [...id, "type", "name", "url", "headers"],
-            ["bearer", "return"],
+            ["bearer", "return", "browser"],
           )
         : null;
   if (value === null || typeof value.name !== "string") return null;
@@ -826,9 +1037,11 @@ function customServerBody(
     return keys.every((key) => key !== null) ? (keys as CustomKey[]) : null;
   };
   if (value.return !== undefined && value.return !== "step") return null;
+  if (value.browser !== undefined && value.browser !== "app") return null;
   const at = {
     ...(update ? { id: value.id as string } : {}),
     ...(value.return === "step" ? { step: "step" as const } : {}),
+    ...(value.browser === "app" ? { browser: "app" as const } : {}),
   };
   if (value.type === "stdio") {
     const env = keyed(value.env);

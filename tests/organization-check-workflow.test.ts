@@ -38,11 +38,7 @@ afterEach(async () => {
     await rm(directory, { recursive: true, force: true });
 });
 
-async function run(
-  answer: string,
-  status = 0,
-  { kind = "organization", repository = "1" } = {},
-) {
+async function run(answer: string, status = 0, { kind = "organization" } = {}) {
   const directory = await realpath(
     await mkdtemp(join(tmpdir(), "organization-check-workflow-")),
   );
@@ -71,7 +67,6 @@ async function run(
       PATH: `${bin}:${process.env.PATH}`,
       RUNNER_TEMP: directory,
       GITHUB_STEP_SUMMARY: summary,
-      REPOSITORY_ID: repository,
     },
   });
   return {
@@ -163,16 +158,13 @@ test("an answer without findings fails: a GEN3 root, an older release, no answer
   }
 });
 
-test("only the template repository holds a template, and it holds nothing else", async () => {
-  const template = jobEnv.TEMPLATE_REPOSITORY_ID;
-  for (const [kind, repository, code] of [
-    ["organization", "1", 0],
-    ["template", template, 0],
-    ["template", "1", 1],
-    ["organization", template, 1],
+test("a template never passes, also where the Lazurio it installs passes it", async () => {
+  for (const [kind, code] of [
+    ["organization", 0],
+    ["template", 1],
   ] as const) {
-    const answered = await run(answer(), 0, { kind, repository });
-    expect(answered.code, `${kind} in ${repository}`).toBe(code);
+    const answered = await run(answer(), 0, { kind });
+    expect(answered.code, kind).toBe(code);
     expect(answered.lines.length).toBe(code);
   }
 });

@@ -1,6 +1,7 @@
 /** The generation of an Organization root, decided in this one place
  * (LZD-0101): a root is GEN4 when its `root_repository.locator` ends in
- * `_GEN4`, and so is every template. Every other root is GEN3 and keeps the
+ * `_GEN4`. So is a manifest of kind template, which the standard of a GEN4
+ * root refuses. Every other root is GEN3 and keeps the
  * behaviour it had. The distinction is removed, with everything it selects
  * for GEN3, once the last Organization is converted. */
 export type RootGeneration = "gen3" | "gen4";

@@ -70,6 +70,10 @@ export type ModuleCreateRequest = Readonly<{
   /** The Teams of an Organization's module (`--teams`): its slot's
    * `teams` and its initial grants (root decision 0186 point 1). */
   teams?: readonly string[] | undefined;
+  /** An Organization's module of its creator alone (`--private`): no Teams,
+   * no slot declared, and the repository verified to reach only the creator
+   * and the Organization's Owners before anything is pushed. */
+  private?: boolean | undefined;
   /** A data repository for the module (`--data`): `<owner>/<slug>-data`
    * in repository-db, mounted as the module's `db/`. */
   data?: boolean | undefined;
@@ -79,7 +83,16 @@ export type ModuleCreateRequest = Readonly<{
  * repository's name, git for the layout, and the templates. */
 export type ModuleCreateHost = Readonly<{
   holder: PersonalspaceHolderRead;
-  github: Pick<ContentGitHub, "repository" | "viewer" | "membership" | "team">;
+  github: Pick<
+    ContentGitHub,
+    | "repository"
+    | "viewer"
+    | "membership"
+    | "team"
+    | "declaration"
+    | "organizationRepositories"
+    | "declarationSnapshot"
+  >;
   git: Pick<ContentGit, "worktree" | "ignored">;
   /** Test seam: the embedded templates by default. */
   templates?: ScaffoldTemplates | undefined;
@@ -117,6 +130,9 @@ export type ModuleCreateReport = {
   /** An Organization's module: each Team of `--teams`, its GitHub slug and
    * the permission the run grants it on the repository. */
   teams: { slug: string; github_slug: string; permission: string }[];
+  /** With `--private` only: the repository is for its creator and the
+   * Organization's Owners, and the slot is not declared by the run. */
+  access?: "creator";
   /** With `--data`: the module's data repository the run creates (private,
    * never adopted), its slot, its mount and the engine the app depends on. */
   data: {
@@ -343,6 +359,12 @@ async function plan(
       "A personal module has no Teams: it is the user's own.",
       "Leave out the Teams.",
     );
+  if (request.private === true)
+    throw new ModuleCreateRefusal(
+      "private-is-personal",
+      "A personal module is always the user's own; --private is for an Organization's module.",
+      "Leave out --private.",
+    );
   report.scope = "personalspace";
   report.module.name = `${personalspaceName}/${name}`;
   report.module.slug = name;
@@ -514,6 +536,8 @@ export function planDigest(
     addsPool: boolean;
     /** An Organization's module: the Organization and the Team grants. */
     organization?: Readonly<{ slug: string; github: string }>;
+    /** An Organization's module of its creator alone (`--private`). */
+    access?: "creator";
     grants?: readonly Readonly<{
       team: string;
       github: string;
@@ -548,6 +572,7 @@ export function planDigest(
       : {
           organization: input.organization,
           grants: input.grants ?? [],
+          ...(input.access === undefined ? {} : { access: input.access }),
         }),
     ...(input.founding === undefined ? {} : { founding: input.founding }),
     repository: input.repository,
@@ -604,6 +629,7 @@ export function confirmCommand(
     ...((request.teams ?? []).length === 0
       ? []
       : ["--teams", shellWord((request.teams ?? []).join(","))]),
+    ...(request.private === true ? ["--private"] : []),
     ...(request.data === true ? ["--data"] : []),
     ...(request.name === undefined ? [] : ["--name", shellWord(request.name)]),
     ...(request.port === undefined ? [] : ["--port", String(request.port)]),
@@ -614,10 +640,11 @@ export function confirmCommand(
 }
 
 // A word as a POSIX shell reads it: bare when it is plain, quoted otherwise.
+// Without a backslash, which the terminal output shows doubled (`shown`).
 export const shellWord = (word: string) =>
   /^[A-Za-z0-9_./:=@%+,-]+$/.test(word)
     ? word
-    : `'${word.replaceAll("'", "'\\''")}'`;
+    : `'${word.replaceAll("'", `'"'"'`)}'`;
 
 /**
  * The module's data repository (`--data`), of either form: `<owner>/<slug>-

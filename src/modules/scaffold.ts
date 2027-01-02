@@ -1434,7 +1434,8 @@ function moduleSlot(input: {
   });
 }
 
-function substitute(
+/** A template's text with its placeholders filled in. */
+export function substitute(
   text: string,
   values: Readonly<Record<string, string>>,
   label: string,

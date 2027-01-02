@@ -305,6 +305,80 @@ test("lazurio integrations list in text: unknown apps by their reason, never und
   expect(read).not.toContain("Not verified");
 });
 
+test("lazurio integrations list: a key Composio refuses says so and where to sign in again, a CLI offline leaves the apps unknown, no key is signed out (#1946)", async () => {
+  const directory = await parent();
+  const world = await integrationsWorld(directory, {
+    composio: { key: "refused" },
+  });
+  cleanups.push(() => world.executor.stop());
+  const launchpad = await worldLaunchpad(directory, world, {
+    tools: ["composio"],
+  });
+  await launchpad.close();
+  const read = () =>
+    readIntegrations({
+      folder: launchpad.folder,
+      tools: toolsEnvironmentOf(
+        { PATH: world.path, HOME: world.home },
+        process.platform,
+        runTool,
+      ),
+      executor: world.executorHost(),
+      executorPresent: true,
+      catalog,
+      composioOrganization: { kind: "default" },
+    });
+  const refused = await read();
+  expect(refused.sources.composio).toBe("signed-out");
+  expect(refused.composio).toMatchObject({
+    ready: false,
+    // A computer: no browser reaches its Launchpad from elsewhere.
+    signIn: { state: "lapsed", renew: null },
+  });
+  expect(integrationsText(refused)).toContain(
+    "send them to sign in again in the Launchpad under Settings → Tools.",
+  );
+  const hosted = mergeIntegrations({
+    ...base,
+    origin: "https://launchpad.vm-01.example.test",
+    composioReady: false,
+    composioLapsed: true,
+    composio: { state: "signed-out" },
+  });
+  expect(hosted.composio.signIn?.renew).toBe(
+    "https://launchpad.vm-01.example.test/settings/tools",
+  );
+  expect(integrationsText(hosted)).toContain(
+    "send them to sign in again here: https://launchpad.vm-01.example.test/settings/tools.",
+  );
+  // The page takes the reading, and refuses a shape it does not know.
+  const sent = JSON.parse(JSON.stringify(refused));
+  expect(parseIntegrations(sent)).toEqual(refused);
+  expect(
+    parseIntegrations({
+      ...sent,
+      composio: { ...sent.composio, signIn: { state: "later" } },
+    }),
+  ).toBeNull();
+
+  const state = await readComposioState(world.home);
+  await writeComposioState(world.home, { ...state, key: "offline" });
+  const offline = await read();
+  expect(offline.sources.composio).toBe("unreadable");
+  expect(offline.composio.signIn).toBeUndefined();
+  expect(offline.apps.find(({ id }) => id === "outlook")).toMatchObject({
+    connected: null,
+    unknown: "composio-unreadable",
+  });
+
+  const { key: _, ...without } = state;
+  await writeComposioState(world.home, { ...without, signedIn: false });
+  const none = await read();
+  expect(none.sources.composio).toBe("signed-out");
+  expect(none.composio.signIn).toBeUndefined();
+  expect(integrationsText(none)).not.toContain("no longer valid");
+});
+
 const card = (
   item: IntegrationApp,
   locale: "cs" | "en" = "en",
