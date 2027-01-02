@@ -12,6 +12,7 @@ import {
   descriptionLength,
   descriptionProblem,
   offering,
+  overTemplate,
   templateBrief,
   templatesFound,
   templateWords,
@@ -121,7 +122,7 @@ test("a description is refused when a brief would leave it out", () => {
 test("the longest brief of every kind fits in what a screen may hand over", () => {
   const words = "\u{1f60a}".repeat(descriptionLength / 2);
   for (const locale of ["cs", "en"] as const)
-    for (const variant of ["personal", "admin", "member"] as const) {
+    for (const variant of ["personal", "admin", "member", "private"] as const) {
       const given = offer(variant, "e".repeat(39));
       const to = { group: group(given), offer: given };
       const briefs = [
@@ -150,8 +151,23 @@ describe("a template", () => {
     expect(brief("admin")).toContain("Example Works");
     expect(brief("member")).toContain("Example Works");
     expect(brief("member")).not.toBe(brief("admin"));
+    // Who may found only a private application asks for a template too.
+    expect(brief("private")).toBe(brief("member"));
     expect(brief("personal")).toContain("ada");
     expect(brief("personal")).not.toContain("Example Works");
+  });
+  test("makes a request of the private offer, and of no other", () => {
+    for (const [variant, over] of [
+      ["private", "member"],
+      ["member", "member"],
+      ["admin", "admin"],
+      ["personal", "personal"],
+    ] as const) {
+      const given = offer(variant, "Example");
+      expect(
+        overTemplate({ group: group(given), offer: given }).offer.variant,
+      ).toBe(over);
+    }
   });
   test("is not offered to the personal space before it was tried there", () => {
     const given = offer("personal", "ada");

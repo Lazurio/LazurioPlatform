@@ -41,6 +41,7 @@ import {
   descriptionLength,
   descriptionProblem,
   offering,
+  overTemplate,
   templateBrief,
   templateWords,
 } from "./newApp";
@@ -205,16 +206,18 @@ function StepPage({
   );
 }
 
-/** Whoever cannot start an application themselves reads it first. */
-function ByAdmin({ to, copy }: Pick<Step, "to" | "copy">) {
-  return to.offer.variant === "member" ? (
+/** What a Member reads first: that the Organization Admin starts it, or who
+ * has the private application they may start themselves. */
+function ForMember({ to, copy }: Pick<Step, "to" | "copy">) {
+  const { variant } = to.offer;
+  return variant === "member" || variant === "private" ? (
     <p className="mt-5 flex gap-2.5 rounded-xl border bg-muted/40 px-3.5 py-3 text-sm">
       <Icon
         name="shield"
         size={16}
         className="mt-0.5 shrink-0 text-muted-foreground"
       />
-      {copy.newModuleByAdmin}
+      {variant === "member" ? copy.newModuleByAdmin : copy.newModulePrivate}
     </p>
   ) : null;
 }
@@ -248,7 +251,7 @@ function Way({ titleRef, target, to, copy }: Step) {
       }
       back={<Back />}
     >
-      <ByAdmin to={to} copy={copy} />
+      <ForMember to={to} copy={copy} />
       <div className="mt-5 grid gap-3.5 sm:grid-cols-2">
         <button
           type="button"
@@ -406,7 +409,7 @@ function Describe({
       text={gt`A few sentences in your own words are enough. The agent asks about the rest.`}
       back={<BackLink at={newAppAt(target)}>{gt`Back to the choice`}</BackLink>}
     >
-      <ByAdmin to={to} copy={copy} />
+      <ForMember to={to} copy={copy} />
       <form onSubmit={submit} className={formLook}>
         <Label htmlFor={`${id}text`} className="font-semibold text-sm">
           {gt`Describe what the app is for`}
@@ -470,11 +473,12 @@ function Describe({
 function Template({
   titleRef,
   target,
-  to,
+  to: whom,
   copy,
   id,
   verified,
 }: Step & Readonly<{ id: string; verified: boolean }>) {
+  const to = overTemplate(whom);
   const gt = useGT();
   const locale = localeOf(useLocale());
   const { offers, notice } = useTemplates();
@@ -534,7 +538,7 @@ function TemplateForm({
   };
   return (
     <>
-      <ByAdmin to={to} copy={copy} />
+      <ForMember to={to} copy={copy} />
       <form onSubmit={submit} className={formLook}>
         {seeds.length > 1 ? (
           <div className="flex flex-col gap-3">

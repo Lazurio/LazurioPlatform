@@ -78,7 +78,7 @@ const sources: AppsSources = {
   asking: false,
   favorites: () => ["m:stock"],
   saving: () => false,
-  roles: () => ({ owner: false, member: false }),
+  roles: () => ({ owner: false, member: false, founds: false }),
 };
 
 describe("the place of an app's page", () => {

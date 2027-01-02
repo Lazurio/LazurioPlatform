@@ -120,6 +120,7 @@ const shown = (
     favorites?: readonly string[];
     owner?: boolean;
     member?: boolean;
+    founds?: boolean;
     account?: Account | null;
     hosted?: boolean;
     personal?: CatalogOrganization;
@@ -150,6 +151,7 @@ const shown = (
       roles: () => ({
         owner: input.owner ?? false,
         member: input.member ?? false,
+        founds: input.founds ?? false,
       }),
       holder: null,
     },
@@ -372,6 +374,15 @@ describe("the Apps screen", () => {
     expect(names(groupFound(group, "notes")).unavailable).toHaveLength(1);
     expect(groupFound(group, "nic takového")).toBeNull();
   });
+});
+
+test("a Member starts a private application where the Organization lets them, and asks for one elsewhere", () => {
+  const offer = (input: Parameters<typeof shown>[1]) =>
+    shown([example], input)[0]?.offer?.id ?? null;
+  expect(offer({ member: true })).toBe("new-module-request");
+  expect(offer({ member: true, founds: true })).toBe("new-private-module");
+  expect(offer({ owner: true, founds: true })).toBe("new-module");
+  expect(offer({ founds: true })).toBeNull();
 });
 
 describe("a permission", () => {

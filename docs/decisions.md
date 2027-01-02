@@ -10312,7 +10312,9 @@ agent lead to one path of founding.
    Organization's manifest says `governance.member_applications` `"service"` or `"private"`.
    They get the plain tile in place of the muted one, the dialog says that at first only they
    and the Organization Owners have the module, and the prompt is `new-private-module`. An
-   Owner, a Team Environment and a Member elsewhere keep theirs.
+   Owner, a Team Environment and a Member elsewhere keep theirs. New app in the new Chat
+   says the same in its own words. A template stays a request there: an Organization Owner
+   takes one over.
 2. **The manifest is read from the checkout here,** only to choose what is offered. It may be
    old or changed, and it grants nothing: the command asks GitHub for the root's own switch and
    refuses without it (F52's addendum of 2026-12-30, point 2).
@@ -10330,8 +10332,8 @@ agent lead to one path of founding.
 | Both tiles for the Member, a private module and a request | Two ways before the person knows which they need; the agent leads to the request |
 
 Verified by `tests/apps-view.test.ts`, `tests/new-module-view.test.ts`,
-`tests/launchpad-prompts.test.ts` (each value of the switch, for a Member and an Owner) and
-`tests/folder-skills.test.ts`, and in a browser on `scripts/preview-launchpad.ts` with
+`tests/launchpad-prompts.test.ts` (each value of the switch, for a Member and an Owner),
+`tests/folder-skills.test.ts` and `tests/apps-screen-browser.test.ts`, and in a browser on `scripts/preview-launchpad.ts` with
 `member-applications`.
 
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)

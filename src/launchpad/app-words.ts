@@ -71,6 +71,8 @@ const en = {
   moduleSessionBound: "Ends when Lazurio ends.",
   newModuleByAdmin:
     "The Organization Admin creates new apps and decides who gets access. You send them a description.",
+  newModulePrivate:
+    "An agent builds the app with you and shows you a plan first. At first only you and the Organization Owners have it. If colleagues should have it from the start, tell the agent and it prepares a request.",
   marketWhat:
     "In Chat, the agent prepares a private app {title} for {name} with you. Before anything there changes, it shows you the plan to approve.",
   marketWhatPersonal:
@@ -144,6 +146,8 @@ const cs: Readonly<Record<keyof typeof en, string>> = {
   moduleSessionBound: "Skončí spolu s Lazuriem.",
   newModuleByAdmin:
     "Novou aplikaci zakládá Admin Organizace: založí ji a určí, kdo k ní bude mít přístup. Vy mu pošlete popis.",
+  newModulePrivate:
+    "Aplikaci s vámi postaví agent a nejdřív vám ukáže plán. Zatím ji budete mít jen vy a Vlastníci Organizace. Mají-li ji mít od začátku i kolegové, řekněte to agentovi a připraví žádost.",
   marketWhat:
     "Agent s vámi v Chatu připraví soukromou aplikaci {title} pro Organizaci {name}. Než se v ní cokoli změní, ukáže vám plán ke schválení.",
   marketWhatPersonal:

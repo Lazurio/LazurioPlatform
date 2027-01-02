@@ -89,7 +89,7 @@ const holderAtom = launchpadAtom("apps:holder", async (signal) =>
   ),
 );
 
-const nobody: Roles = { owner: false, member: false };
+const nobody: Roles = { owner: false, member: false, founds: false };
 
 /** What GitHub says of this Environment's identity in an Organization. */
 const rolesAtom = Atom.family((organization: string) =>
@@ -99,10 +99,11 @@ const rolesAtom = Atom.family((organization: string) =>
         `/api/organizations/${encodeURIComponent(organization)}/owner`,
         { signal },
       ),
-    )) as { owner?: unknown; member?: unknown } | null;
+    )) as { owner?: unknown; member?: unknown; founds?: unknown } | null;
     return {
       owner: answer?.owner === true,
       member: answer?.member === true,
+      founds: answer?.founds === true,
     };
   }),
 );
