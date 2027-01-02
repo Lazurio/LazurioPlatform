@@ -123,6 +123,19 @@ export const stateSchema = z.object({
       }),
     )
     .default({}),
+  /** What Bots may have taken, on the disk before they are asked: until they answer it stays as it is, and what comes
+   * meanwhile is `pending`, or the same work would go out under another id. `input`: the messages its run was given. */
+  offers: z
+    .record(
+      z.string(),
+      z.object({
+        kind: z.enum(["mention", "reply", "batch"]),
+        ids: z.array(z.string()),
+        input: z.array(z.string()),
+        since: z.number().optional(),
+      }),
+    )
+    .default({}),
   /** Unasked messages that wait until their group is quiet, and when the last of them came. */
   batches: z
     .record(
@@ -150,6 +163,7 @@ export const emptyWhatsappState = (now: number): IntakeState => ({
   sent: [],
   runs: [],
   pending: {},
+  offers: {},
   batches: {},
   ledger: [],
   digest: { lines: [] },

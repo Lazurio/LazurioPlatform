@@ -522,9 +522,11 @@ a run did (`trace`) is in their memory only, and the intake does not write it
 either.
 
 A question is on the disk in the same write as its messages count as handled, and
-stays there until Bots took it or the operator was told. So an intake that ends in
-the middle asks again under the same id, and a run Bots had taken without the
-intake writing it down is taken up, not started twice. A reply that went out and
+stays there until Bots took it or the operator was told. Before Bots are asked it
+is also written down what they are asked, and that stays as it is until they
+answer: newer messages wait beside it for the next run. So an intake that ends in
+the middle, or gets no answer, asks again under the same id, and a run Bots had
+taken is taken up, not started twice. A reply that went out and
 the end of its run are one write too. What is left is the moment between wacli
 taking a text and that write: an intake killed right there sends the reply again.
 

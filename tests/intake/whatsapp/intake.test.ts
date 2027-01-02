@@ -3157,7 +3157,7 @@ describe("a restart or a change in the middle", () => {
     expect(h.queued).toHaveLength(1);
     // The disk as it was when Bots took the work: the message is handled, and what it asks for is still owed.
     writeFileSync(join(h.dir, "whatsapp.json"), must(cut));
-    expect(h.saved().pending[A]?.ids).toEqual([message.id]);
+    expect(h.saved().offers[A]?.ids).toEqual([message.id]);
     h.play("run-1", reply(CLEAN));
     const again = later(h);
     again.queued.push(...h.queued);
@@ -3166,7 +3166,59 @@ describe("a restart or a change in the middle", () => {
     await again.intake.tick();
     expect(again.queued).toHaveLength(1);
     expect(again.toGroups()).toHaveLength(1);
-    expect(again.saved()).toMatchObject({ pending: {}, runs: [] });
+    expect(again.saved()).toMatchObject({ pending: {}, offers: {}, runs: [] });
+  });
+
+  it("finds the run Bots took under its own id, whatever newer messages the catch-up finds first", async () => {
+    const h = harness();
+    await h.intake.catchUp();
+    h.bots.take = () => {
+      throw new WorkRefusal("unreachable", "no answer");
+    };
+    const first = await h.incoming({ chat: A, text: `${MENTION} první` });
+    expect(h.queued).toHaveLength(1);
+    h.play("run-1", reply(CLEAN, { reply_to: first.id }));
+    const second = h.stored({ chat: A, text: `${MENTION} druhý` });
+    const again = later(h, 5_000);
+    again.queued.push(...h.queued);
+    again.runs.set("run-1", must(h.runs.get("run-1")));
+    await again.intake.catchUp();
+    expect(again.saved().runs).toMatchObject([
+      { runId: "run-1", ids: [first.id] },
+    ]);
+    expect(again.saved().pending[A]?.ids).toEqual([second.id]);
+    await again.intake.tick();
+    await again.intake.tick();
+    // The first answer goes out to the first question, and only then the second one is handed over.
+    expect(again.toGroups()).toEqual([
+      { to: A, text: CLEAN, replyTo: first.id },
+    ]);
+    expect(again.queued.map((entry) => entry.deliveryId)).toEqual([
+      `wa:a:${first.id}`,
+      `wa:a:${second.id}`,
+    ]);
+    expect(again.saved()).toMatchObject({ pending: {}, offers: {} });
+  });
+
+  it("keeps an unsure question apart also when Bots then refuse for a while, and tells the operator once it lasts", async () => {
+    const h = harness();
+    h.bots.take = () => {
+      throw new WorkRefusal("failed", "the answer broke off");
+    };
+    const first = await h.incoming({ chat: A, text: `${MENTION} první` });
+    h.bots.refuse = "busy";
+    const second = await h.incoming({ chat: A, text: `${MENTION} druhý` });
+    await h.intake.tick();
+    expect(h.saved().offers[A]?.ids).toEqual([first.id]);
+    expect(h.saved().pending[A]?.ids).toEqual([second.id]);
+    h.clock.now += 10 * 60_000;
+    await h.intake.tick();
+    expect(h.toOperator()).toHaveLength(1);
+    delete h.bots.refuse;
+    delete h.bots.take;
+    await h.intake.tick();
+    expect(h.queued.at(-1)?.deliveryId).toBe(`wa:a:${second.id}`);
+    expect(h.saved()).toMatchObject({ pending: {}, offers: {} });
   });
 
   it("writes a sent reply and the end of its run at once", async () => {

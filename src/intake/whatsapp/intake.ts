@@ -110,6 +110,8 @@ const LATER: ReadonlySet<WorkRefusalCode> = new Set([
   "signed-out",
   "failed",
 ]);
+/** After these nobody knows whether Bots took the work. */
+const UNSURE: ReadonlySet<WorkRefusalCode> = new Set(["unreachable", "failed"]);
 const SPACING_MS = [3_000, 8_000] as const;
 const DAY_MS = 24 * 60 * 60_000;
 const LEDGER_TTL_MS = 30 * DAY_MS;
@@ -283,9 +285,11 @@ export class WhatsappIntake {
         if (group) await this.flushBatch(group);
         else delete this.state.batches[chat];
       }
-      for (const chat of Object.keys(this.state.pending))
-        if (!this.state.runs.some((run) => run.chat === chat))
-          await this.startPending(chat);
+      for (const chat of new Set([
+        ...Object.keys(this.state.offers),
+        ...Object.keys(this.state.pending),
+      ]))
+        await this.startPending(chat);
       await this.checkRuns();
       await this.maybeDigest();
     }).then(() => undefined);
@@ -723,18 +727,20 @@ export class WhatsappIntake {
       ids: [...new Set([...(waiting?.ids ?? []), ...trigger.ids])],
     };
     this.persist();
-    if (waiting || this.state.runs.some((run) => run.chat === group.chat))
-      return;
-    await this.startPending(group.chat);
+    if (!waiting) await this.startPending(group.chat);
   }
 
-  /** What asks stays in `pending` until Bots took it or it is told as failed. */
+  /** Hands over what a group asks. It stays on record until Bots took it or it is told as failed: in `pending`, where
+   * newer messages join it, and from the moment Bots may have taken it in `offers`, under the id they were given. */
   private async startRun(
     group: WhatsappGroup,
     trigger: Trigger,
+    offered: IntakeState["offers"][string] | undefined,
   ): Promise<void> {
+    const { pending, offers } = this.state;
+    const held = { kind: trigger.kind, ids: trigger.ids };
     const fail = async (reason: string) => {
-      delete this.state.pending[group.chat];
+      delete (offers[group.chat] ? offers : pending)[group.chat];
       this.record({
         action: "run_failed",
         group: group.key,
@@ -763,6 +769,12 @@ export class WhatsappIntake {
       new Set(chat.lastInput ?? []),
       (sender) => this.isTeam(sender),
     );
+    const input = [
+      ...new Set([
+        ...(offered?.input ?? []),
+        ...messages.map((message) => message.id),
+      ]),
+    ];
     const id = `wa:${group.key}:${trigger.ids.at(-1)}`;
     let taken: { run: string; duplicate: boolean };
     try {
@@ -775,6 +787,9 @@ export class WhatsappIntake {
       });
       this.bot = { id: bot.id, name: bot.name };
       delete this.targetProblem;
+      if (!offered) delete pending[group.chat];
+      offers[group.chat] = { ...trigger, input };
+      this.persist();
       taken = await work.take({ id, event: INTAKE_EVENT_TYPE, payload });
     } catch (error) {
       const code = error instanceof WorkRefusal ? error.code : "failed";
@@ -790,7 +805,13 @@ export class WhatsappIntake {
           this.log(
             `[whatsapp-intake] ${group.key}: a question waits for Lazurio Bots (${this.lastError})`,
           );
-        this.state.pending[group.chat] = { ...trigger, since };
+        // Without an answer nobody knows whether Bots took it, and a later refusal says nothing of the earlier try.
+        if (offers[group.chat] && (offered || UNSURE.has(code)))
+          offers[group.chat] = { ...held, since, input };
+        else {
+          delete offers[group.chat];
+          pending[group.chat] = { ...held, since };
+        }
         return this.persist();
       }
       return fail(
@@ -801,7 +822,7 @@ export class WhatsappIntake {
             : "delivery",
       );
     }
-    delete this.state.pending[group.chat];
+    delete offers[group.chat];
     // Taken before and never written down here, when the intake ended in that moment: its answer is waited for.
     if (
       taken.duplicate &&
@@ -813,14 +834,14 @@ export class WhatsappIntake {
         ids: trigger.ids,
         runId: taken.run,
       });
-    chat.lastInput = messages.map((message) => message.id);
+    chat.lastInput = input;
     this.state.runs.push({
       runId: taken.run,
       key: group.key,
       chat: group.chat,
       trigger: trigger.kind,
       ids: trigger.ids,
-      inputIds: messages.map((message) => message.id),
+      inputIds: input,
       startedAt: this.now(),
     });
     this.record({
@@ -986,10 +1007,13 @@ export class WhatsappIntake {
   }
 
   private async startPending(chat: string): Promise<void> {
-    const trigger = this.state.pending[chat];
-    if (!trigger) return;
+    const offered = this.state.offers[chat];
+    const trigger = offered ?? this.state.pending[chat];
+    if (!trigger || this.state.runs.some((run) => run.chat === chat)) return;
     const group = this.group(chat);
-    if (group && group.mode !== "observe") return this.startRun(group, trigger);
+    if (group && group.mode !== "observe")
+      return this.startRun(group, trigger, offered);
+    delete this.state.offers[chat];
     delete this.state.pending[chat];
     this.persist();
   }
