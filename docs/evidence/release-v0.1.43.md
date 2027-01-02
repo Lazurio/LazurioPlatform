@@ -1,6 +1,6 @@
 # Ring 0 and the canary stage of v0.1.43, 2027-01-02
 
-**The record of 0.1.43 is `v0.1.43-rc.7` (`0ae0211b`):** [`qualification/canary/v0.1.43-rc.7.json`](../../qualification/canary/v0.1.43-rc.7.json), added by the same pull request as this file. Its canary stage ran 2027-01-02 10:23:47Z–13:30:16Z and is green. Complete readings on every Machine begin at 13:07:00Z; what is known about the time before has [its own section](#the-stage-before-130700z).
+**The record of 0.1.43 is `v0.1.43-rc.7` (`0ae0211b`):** [`qualification/canary/v0.1.43-rc.7.json`](../../qualification/canary/v0.1.43-rc.7.json), added by the same pull request as this file. Its canary stage ran 2027-01-02 10:23:47Z–13:30:16Z and is green. Complete readings on every Machine begin at 13:07:00Z; the Organization Owner accepted the stage with that gap ([decision](https://github.com/Lazurio/LazurioPlatform/pull/1957#issuecomment-8308540305)), and what is known about the time before has [its own section](#the-stage-before-130700z).
 
 **This record is not a release.** `main` moved past the candidate (#1923, #1924, #1954), so the final `v0.1.43` needs a release commit whose parent is this record's merge and whose tree is `0ae0211b`'s outside `qualification/` and `docs/evidence/`; the `qualified` job of `release.yml` refuses any other tree. Publication waits for the release owner's explicit approval.
 
@@ -57,7 +57,7 @@ The green light was given on this last answer; the record's `end` is the next wh
 
 ## The stage before 13:07:00Z
 
-Nobody read all six Machines at the start edge, 10:23:47Z, so G.3 is not met to the letter there, as with 0.1.42. What was read about that time shows no fault:
+Nobody read all six Machines at the start edge, 10:23:47Z, so G.3 is not met to the letter there, as with 0.1.42. The Organization Owner accepted that gap on 2027-01-02 for this candidate only ([decision](https://github.com/Lazurio/LazurioPlatform/pull/1957#issuecomment-8308540305)); it does not approve the release. What was read about that time shows no fault:
 
 - **The journal of `lazurio-launchpad.service` on every Machine,** read there 13:32:07–13:34:02Z: since 2027-01-01 21:00Z, before the first of them received the candidate, no line about Recovery mode, an uncaught error, a panic or a core dump. A Launchpad enters Recovery mode only when it starts.
 - **The same process from its start to the deliberate restart,** with `NRestarts` 0:
