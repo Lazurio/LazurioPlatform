@@ -215,7 +215,8 @@ URL and legacy redirect policy, artifact/package names and trusted signing ident
 Keep an auditable mapping `legacy source/ref → reviewed reused component → Platform ref`.
 Do not copy private planning, provider operations or customer context into public docs.
 Matěj selected [Elastic License 2.0](licensing.md) for newly owned Platform
-code, documentation, runtime and embedded templates. User content and marketplace
+code, documentation, runtime and embedded templates; since 2027-01-01 the templates
+written into repositories are [MIT-0](licensing.md#templates-of-a-root-and-a-module-mit-0). User content and marketplace
 submissions retain their own rights; dependencies retain original terms/notices.
 No legacy FSL source is relicensed and no automatic Apache transition applies.
 
