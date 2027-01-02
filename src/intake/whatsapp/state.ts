@@ -123,6 +123,13 @@ export const stateSchema = z.object({
       }),
     )
     .default({}),
+  /** Unasked messages that wait until their group is quiet, and when the last of them came. */
+  batches: z
+    .record(
+      z.string(),
+      z.object({ ids: z.array(z.string()), lastAt: z.number() }),
+    )
+    .default({}),
   ledger: z.array(ledgerSchema),
   /** The bot's one-liners wait here only until the next digest is sent. */
   digest: z.object({
@@ -143,6 +150,7 @@ export const emptyWhatsappState = (now: number): IntakeState => ({
   sent: [],
   runs: [],
   pending: {},
+  batches: {},
   ledger: [],
   digest: { lines: [] },
 });

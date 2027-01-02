@@ -167,8 +167,9 @@ came after it or in the same second.
   drafted until a catch-up has read the journal to its end, so every STOP
   stored before then applies first, however many entries come before it.
 - **A reply looks once more.** Right before a reply goes to wacli, after its 3
-  to 8 second spacing, the intake reads the journal again and asks the pause
-  again, so a STOP stored during the spacing applies even when its webhook
+  to 8 second spacing, the intake reads the journal and the group map again and
+  asks every guard again by what holds then. A group that left the map meanwhile
+  gets nothing, one that is no longer `auto` a draft. It asks the pause too, so a STOP stored during the spacing applies even when its webhook
   drops. While that read finds more than one catch-up reads, the reply waits
   for the next tick; a journal that cannot be read, or no longer reaches the
   checkpoint, makes it a draft.
@@ -507,8 +508,8 @@ the catch-up's checkpoint in wacli's journal, per chat the ids and times of the
 messages handled (and which are the account's own), for the operator's chat the
 ids of its last 1,000 edited messages with wacli's time of the edit judged last,
 the time of the last team message and the client messages still waiting, the ids
-of sent messages, the runs in flight, the questions that wait for their turn or
-for Bots, the ledger and the digest's pending lines. The ledger keeps 30 days of
+of sent messages, the runs in flight, the unasked messages that wait for a quiet
+group, the questions that wait for their turn or for Bots, the ledger and the digest's pending lines. The ledger keeps 30 days of
 ids, times and actions; the bot's digest lines wait only until the next digest is
 sent. Neither the record nor the log (`[whatsapp-intake]` lines) holds message
 text. A record that cannot be read is set aside and never written over; whatever
@@ -519,6 +520,13 @@ Bots keep what they keep of every work handed over: each run's conversation (the
 event with the messages and the bot's answer) under their usual retention. What
 a run did (`trace`) is in their memory only, and the intake does not write it
 either.
+
+A question is on the disk in the same write as its messages count as handled, and
+stays there until Bots took it or the operator was told. So an intake that ends in
+the middle asks again under the same id, and a run Bots had taken without the
+intake writing it down is taken up, not started twice. A reply that went out and
+the end of its run are one write too. What is left is the moment between wacli
+taking a text and that write: an intake killed right there sends the reply again.
 
 ## Status
 

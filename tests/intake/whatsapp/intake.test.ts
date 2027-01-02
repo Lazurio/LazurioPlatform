@@ -301,7 +301,7 @@ function harness(
   const runs = new Map<string, FakeRun>();
   const sources = new Map<string, WorkSource>();
   /** What Bots refuse now, and why. */
-  const bots: { refuse?: WorkRefusalCode } = {};
+  const bots: { refuse?: WorkRefusalCode; take?: () => void } = {};
   const refused = () => {
     if (bots.refuse)
       throw new WorkRefusal(bots.refuse, `Bots say ${bots.refuse}`);
@@ -328,6 +328,7 @@ function harness(
           prompt: `${sources.get(source)?.instructions}\n\n[UNTRUSTED WEBHOOK EVENT DATA]\n${JSON.stringify(payload)}\n[/UNTRUSTED WEBHOOK EVENT DATA]`,
         });
         runs.set(runId, { source, status: "queued" });
+        bots.take?.();
         return { run: runId, duplicate: false };
       },
     },
@@ -3119,5 +3120,117 @@ describe("the record", () => {
     expect(again.saved().runs).toEqual([]);
     expect(again.toOperator().at(-1)).toContain("Bot nedokončil odpověď");
     expect(again.saved()).not.toHaveProperty("triggers");
+  });
+});
+
+describe("a restart or a change in the middle", () => {
+  const later = (h: ReturnType<typeof harness>, ms = 0) =>
+    harness({ dir: h.dir, wacli: h.wacli, now: h.clock.now + ms });
+
+  it("keeps an unasked batch across a restart, its quiet time counted from its last message", async () => {
+    const h = harness();
+    const one = await h.incoming({ chat: A, text: "Dobrý den, mám dotaz." });
+    const two = await h.incoming({ chat: A, text: "Nejde mi přihlášení." });
+    const again = later(h, 9 * 60_000);
+    await again.intake.tick();
+    expect(again.queued).toEqual([]);
+    again.clock.now += 60_000;
+    await again.intake.tick();
+    expect(again.queued).toHaveLength(1);
+    expect(again.events()[0]).toMatchObject({
+      trigger: "batch",
+      trigger_message_ids: [one.id, two.id],
+    });
+    await again.intake.tick();
+    expect(again.queued).toHaveLength(1);
+  });
+
+  it("asks again when it ended before Bots answered, and takes up a run it had no time to write down", async () => {
+    const h = harness();
+    let cut: string | undefined;
+    const door = h.bots.take;
+    h.bots.take = () => {
+      cut = readFileSync(join(h.dir, "whatsapp.json"), "utf8");
+      door?.();
+    };
+    const message = await h.incoming({ chat: A, text: `${MENTION} pomoc` });
+    expect(h.queued).toHaveLength(1);
+    // The disk as it was when Bots took the work: the message is handled, and what it asks for is still owed.
+    writeFileSync(join(h.dir, "whatsapp.json"), must(cut));
+    expect(h.saved().pending[A]?.ids).toEqual([message.id]);
+    h.play("run-1", reply(CLEAN));
+    const again = later(h);
+    again.queued.push(...h.queued);
+    again.runs.set("run-1", must(h.runs.get("run-1")));
+    await again.intake.tick();
+    await again.intake.tick();
+    expect(again.queued).toHaveLength(1);
+    expect(again.toGroups()).toHaveLength(1);
+    expect(again.saved()).toMatchObject({ pending: {}, runs: [] });
+  });
+
+  it("writes a sent reply and the end of its run at once", async () => {
+    const h = harness();
+    await h.incoming({ chat: A, text: `${MENTION} pomoc` });
+    const seen: number[] = [];
+    const log = h.logs.push.bind(h.logs);
+    h.logs.push = (...lines) => {
+      if (lines.some((line) => line.includes("reply sent")))
+        seen.push(h.saved().runs.length);
+      return log(...lines);
+    };
+    await h.answer("run-1", reply(CLEAN));
+    expect(seen).toEqual([0]);
+  });
+
+  it("judges a reply by the group map as it stands right before it goes out", async () => {
+    type Groups = typeof MAP.groups;
+    const change = async (edit: (groups: Partial<Groups>) => void) => {
+      const h = harness();
+      await h.incoming({ chat: B, text: `${MENTION} jiná skupina` });
+      await h.answer("run-1", { action: "escalate" });
+      await h.incoming({ chat: A, text: `${MENTION} pomoc` });
+      h.wacli.sent.length = 0;
+      const { waiting, release } = h.holdSpacing();
+      h.play("run-2", reply("Dobrý den, návod má i Northwind."));
+      const ticking = h.intake.tick();
+      await waiting;
+      const map = structuredClone(MAP);
+      edit(map.groups);
+      writeFileSync(h.groupsFile, JSON.stringify(map));
+      utimesSync(h.groupsFile, new Date(), new Date(Date.now() + 5_000));
+      release();
+      await ticking;
+      await h.intake.tick();
+      expect(h.saved().runs).toEqual([]);
+      return h;
+    };
+    expect((await change(() => {})).toGroups()).toHaveLength(1);
+    for (const mode of ["draft", "observe"]) {
+      const h = await change((groups) => {
+        Object.assign(groups[A] ?? {}, { mode });
+      });
+      expect(h.toGroups()).toEqual([]);
+      expect(h.ledger()[0]).toMatchObject({
+        action: "draft",
+        reason: "draft_mode",
+      });
+    }
+    const named = await change((groups) => {
+      Object.assign(groups[B] ?? {}, { clientNames: ["Northwind"] });
+    });
+    expect(named.toGroups()).toEqual([]);
+    expect(named.ledger()[0]).toMatchObject({
+      action: "draft",
+      reason: "other_client",
+    });
+    const gone = await change((groups) => {
+      delete groups[A];
+    });
+    expect(gone.wacli.sent).toEqual([]);
+    expect(gone.ledger()[0]).toMatchObject({
+      action: "no_action",
+      reason: "group_unmapped",
+    });
   });
 });

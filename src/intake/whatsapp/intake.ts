@@ -192,10 +192,6 @@ export class WhatsappIntake {
   /** A send is asking its `ready` (`send`). */
   private asking = false;
   private lastSendAt = 0;
-  private readonly batches = new Map<
-    string,
-    { ids: string[]; lastAt: number }
-  >();
   private readonly unmapped = new Map<string, number>();
   private readonly dmReported = new Map<string, number>();
   private lastCatchUpAt?: number;
@@ -281,11 +277,11 @@ export class WhatsappIntake {
         this.now() - (this.lastCatchUpAt ?? 0) >= CATCH_UP_EVERY_MS
       )
         await this.runCatchUp();
-      for (const [chat, batch] of this.batches) {
+      for (const [chat, batch] of Object.entries(this.state.batches)) {
         if (this.now() - batch.lastAt < BATCH_QUIET_MS) continue;
         const group = this.group(chat);
         if (group) await this.flushBatch(group);
-        else this.batches.delete(chat);
+        else delete this.state.batches[chat];
       }
       for (const chat of Object.keys(this.state.pending))
         if (!this.state.runs.some((run) => run.chat === chat))
@@ -350,7 +346,7 @@ export class WhatsappIntake {
           mode: group.mode,
           paused: this.paused(group),
           ...(run ? { runId: run.runId } : {}),
-          batch: this.batches.get(group.chat)?.ids.length ?? 0,
+          batch: this.state.batches[group.chat]?.ids.length ?? 0,
           waiting: chat?.open.length ?? 0,
           ...(chat?.lastSeenAt ? { lastMessageAt: chat.lastSeenAt } : {}),
           ...(chat?.lastTeamAt ? { lastTeamAt: chat.lastTeamAt } : {}),
@@ -487,7 +483,7 @@ export class WhatsappIntake {
     if (team) {
       chat.lastTeamAt = Math.max(chat.lastTeamAt ?? 0, message.at);
       chat.open = chat.open.filter((entry) => entry.at > message.at);
-      this.batches.delete(group.chat);
+      delete this.state.batches[group.chat];
     } else if (!message.service) {
       chat.open = [...chat.open, { id: message.id, at: message.at }].slice(
         -OPEN_PER_CHAT,
@@ -503,7 +499,7 @@ export class WhatsappIntake {
         reason: trigger ?? (team ? "team" : "batch"),
       });
     if (trigger) {
-      this.batches.delete(group.chat);
+      delete this.state.batches[group.chat];
       if (this.now() - message.at > MENTION_MAX_AGE_MS) {
         this.record({
           action: "missed",
@@ -519,10 +515,10 @@ export class WhatsappIntake {
       return this.request(group, { kind: trigger, ids: [message.id] });
     }
     if (team) return this.persist();
-    const batch = this.batches.get(group.chat) ?? { ids: [], lastAt: 0 };
+    const batch = this.state.batches[group.chat] ?? { ids: [], lastAt: 0 };
     batch.ids.push(message.id);
     batch.lastAt = this.now();
-    this.batches.set(group.chat, batch);
+    this.state.batches[group.chat] = batch;
     this.persist();
     if (batch.ids.length >= BATCH_MAX) await this.flushBatch(group);
   }
@@ -696,9 +692,9 @@ export class WhatsappIntake {
   // ── runs ───────────────────────────────────────────────────────────────
 
   private async flushBatch(group: WhatsappGroup): Promise<void> {
-    const batch = this.batches.get(group.chat);
+    const batch = this.state.batches[group.chat];
     if (!batch) return;
-    this.batches.delete(group.chat);
+    delete this.state.batches[group.chat];
     const chat = this.chat(group.chat);
     if (
       chat.lastTeamAt !== undefined &&
@@ -714,27 +710,31 @@ export class WhatsappIntake {
     await this.request(group, { kind: "batch", ids: batch.ids });
   }
 
-  /** One run per group at a time; what asks meanwhile waits and runs after it with the newer messages. */
+  /** One run per group at a time; what asks meanwhile waits and runs after it with the newer messages. It is on the disk
+   * before anything else happens, in the same write as the messages it asks about count as handled: an intake that ends
+   * in the middle asks again. */
   private async request(group: WhatsappGroup, trigger: Trigger): Promise<void> {
     const waiting = this.state.pending[group.chat];
-    if (waiting || this.state.runs.some((run) => run.chat === group.chat)) {
-      const kind =
-        waiting && ASKED.has(waiting.kind) ? waiting.kind : trigger.kind;
-      this.state.pending[group.chat] = {
-        ...waiting,
-        kind,
-        ids: [...new Set([...(waiting?.ids ?? []), ...trigger.ids])],
-      };
-      return this.persist();
-    }
-    await this.startRun(group, trigger);
+    const kind =
+      waiting && ASKED.has(waiting.kind) ? waiting.kind : trigger.kind;
+    this.state.pending[group.chat] = {
+      ...waiting,
+      kind,
+      ids: [...new Set([...(waiting?.ids ?? []), ...trigger.ids])],
+    };
+    this.persist();
+    if (waiting || this.state.runs.some((run) => run.chat === group.chat))
+      return;
+    await this.startPending(group.chat);
   }
 
+  /** What asks stays in `pending` until Bots took it or it is told as failed. */
   private async startRun(
     group: WhatsappGroup,
     trigger: Trigger,
   ): Promise<void> {
     const fail = async (reason: string) => {
+      delete this.state.pending[group.chat];
       this.record({
         action: "run_failed",
         group: group.key,
@@ -801,7 +801,12 @@ export class WhatsappIntake {
             : "delivery",
       );
     }
-    if (taken.duplicate)
+    delete this.state.pending[group.chat];
+    // Taken before and never written down here, when the intake ended in that moment: its answer is waited for.
+    if (
+      taken.duplicate &&
+      this.state.ledger.some((entry) => entry.runId === taken.run)
+    )
       return this.record({
         action: "duplicate",
         group: group.key,
@@ -906,12 +911,14 @@ export class WhatsappIntake {
     report: string | undefined,
     trace: RunTrace | undefined,
   ): Promise<void> {
-    const group = this.group(run.chat);
+    let group = this.group(run.chat);
     const output = group ? parseRunOutput(trace?.said ?? report) : null;
     if (group && output && wantsReply(output)) {
       const reasons = this.replyGuards(group, run, output, trace);
       if (reasons.length) await this.draft(group, run, output.reply, reasons);
-      else if (!(await this.sendToGroup(group, run, output))) return;
+      else if (!(await this.sendToGroup(group, run, output, trace))) return;
+      // The map may have changed while the reply waited for its turn.
+      group = this.group(run.chat);
     }
     this.release(run);
     if (!group) {
@@ -973,7 +980,7 @@ export class WhatsappIntake {
       paused: this.paused(group),
     });
     if (this.catchUpProblem !== undefined) reasons.unshift("catch_up");
-    if (group.mode === "draft") reasons.unshift("draft_mode");
+    if (group.mode !== "auto") reasons.unshift("draft_mode");
     else if (!ASKED.has(run.trigger)) reasons.unshift("unasked");
     return reasons;
   }
@@ -981,22 +988,24 @@ export class WhatsappIntake {
   private async startPending(chat: string): Promise<void> {
     const trigger = this.state.pending[chat];
     if (!trigger) return;
-    delete this.state.pending[chat];
     const group = this.group(chat);
-    if (group && group.mode !== "observe") await this.startRun(group, trigger);
-    else this.persist();
+    if (group && group.mode !== "observe") return this.startRun(group, trigger);
+    delete this.state.pending[chat];
+    this.persist();
   }
 
   // ── what goes out ──────────────────────────────────────────────────────
 
   /** The reply's last look, after its spacing wait and right before it goes to wacli: a catch-up, so a STOP wacli stored
-   * meanwhile applies even when its webhook was dropped, then the pause. False while that catch-up finds more of the
-   * journal than it reads: the reply waits, neither sent nor drafted, for the next tick. A journal that cannot be read,
-   * or no longer reaches the checkpoint, makes it a draft. */
+   * meanwhile applies even when its webhook was dropped, and then every guard again, by the map as it stands now. False
+   * while that catch-up finds more of the journal than it reads: the reply waits, neither sent nor drafted, for the next
+   * tick. A journal that cannot be read, or no longer reaches the checkpoint, makes it a draft; a group that is no longer
+   * in the map gets nothing. */
   private async sendToGroup(
     group: WhatsappGroup,
     run: ActiveRun,
     output: RunOutput,
+    trace: RunTrace | undefined,
   ): Promise<boolean> {
     const quote = run.inputIds.includes(output.reply_to)
       ? output.reply_to
@@ -1006,10 +1015,10 @@ export class WhatsappIntake {
     try {
       id = await this.send(group.chat, output.reply, quote, async () => {
         look.more = (await this.runCatchUp()).more;
-        look.reasons = [
-          ...(this.catchUpProblem !== undefined ? ["catch_up"] : []),
-          ...(this.paused(group) ? ["paused"] : []),
-        ];
+        const now = this.group(run.chat);
+        look.reasons = now
+          ? this.replyGuards(now, run, output, trace)
+          : ["group_unmapped"];
         return !look.more && !look.reasons.length;
       });
     } catch (error) {
@@ -1025,11 +1034,16 @@ export class WhatsappIntake {
     }
     if (id === null && look.more) return false;
     if (id === null) {
-      await this.draft(group, run, output.reply, look.reasons);
+      if (this.group(run.chat))
+        await this.draft(group, run, output.reply, look.reasons);
       return true;
     }
     const at = this.now();
     this.state.sent = [...this.state.sent, { id, chat: group.chat, at }];
+    // In one write with what went out: a run still on record would be answered again.
+    this.state.runs = this.state.runs.filter(
+      (candidate) => candidate.runId !== run.runId,
+    );
     const chat = this.chat(group.chat);
     chat.open = chat.open.filter((entry) => entry.at > at);
     this.record({
