@@ -2148,8 +2148,9 @@ one Machine).
   - An administrative station is a named exception until the service entry through the recording
     entry point is deployed. No key or route is derived from the Admin role, and the
     Conglomerate Host and the servers stay with their holder, never with the Admin role and
-    never from a station. Service entry is described as the target (a reason, the entry point,
-    three levels, the Admin's confirmation of an agent's entry) with today's way beside it.
+    never from a station. Service entry is described as the target (the entry point, full
+    entry without levels since register decision 0269, the Admin's confirmation of an
+    agent's entry) with today's way beside it.
   - Production applications and changes of servers name both states: the Admin's
     approval in the Dashboard as the target, the merge of the deployment pull request as today's
     path.
@@ -2734,10 +2735,10 @@ What changes:
   facts (its Admins, its station, temporary paths such as a pull request to its Deployment
   Repo) in its repository and skills; this chapter holds the model. *Since
   register decisions 0245 and 0247 (2026-11-14) that model is: the Admin's way into
-  another person's Environment is a service entry, opened with a reason, through the
-  recording entry point of the host's holder, with a short-lived credential from
-  Lazurio Auth, in three levels (observing without root, a repair from Lazurio's
-  catalog, full access with the Organization Owner's confirmation). Until it is
+  another person's Environment is a service entry, through the recording entry
+  point, with a short-lived credential from Lazurio Auth; since register decision 0269
+  (2026-12-31) it is full access without levels, recorded in full outside the
+  Environment, and never into a Personal or a Sensitive Environment. Until it is
   deployed, a station is a named exception declared as a boundary of trust, and no
   key or edge is derived from the Admin role or from the Owner role. A break-glass
   entry belongs to the holder of the host, never to the Admin. In the target the Admin

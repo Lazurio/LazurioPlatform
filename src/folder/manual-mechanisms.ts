@@ -339,8 +339,8 @@ export const organizationAdmin: readonly Text[] = [
     "An administrative station is an explicitly designated Work Environment of an Organization Admin. Verify the Deployment Repo exception, role, purpose, source, target, identity and key under `manual/this-machine.md`. Only listed targets in that Organization qualify. From a Personal Environment go through the station. Only the host holder manages hosts from approved devices.",
   ),
   t(
-    "- **Servisní vstup v prohlížeči** do Launchpadu, Chatu a Automate kolegů je cíl rozhodnutí 0247 a nasazený zatím není; i on povede přes nahrávací vstupní bod a ve výchozí úrovni jen ke čtení.",
-    "- **Service entry in the browser** to colleagues' Launchpad, Chat and Automate is the target of decision 0247 and is not deployed yet; it too will pass the recording entry point, read only at the default level.",
+    "- **Servisní vstup v prohlížeči** do Launchpadu, Chatu a Automate kolegů je cíl rozhodnutí 0247 a nasazený zatím není; i on povede přes nahrávací vstupní bod. Bude to plný vstup bez úrovní, celý zaznamenaný mimo Prostředí (rozhodnutí 0269).",
+    "- **Service entry in the browser** to colleagues' Launchpad, Chat and Automate is the target of decision 0247 and is not deployed yet; it too will pass the recording entry point. It will be full entry without levels, recorded in full outside the Environment (decision 0269).",
   ),
   t(
     "- **Repozitář nasazení** Organizace (Deployment Repo) drží hranice důvěry Organizace a mění servery a Prostředí, a kde to Organizace tak má, i povolené poskytovatele AI a schválená zařízení (rozhodnutí 0205, 0245). Cílově ho vidí a mění jen Vlastníci Organizace a jmenované stroje a Admin Organizace v něm nepracuje: změnu z vyřízené žádosti dělá v Přehledu Organizace, Lazurio za něj otevře pull request a Lazurio Machines ho ověří. Nová verze Aplikace jde cílově automaticky po merge do `main`, nebo krokem vydání, který je nastavením modulu, bez pull requestu pro každou verzi (rozhodnutí 0249). Dokud to není nasazené, pracuje Admin Organizace v repozitáři jako dosud, s přístupem, který má dnes (rozhodnutí 0093).",
@@ -356,8 +356,8 @@ export const organizationAdmin: readonly Text[] = [
     "## Service entry into a colleague's Environment",
   ),
   t(
-    "Servisní vstup je vstup za jiného uživatele. Ověř aktivní roli Admina pro tuto Organizaci nebo platný grant pro jediný cíl, účel a dobu. Nikdy do Osobního Prostředí. Cílově se vstup otevírá výslovně přes nahrávací bránu držitele hostu (0247). Dokud není nasazena, použij jen platnou pojmenovanou výjimku. Bez ní zastav.",
-    "Service entry acts on behalf of another user. Verify active Admin role for this Organization or a valid grant for one target, purpose and duration. Never enter a Personal Environment. The target uses explicit entry via the host holder’s recording gateway (0247). Until deployed use only a valid named exception. Stop without one.",
+    "Servisní vstup je vstup za jiného uživatele. Ověř aktivní roli Admina pro tuto Organizaci nebo platný grant pro jediný cíl, účel a dobu. Nikdy do Osobního ani Citlivého Prostředí. Cílově se vstup otevírá výslovně přes nahrávací vstupní bod (0247). Dokud není nasazena, použij jen platnou pojmenovanou výjimku. Bez ní zastav.",
+    "Service entry acts on behalf of another user. Verify active Admin role for this Organization or a valid grant for one target, purpose and duration. Never enter a Personal or a Sensitive Environment. The target uses explicit entry via the recording entry point (0247). Until deployed use only a valid named exception. Stop without one.",
   ),
   blank,
   t("## Žádosti kolegů", "## Colleagues' requests"),
