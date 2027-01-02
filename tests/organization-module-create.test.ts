@@ -4,6 +4,7 @@ import {
   beforeEach,
   describe,
   expect,
+  spyOn,
   test,
 } from "bun:test";
 import { lstat, readdir, readFile, realpath, rm } from "node:fs/promises";
@@ -37,6 +38,11 @@ import {
   type ModuleCreateRunHost,
   type ModuleCreateStep,
 } from "../src/modules/module-create-run";
+import {
+  type FoundingClock,
+  foundingClock,
+  foundingPage,
+} from "../src/modules/module-create-service";
 import {
   insertModuleSlotText,
   type ModuleSlot,
@@ -2088,6 +2094,487 @@ describe("a private module (--private)", () => {
     const again = await dryRun(setup, alone);
     expect(["directory_exists", "repository-exists"]).toContain(again.reason);
     expect(writes(setup)).toEqual(["portal"]);
+  });
+
+  // ---- founded in the Organization's overview ("service") -----------------------
+
+  /** The overview's page and GitHub around it: the person founds and allows
+   * there as `act` says, at each moment the command looks again. */
+  const overview = (
+    options: {
+      act?: (page: Overview, seconds: number) => unknown;
+      people?: Record<string, Listed>;
+      governance?: unknown;
+    } = {},
+  ) => {
+    const base = answers({
+      governance: options.governance ?? { member_applications: "service" },
+      ...(options.people === undefined ? {} : { people: options.people }),
+    });
+    const founded = new Map<
+      string,
+      {
+        permission: "maintain" | "read" | "admin";
+        topics: string[];
+        id: number;
+      }
+    >();
+    let now = 0;
+    let codes = 0;
+    const bare = (name: string) =>
+      join((world as World).remotes, "Acme", `${name}.git`);
+    const page: Overview = {
+      asked: [],
+      skip: (ms) => {
+        now += ms;
+      },
+      async found(name, permission = "maintain") {
+        if (founded.has(name)) return;
+        await mkdir(dirname(bare(name)), { recursive: true });
+        await git(
+          (world as World).remotes,
+          "init",
+          "--quiet",
+          "--bare",
+          bare(name),
+        );
+        founded.set(name, {
+          permission,
+          topics: ["design"],
+          id: 1000 + founded.size,
+        });
+      },
+      topics: (name) => founded.get(name)?.topics ?? [],
+      allow(name, code) {
+        const repository = founded.get(name);
+        const question = code ?? this.question(name);
+        if (repository === undefined || question === undefined) return;
+        repository.topics = [
+          ...repository.topics.filter(
+            (topic) => topic !== `lazurio-ask-${question}`,
+          ),
+          `lazurio-checked-${question}`,
+        ];
+      },
+      question: (name) =>
+        /^lazurio-ask-(.*)$/.exec(
+          founded
+            .get(name)
+            ?.topics.find((topic) => topic.startsWith("lazurio-ask-")) ?? "",
+        )?.[1],
+    };
+    const github: Partial<ContentGitHub> = {
+      ...base.github,
+      async repository(owner, name) {
+        const entry = founded.get(name);
+        if (name !== "Acme_GEN3" && entry === undefined)
+          return { kind: "missing" };
+        return {
+          kind: "observed",
+          repository: {
+            fullName: `${owner}/${name}`,
+            databaseId: entry?.id ?? 99,
+            owner: { login: "Acme", databaseId: 4242, kind: "Organization" },
+            private: true,
+            archived: false,
+            readable: true,
+            permission: entry?.permission ?? "read",
+          },
+        };
+      },
+      async read(path) {
+        const [, name = "", what] =
+          /^repos\/Acme\/([^/]+)\/(topics|branches)/.exec(path) ?? [];
+        if (what === undefined) {
+          // GitHub names the Teams to an admin of the repository only.
+          if (path.includes("/teams?")) return { kind: "missing" };
+          return (base.github.read as NonNullable<ContentGitHub["read"]>)(path);
+        }
+        const entry = founded.get(name);
+        if (entry === undefined) return { kind: "missing" };
+        if (what === "topics")
+          return { kind: "read", value: { names: entry.topics } };
+        const branches = await git(
+          bare(name),
+          "for-each-ref",
+          "--format=%(refname:short)",
+          "refs/heads",
+        );
+        return {
+          kind: "read",
+          value: branches
+            .split("\n")
+            .filter((branch) => branch !== "")
+            .map((branch) => ({ name: branch })),
+        };
+      },
+      async write(method, path, body) {
+        const name = /^repos\/Acme\/([^/]+)\/topics$/.exec(path)?.[1] ?? "";
+        const entry = founded.get(name);
+        if (method !== "PUT" || entry === undefined)
+          return { kind: "refused", detail: `${method} ${path}` };
+        entry.topics = [...(body as { names: string[] }).names];
+        const question = page.question(name);
+        if (question !== undefined) page.asked.push(`${name} ${question}`);
+        return { kind: "done" };
+      },
+    };
+    const clock: FoundingClock = {
+      stopwatch: () => {
+        const from = now;
+        return () => now - from;
+      },
+      async sleep(ms) {
+        now += ms;
+        await options.act?.(page, now / 1_000);
+      },
+      code: () => {
+        codes += 1;
+        return `code${String(codes).padStart(16, "0")}`;
+      },
+    };
+    return { github, page, clock };
+  };
+  type Overview = {
+    asked: string[];
+    skip: (ms: number) => void;
+    found: (
+      name: string,
+      permission?: "maintain" | "read" | "admin",
+    ) => Promise<void>;
+    topics: (name: string) => readonly string[];
+    /** The service's answer to `code`, by default to the question there. */
+    allow: (name: string, code?: string) => void;
+    question: (name: string) => string | undefined;
+  };
+  const inOverview = async (
+    options: Parameters<typeof overview>[0],
+    run: {
+      overrides?: Partial<ModuleCreateRequest>;
+      host?: Partial<ModuleCreateRunHost>;
+      before?: (page: Overview) => unknown;
+    } = {},
+  ) => {
+    const world = overview(options);
+    const setup = await scenario({ membership: member, answers: world.github });
+    await run.before?.(world.page);
+    const overrides = { ...alone, ...run.overrides };
+    const host = { ...runHost(setup), clock: world.clock, ...run.host };
+    const begin = () => created(setup, overrides, host);
+    return { ...world, setup, begin, ...(await begin()) };
+  };
+  const placed = (setup: Setup) => readdir(join(setup.root, "workspace"));
+  const pageOf = (name: string, data = false) =>
+    foundingPage("acme", {
+      name,
+      description: data
+        ? "Data Modulu Lazuria (repository-db)."
+        : "Modul Lazuria.",
+      data,
+    });
+
+  test("where the overview founds them, the command creates nothing: it waits for the person and then puts the content in", async () => {
+    expect(pageOf("portal")).toBe(
+      "https://dashboard.lazurio.ai/orgs/acme/new-application?name=portal&description=Modul+Lazuria.&insert=true",
+    );
+    const seen: string[] = [];
+    const run = await inOverview({
+      act: async (page, seconds) => {
+        if (seconds >= 6) await page.found("portal", "read");
+        // Before the service let the founder in, nothing is asked.
+        if (seconds === 8) seen.push(`${page.asked.length} asked`);
+        if (seconds >= 60) page.allow("portal");
+      },
+    });
+    // The base permission shows it, the founder is not in: no content.
+    expect(run.report.reason).toBe("founding-not-finished");
+    expect(seen).toEqual(["0 asked"]);
+    await forget();
+
+    const good = await inOverview({
+      act: async (page, seconds) => {
+        if (seconds >= 20) await page.found("portal");
+        if (seconds >= 26) page.allow("portal");
+      },
+    });
+    expect(good.plan).toMatchObject({
+      status: "actionable",
+      access: "creator",
+      repository: { create: false },
+      founding: [{ repository: "Acme/portal", page: pageOf("portal") }],
+      warnings: [],
+    });
+    expect(good.plan.next_steps.join("\n")).toContain(pageOf("portal"));
+    expect(good.steps).toEqual([
+      "plan done",
+      "write done",
+      "prepare done",
+      "commit done",
+      "create done",
+      "access done",
+      "push done",
+      "place done",
+      "declare skipped",
+      "check done",
+    ]);
+    expect(good.report.issues.map((issue) => issue.code)).toEqual([
+      "declaration-pending",
+    ]);
+    expect(good.report.repository).toMatchObject({ create: false });
+    expect(writes(good.setup)).toEqual([]);
+    expect(await pushed("portal")).toContain("refs/heads/main");
+    expect(await placed(good.setup)).toEqual(["portal", "web"]);
+    expect(
+      await git(
+        join(good.setup.root, "workspace", "portal"),
+        "rev-parse",
+        "--abbrev-ref",
+        "main@{upstream}",
+      ),
+    ).toBe("origin/main");
+    // The repository's own topics stay, the question and the answer go.
+    expect(good.page.topics("portal")).toEqual(["design"]);
+  });
+
+  test("an answer that is late, or a command that slept, puts nothing in; the next question does", async () => {
+    // Answers the first question 32 seconds after it, and then the second.
+    const before: string[] = [];
+    const late = await inOverview(
+      {
+        act: async (page, seconds) => {
+          const [, first = ""] = page.asked[0]?.split(" ") ?? [];
+          if (seconds === 32) page.allow("portal", first);
+          if (seconds === 36) before.push(await pushed("portal"));
+          if (seconds >= 40) page.allow("portal");
+        },
+      },
+      { before: (page) => page.found("portal") },
+    );
+    expect(before).toEqual([""]);
+    expect(late.page.asked).toHaveLength(2);
+    expect(late.steps).toContain("push done");
+    await forget();
+
+    // The answer is in time, but the Machine sleeps before the insertion.
+    let slept = false;
+    const held: string[] = [];
+    const world = overview({
+      act: async (page) => {
+        if (slept) held.push(await pushed("portal"));
+        page.allow("portal");
+      },
+    });
+    await world.page.found("portal");
+    const owners = world.github.owners as NonNullable<ContentGitHub["owners"]>;
+    const setup = await scenario({
+      membership: member,
+      answers: {
+        ...world.github,
+        owners: async (organization) => {
+          if (!slept) world.page.skip(40_000);
+          slept = true;
+          return owners(organization);
+        },
+      },
+    });
+    const { steps } = await created(setup, alone, {
+      ...runHost(setup),
+      clock: world.clock,
+    });
+    expect(held[0]).toBe("");
+    expect(world.page.asked).toHaveLength(2);
+    expect(steps).toContain("push done");
+  });
+
+  test("whatever is not the founder's own empty repository gets nothing", async () => {
+    const allow = (page: Overview) => page.allow("portal");
+    for (const [options, before, code] of [
+      [{}, undefined, "founding-not-finished"],
+      // The person never allows it, or something is in the way there.
+      [{}, (page: Overview) => page.found("portal"), "insertion-not-allowed"],
+      [
+        {
+          act: allow,
+          people: { "Acme/portal": ["owner", "boss", "colleague"] },
+        },
+        (page: Overview) => page.found("portal"),
+        "access-too-wide",
+      ],
+      // A list without an Owner is not the whole one.
+      [
+        { act: allow, people: { "Acme/portal": ["owner"] } },
+        (page: Overview) => page.found("portal"),
+        "insertion-not-allowed",
+      ],
+      // Somebody creates the name by hand while the command waits.
+      [
+        { act: (page: Overview) => page.found("portal", "admin") },
+        undefined,
+        "repository-exists",
+      ],
+    ] as const) {
+      const run = await inOverview(
+        options,
+        before === undefined ? {} : { before },
+      );
+      expect(run.report.reason).toBe(code);
+      expect(run.report.status).toBe(
+        code === "founding-not-finished" || code === "repository-exists"
+          ? "blocked"
+          : "action_required",
+      );
+      expect(run.report.issues[0]?.message).toContain("othing");
+      expect(await placed(run.setup)).toEqual(["web"]);
+      expect(writes(run.setup)).toEqual([]);
+      if (run.page.topics("portal").length > 0) {
+        expect(await pushed("portal")).toBe("");
+        expect(run.page.topics("portal")).toEqual(["design"]);
+      }
+      await forget();
+    }
+    // One there before the plan is refused by it.
+    const taken = overview();
+    await taken.page.found("portal", "admin");
+    const setup = await scenario({ membership: member, answers: taken.github });
+    expect((await dryRun(setup, alone)).reason).toBe("repository-exists");
+  });
+
+  test("content that came in while the command waited is never pushed over", async () => {
+    const run = await inOverview(
+      {
+        act: async (page) => {
+          const clone = join((world as World).home, "other-clone");
+          await rm(clone, { recursive: true, force: true });
+          await git(
+            (world as World).home,
+            "clone",
+            "--quiet",
+            "git@github.com:Acme/portal.git",
+            clone,
+          );
+          await git(clone, "commit", "--quiet", "--allow-empty", "-m", "other");
+          await git(
+            clone,
+            "push",
+            "--quiet",
+            "origin",
+            "HEAD:refs/heads/other",
+          );
+          page.allow("portal");
+        },
+      },
+      { before: (page) => page.found("portal") },
+    );
+    expect(run.report.reason).toBe("repository-exists");
+    expect(await pushed("portal")).not.toContain("refs/heads/main");
+  });
+
+  test("its data go in first, and a run that stopped after them is finished by the next one", async () => {
+    const requests: DataInitRequest[] = [];
+    let allowSource = false;
+    const run = await inOverview(
+      {
+        act: async (page) => {
+          await page.found("portal");
+          await page.found("portal-data");
+          page.allow("portal-data");
+          if (allowSource) page.allow("portal");
+        },
+      },
+      {
+        overrides: { data: true },
+        host: { initData: fakeInit(requests) },
+      },
+    );
+    expect(run.plan.founding).toEqual([
+      { repository: "Acme/portal", page: pageOf("portal") },
+      { repository: "Acme/portal-data", page: pageOf("portal-data", true) },
+    ]);
+    expect(run.report).toMatchObject({
+      status: "action_required",
+      reason: "insertion-not-allowed",
+    });
+    expect(await pushed("portal-data")).toContain("refs/heads/v3");
+    expect(await pushed("portal")).toBe("");
+    expect(await placed(run.setup)).toEqual(["web"]);
+    // The whole init has to end in what the question left of its 30 seconds.
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.limitMs).toBeGreaterThan(0);
+    expect(requests[0]?.limitMs).toBeLessThan(30_000);
+
+    allowSource = true;
+    const asked = run.page.asked.length;
+    const again = await run.begin();
+    expect(again.plan.plan).toBe(run.plan.plan);
+    expect(again.steps).toContain("data done");
+    expect(again.report.issues.map((issue) => issue.code)).toEqual([
+      "declaration-pending",
+    ]);
+    expect(again.report.issues[0]?.message).toContain("workspace/portal/db");
+    // The data are there: they are only mounted, with no question and limit.
+    expect(
+      run.page.asked
+        .slice(asked)
+        .filter((each) => each.startsWith("portal-data")),
+    ).toEqual([]);
+    expect(requests[1]?.limitMs).toBeUndefined();
+    expect(
+      await lstat(join(run.setup.root, "workspace", "portal", "db", ".git")),
+    ).toBeDefined();
+    expect(await pushed("portal")).toContain("refs/heads/main");
+  });
+
+  test("data that could not be put in leave the source empty and nothing placed", async () => {
+    const run = await inOverview(
+      {
+        act: (page) => {
+          page.allow("portal-data");
+          page.allow("portal");
+        },
+      },
+      {
+        overrides: { data: true },
+        host: { initData: fakeInit([], "killed") },
+        before: async (page) => {
+          await page.found("portal");
+          await page.found("portal-data");
+        },
+      },
+    );
+    expect(run.report.reason).toBe("data-init-failed");
+    expect(run.report.issues[0]?.action).toContain(pageOf("portal-data", true));
+    expect(await pushed("portal")).toBe("");
+    expect(await placed(run.setup)).toEqual(["web"]);
+  });
+
+  test("an Owner founds one as before, also where the overview does it for Members", async () => {
+    const { github } = answers({
+      governance: { member_applications: "service" },
+      owners: ["owner", "boss"],
+    });
+    const setup = await scenario({ answers: github });
+    const { plan, steps } = await created(setup, alone);
+    expect(plan.founding).toBeUndefined();
+    expect(steps).toContain("create done");
+    expect(writes(setup)).toEqual(["portal"]);
+  });
+
+  test("the time since a question counts what the steady clock slept through", () => {
+    const wall = spyOn(Date, "now").mockReturnValue(1_000_000);
+    const steady = spyOn(performance, "now").mockReturnValue(5_000);
+    try {
+      const since = foundingClock.stopwatch();
+      steady.mockReturnValue(6_000);
+      wall.mockReturnValue(1_040_000);
+      expect(since()).toBe(40_000);
+      // Somebody sets the wall clock back.
+      wall.mockReturnValue(900_000);
+      expect(since()).toBe(1_000);
+    } finally {
+      wall.mockRestore();
+      steady.mockRestore();
+    }
+    expect(foundingClock.code()).toMatch(/^[0-9a-f]{24}$/);
   });
 
   test("through the CLI: --private or --teams, never both or neither", async () => {

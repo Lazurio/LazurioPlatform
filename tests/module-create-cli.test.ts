@@ -404,6 +404,25 @@ test("the data init runs the app's own engine with the operator's Bun and the en
   ])
     expect(env).toContain(line);
   expect(env).not.toContain("must-not-pass");
+  // An init that may put data in only for a while is killed after it, with
+  // what it started.
+  await writeFile(
+    bun,
+    `#!/bin/sh\n(sleep 1; echo late > '${record}.late') &\nwait\n`,
+  );
+  const limited = await init({
+    app,
+    name: "ledger",
+    remote: "git@github.com:Acme/ledger-data.git",
+    branch: "v3",
+    mount: join(parent, "ledger", "db"),
+    schemaName: "ledger-data",
+    schemaVersion: "0.1.0",
+    limitMs: 200,
+  });
+  expect(limited).toMatchObject({ ok: false });
+  await Bun.sleep(1_200);
+  expect(await Bun.file(`${record}.late`).exists()).toBe(false);
   // Without the engine (the install did not finish), nothing runs.
   await rm(engine);
   expect(

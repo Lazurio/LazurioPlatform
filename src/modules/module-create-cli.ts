@@ -108,7 +108,15 @@ module create <Organization>/<module> --stack <stack> (--teams <team,team> | --p
   repository stays and nothing goes into it). An active Member may do it too
   where governance.member_applications in lazurio.organization.json on the
   root's default branch is "private" and GitHub lets them create the
-  repository; otherwise organization-owner-required. The Organization's list
+  repository; otherwise organization-owner-required. Where it is "service",
+  the Organization's overview founds the repositories for its Members: the
+  report names a page for each (founding), and the run creates nothing on
+  GitHub. It waits, at most 10 minutes for each step, for the user to found
+  the repository there (founding-not-finished), then puts content in only
+  within 30 seconds of its own question that the overview answered after
+  checking who can get in (insertion-not-allowed, access-too-wide,
+  repository-exists; with data- in front for the data repository). Run it in
+  the background. A run that stopped placed nothing; the same command goes on. The Organization's list
   does not name such a module yet (declaration-pending, exit status 1): it
   would show it as the default Team's.
   --json prints one JSON line per
@@ -259,7 +267,7 @@ export function renderModuleCreate(report: ModuleCreateReport): string {
     );
   if (report.repository !== null)
     lines.push(
-      `Repository: ${shown(report.repository.full_name)} on GitHub, private${report.repository.create ? (report.dry_run ? ", to be created by the real run" : ", created") : ""}`,
+      `Repository: ${shown(report.repository.full_name)} on GitHub, private${report.repository.create ? (report.dry_run ? ", to be created by the real run" : ", created") : report.founding === undefined ? "" : ", founded in the Organization's overview"}`,
     );
   if (report.data !== null)
     lines.push(
@@ -269,6 +277,8 @@ export function renderModuleCreate(report: ModuleCreateReport): string {
     lines.push(
       `Teams: ${report.teams.map((team) => `${shown(team.slug)} (${team.permission})`).join(", ")}`,
     );
+  for (const { repository, page } of report.founding ?? [])
+    lines.push(`Page for ${shown(repository)}: ${page}`);
   if (report.access === "creator")
     lines.push("Access: only its creator and the Organization's Owners");
   else if (report.slot !== null && report.manifest !== null)
@@ -437,11 +447,17 @@ export function processDataInit(
           "--schema-version",
           request.schemaVersion,
         ],
-        dataInitTimeoutMs,
+        Math.min(dataInitTimeoutMs, request.limitMs ?? dataInitTimeoutMs),
         environment,
       );
       if (result === "timeout")
-        return { ok: false, detail: "it did not end within 5 minutes" };
+        return {
+          ok: false,
+          detail:
+            request.limitMs === undefined
+              ? "it did not end within 5 minutes"
+              : "it did not end within 30 seconds of the question the overview answered",
+        };
       if (result.exitCode === 0) return { ok: true };
       const last = `${result.stderr}${result.stdout}`
         .trim()
