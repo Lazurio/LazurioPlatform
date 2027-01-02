@@ -1,0 +1,40 @@
+# Security policy
+
+## Report a vulnerability privately
+
+Please do not describe a suspected vulnerability in a public issue, pull
+request or discussion. Report it through GitHub's private vulnerability
+reporting in this repository, also when the problem is in another repository
+of the Lazurio organization:
+
+<https://github.com/Lazurio/LazurioPlatform/security/advisories/new>
+
+Name the affected repository in the report. The report stays private between
+you and the people who handle Lazurio's security until a fix is ready to be
+disclosed.
+
+## What to include
+
+- the affected repository, and the commit, release or version you tested;
+- what an attacker could do, and under which conditions;
+- steps to reproduce, as short as you can make them, with made-up data;
+- whether you know of the problem being published or exploited elsewhere;
+- a suggested fix, if you have one.
+
+Do not send real passwords, tokens, private keys, personal data or another
+organization's data, even expired or redacted. If the problem is a secret that
+has leaked, tell us where it is, not its value.
+
+## Who answers
+
+Reports go to Lazurio's product owner, who adds a deputy to each report. One
+of them answers in the private report, confirms the problem with you and
+agrees the fix and its public disclosure with you.
+
+## Forks of other projects
+
+Some repositories of the Lazurio organization are forks of other open source
+projects; GitHub marks them "forked from". A vulnerability in the upstream code
+belongs to that project's maintainers, so please report it to them under their
+own policy. Report what concerns Lazurio's changes in the fork or the way
+Lazurio ships it, here.
