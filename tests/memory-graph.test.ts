@@ -39,6 +39,14 @@ function fakeGbrain(
     refuse?: string;
     /** One tool refuses with this code; the others answer. */
     refuseTool?: Readonly<{ tool: string; code: string }>;
+    /** This GBrain has `list_links` (the fork's patch), this many rows a
+     * call. */
+    listLinks?: number;
+    /** What the `list_links` call of this number (from 0) does instead. */
+    listLinksFault?: Readonly<{
+      call: number;
+      how: "refuse" | "down" | "status" | "same-cursor" | "no-cursor";
+    }>;
     json?: boolean;
   }> = {},
 ) {
@@ -82,6 +90,33 @@ function fakeGbrain(
           },
         },
       );
+    } else if (name === "list_links" && options.listLinks !== undefined) {
+      const every = pages.flatMap((page) =>
+        page.links.map((to) => ({ from_slug: page.slug, to_slug: to })),
+      );
+      const start = Number(args.cursor ?? 0);
+      const list: Record<string, unknown>[] = every
+        .slice(start, start + options.listLinks)
+        .map((row) => ({ ...row }));
+      const next = start + options.listLinks;
+      const last = list.at(-1);
+      if (next < every.length && last)
+        Object.assign(last, { truncated: true, next_cursor: String(next) });
+      answer = result(list);
+      const fault = options.listLinksFault;
+      if (
+        fault?.call ===
+        calls.filter((call) => call === "list_links").length - 1
+      ) {
+        if (fault.how === "down") throw new TypeError("connection reset");
+        if (fault.how === "status") return new Response("", { status: 502 });
+        if (fault.how === "refuse")
+          answer = result({ code: "link_cursor_invalid" }, undefined, true);
+        if (fault.how === "same-cursor" && last) last.next_cursor = args.cursor;
+        if (fault.how === "no-cursor" && last) delete last.next_cursor;
+        if (fault.how === "same-cursor" || fault.how === "no-cursor")
+          answer = result(list);
+      }
     } else if (name === "get_links" || name === "get_backlinks") {
       const rows =
         name === "get_links"
@@ -193,6 +228,96 @@ test("pages are read in pages of a hundred, and plain JSON answers too", async (
   expect(graph.nodes).toHaveLength(230);
   expect(graph.links).toHaveLength(229);
   expect(fake.calls.filter((call) => call === "list_pages")).toHaveLength(3);
+});
+
+/** Pages with links to and fro, to themselves, twice, and out of the map. */
+const web = (count: number): Page[] =>
+  Array.from({ length: count }, (_, index) => ({
+    slug: `notes/n${index}`,
+    title: `N${index}`,
+    type: "note",
+    links: [
+      `notes/n${(index * 7 + 1) % count}`,
+      `notes/n${(index * 3 + 2) % count}`,
+      `notes/n${(index * 7 + 1) % count}`,
+      `notes/n${index}`,
+      "notes/not-on-the-map",
+    ].slice(0, index % 6),
+  }));
+const countOf = (fake: ReturnType<typeof fakeGbrain>, tool: string) =>
+  fake.calls.filter((call) => call === tool).length;
+const mapOf = (fake: ReturnType<typeof fakeGbrain>) =>
+  readMemoryGraph(createGbrainReader(host(fake)));
+
+test("a GBrain that lists all links gives the same map in a few calls", async () => {
+  const pages = web(230);
+  const before = fakeGbrain(pages);
+  const after = fakeGbrain(pages, { listLinks: 200 });
+  const map = await mapOf(before);
+  expect(map.links.length).toBeGreaterThan(200);
+  // The same links in the same order, so the page draws the same map.
+  expect(await mapOf(after)).toEqual(map);
+  expect(countOf(after, "get_links")).toBe(0);
+  expect(countOf(after, "list_links")).toBe(3);
+  // One without the tool is asked for it once and then read as ever.
+  expect(countOf(before, "list_links")).toBe(1);
+  expect(countOf(before, "get_links")).toBeGreaterThanOrEqual(230);
+});
+
+test("a listing that is refused or does not go on is read page by page, never in part", async () => {
+  const pages = web(230);
+  const map = await mapOf(fakeGbrain(pages));
+  for (const how of ["refuse", "same-cursor", "no-cursor"] as const)
+    for (const call of [0, 1]) {
+      // The first call has no cursor that could repeat.
+      if (how === "same-cursor" && call === 0) continue;
+      const fake = fakeGbrain(pages, {
+        listLinks: 200,
+        listLinksFault: { call, how },
+      });
+      expect(await mapOf(fake)).toEqual(map);
+      expect(countOf(fake, "list_links")).toBe(call + 1);
+      expect(countOf(fake, "get_links")).toBeGreaterThanOrEqual(230);
+    }
+});
+
+test("a server that fails in the middle of the listing is a failed reading, not a smaller map", async () => {
+  for (const [how, fault] of [
+    ["down", "unreachable"],
+    ["status", "failed"],
+  ] as const) {
+    const fake = fakeGbrain(web(230), {
+      listLinks: 200,
+      listLinksFault: { call: 1, how },
+    });
+    const error = await mapOf(fake).then(
+      () => null,
+      (reason) => reason.fault,
+    );
+    expect(error).toBe(fault);
+    expect(countOf(fake, "get_links")).toBe(0);
+  }
+});
+
+test("a listing without an end is given up", async () => {
+  const pages = web(230);
+  const fake = fakeGbrain(pages, { listLinks: 1 });
+  expect(await mapOf(fake)).toEqual(await mapOf(fakeGbrain(pages)));
+  expect(countOf(fake, "list_links")).toBe(40);
+});
+
+test("a memory above the map's cap reads the links of the pages it shows", async () => {
+  const pages = web(2100);
+  const fake = fakeGbrain(pages, { listLinks: 5000 });
+  const map = await mapOf(fake);
+  expect(map.truncated).toBe(true);
+  expect(map.nodes).toHaveLength(2000);
+  expect(countOf(fake, "list_links")).toBe(0);
+  expect(map).toEqual(await mapOf(fakeGbrain(pages)));
+  // Exactly at the cap it is a whole memory, and the listing serves it.
+  const whole = fakeGbrain(web(2000), { listLinks: 5000 });
+  expect((await mapOf(whole)).truncated).toBe(false);
+  expect(countOf(whole, "get_links")).toBe(0);
 });
 
 test("each way the map cannot be read is named", async () => {

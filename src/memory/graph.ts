@@ -7,9 +7,10 @@ import {
 
 // The map of the person's memory (plan LZD-0033 R11b) from GBrain's read
 // tools: every page `list_pages` lists, and between them the links
-// `get_links` returns for each. GBrain has no export of the whole graph
-// (checked with the fork's update to v0.60.733.0 on 2026-11-17), so the
-// map is put together page by page, a few at a time, and kept a short while.
+// `get_links` returns for each. A GBrain that has `list_links` (the fork's
+// patch, Lazurio/gbrain#8) gives the same links in one listing; from any
+// other the map is put together page by page, a few at a time. It is kept a
+// short while.
 // A link to a page the map does not have (not created yet, private, beyond
 // the cap) is left out, as Obsidian's "Existing files only" does by default.
 
@@ -66,6 +67,10 @@ const pageLimit = 100;
 const linkLimit = 500;
 /** How many `get_links` calls run at once on the loopback. */
 const concurrency = 6;
+/** Links per `list_links` call (its maximum), and at most this many calls;
+ * a memory with more links is read page by page. */
+const listedLinks = 5000;
+const listedCalls = 40;
 
 /** A slug as GBrain takes it: printable, no control characters. */
 export function isMemorySlug(value: string): boolean {
@@ -176,6 +181,46 @@ async function linksOf(
   return out.filter(isMemorySlug);
 }
 
+/** The links of all pages from one listing (`list_links`), by the page they
+ * start from and in the order `get_links` gives them; null where this GBrain
+ * does not list them: it has no such tool (every release before the fork's
+ * patch) or refuses it. A part of a listing is never used. A server that
+ * stops answering is the same fault here as in any other call. */
+async function listedLinksOf(
+  reader: GbrainReader,
+  handover: MemoryHandover,
+): Promise<ReadonlyMap<string, readonly string[]> | null> {
+  const out = new Map<string, string[]>();
+  let cursor: string | undefined;
+  for (let round = 0; round < listedCalls; round += 1) {
+    let answer: Awaited<ReturnType<GbrainReader["call"]>>;
+    try {
+      answer = await reader.call(handover, "list_links", {
+        limit: listedLinks,
+        ...(cursor === undefined ? {} : { cursor }),
+      });
+    } catch (error) {
+      if (error instanceof ToolRefused) return null;
+      throw error;
+    }
+    const list = rows(answer.value);
+    for (const row of list) {
+      const from = text(row.from_slug);
+      const to = text(row.to_slug);
+      if (!isMemorySlug(to)) continue;
+      const known = out.get(from);
+      if (known === undefined) out.set(from, [to]);
+      else known.push(to);
+    }
+    const last = list.at(-1);
+    if (last?.truncated !== true) return out;
+    const next = text(last.next_cursor);
+    if (next === "" || next === cursor) return null;
+    cursor = next;
+  }
+  return null;
+}
+
 /** GBrain's answer that no page has the slug (or none this key may read:
  * a private page answers the same, by GBrain's rule). */
 const isPageNotFound = (error: unknown): boolean =>
@@ -213,9 +258,18 @@ export async function readMemoryGraph(
   const handover = await reader.connection();
   const { nodes, truncated } = await pagesOf(reader, handover);
   const ids = new Set(nodes.map((node) => node.id));
-  const targets = await pool(nodes, concurrency, (node) =>
-    linksOf(reader, handover, node.id),
-  );
+  // The listing holds the links of the whole memory, so it serves a map of
+  // the whole memory; one cut at the cap reads the pages it shows.
+  const listed =
+    truncated || nodes.length === 0
+      ? null
+      : await listedLinksOf(reader, handover);
+  const targets =
+    listed === null
+      ? await pool(nodes, concurrency, (node) =>
+          linksOf(reader, handover, node.id),
+        )
+      : nodes.map((node) => listed.get(node.id) ?? []);
   const links: MemoryLink[] = [];
   const pairs = new Set<string>();
   nodes.forEach((node, index) => {
