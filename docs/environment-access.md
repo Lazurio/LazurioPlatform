@@ -134,10 +134,10 @@ Environments derives from assignments, approved devices and live Organization Ad
   and the Admin role it stands for, the station, the Environments it reaches, the
   reason and the decision of the Organization's Owner it rests on. No key or edge is
   derived from the Admin role, and the Owner role alone gives no station. In GEN4
-  the Admin's way into another person's Environment is a service entry: opened with
-  a reason, through the recording entry point that the holder of the host runs, with
-  a short-lived credential from Lazurio Auth, and the stations end together when it
-  replaces them.
+  the Admin's way into another person's Environment is a service entry: full access
+  without levels, recorded in full outside the Environment (decision 0269), through
+  the recording entry point of decision 0247, with a short-lived credential from
+  Lazurio Auth, and the stations end together when it replaces them.
 - No edge runs in the opposite direction of another. Every access between
   Environments is listed in [Access edges in a Conglomerate](#access-edges-in-a-conglomerate-decisions-0246-and-0247-decided-not-yet-deployed)
   below.
