@@ -53,7 +53,8 @@ module list [<Organization>] [--folder <absolute Folder>] [--json]
   it may run or the typed reason why not. Teams come from
   module_slots[].teams; an older manifest's legacy alias (workspaces, then
   workspace) is read for compatibility and named once per Organization; a
-  module that declares none is in the default Team workspace. Shared Modules
+  module that declares none is in the default Team workspace, unless its slot
+  says default_team: false, which means no Team. Shared Modules
   of another Organization (workspace/<Home>_GEN3/<module>, in a GEN4 root
   workspace/<Home>_GEN4/<module>) follow, listed
   read-only under their home Organization (guests in --json, with
