@@ -2147,8 +2147,9 @@ one Machine).
   - An administrative station is a named exception until the service entry through the recording
     entry point is deployed. No key or route is derived from the Admin role, and the
     Conglomerate Host and the servers stay with their holder, never with the Admin role and
-    never from a station. Service entry is described as the target (a reason, the entry point,
-    three levels, the Admin's confirmation of an agent's entry) with today's way beside it.
+    never from a station. Service entry is described as the target (the entry point, full
+    entry without levels since register decision 0269, the Admin's confirmation of an
+    agent's entry) with today's way beside it.
   - Production applications and changes of servers name both states: the Admin's
     approval in the Dashboard as the target, the merge of the deployment pull request as today's
     path.

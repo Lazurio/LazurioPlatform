@@ -1667,7 +1667,7 @@ An administrative station is an explicitly designated Work Environment of an Org
 - **The Organization's Dashboard** is where the Organization Admin sets Environment assignments, Teams, roles and grants within the boundaries; as the target the Organization's door holds them (today Lazurio Auth), and the Dashboard itself is no authority (decisions 0186, 0194, 0245, 0254). What can already be done there with a click, the Organization Admin does there, not by pull request. As the target, removing a member, an Organization Admin, a device or a grant takes effect at the Organization's door at once and prevails until the Deployment Repo follows.
 
 ## Service entry into a colleague's Environment
-Service entry acts on behalf of another user. Verify active Admin role for this Organization or a valid grant for one target, purpose and duration. Never enter a Personal or a Sensitive Environment. The target uses explicit entry via the host holder’s recording gateway (0247). Until deployed use only a valid named exception. Stop without one.
+Service entry acts on behalf of another user. Verify active Admin role for this Organization or a valid grant for one target, purpose and duration. Never enter a Personal or a Sensitive Environment. The target uses explicit entry via the recording entry point (0247). Until deployed use only a valid named exception. Stop without one.
 
 ## Colleagues' requests
 Requests arrive as issues in the Organization's root repository whose title starts with “Request for the Admin:”, from Environments in Czech “Žádost pro Admina:”:
@@ -1844,7 +1844,7 @@ Správní stanoviště je výslovně určené Pracovní Prostředí Admina Organ
 - **Přehled Organizace** (Dashboard) je místo, kde Admin Organizace uvnitř hranic nastavuje přidělení Prostředí, Teamy, role a granty; drží je cílově dveře Organizace (dnes Lazurio Auth) a Přehled Organizace sám autoritou není (rozhodnutí 0186, 0194, 0245, 0254). Co tam už jde udělat klikem, dělá Admin Organizace tam, ne pull requestem. Odebrání člena, Admina Organizace, zařízení nebo grantu platí cílově u dveří Organizace hned a má přednost, dokud ho repozitář nasazení nedorovná.
 
 ## Servisní vstup do Prostředí kolegy
-Servisní vstup je vstup za jiného uživatele. Ověř aktivní roli Admina pro tuto Organizaci nebo platný grant pro jediný cíl, účel a dobu. Nikdy do Osobního ani Citlivého Prostředí. Cílově se vstup otevírá výslovně přes nahrávací bránu držitele hostu (0247). Dokud není nasazena, použij jen platnou pojmenovanou výjimku. Bez ní zastav.
+Servisní vstup je vstup za jiného uživatele. Ověř aktivní roli Admina pro tuto Organizaci nebo platný grant pro jediný cíl, účel a dobu. Nikdy do Osobního ani Citlivého Prostředí. Cílově se vstup otevírá výslovně přes nahrávací vstupní bod (0247). Dokud není nasazena, použij jen platnou pojmenovanou výjimku. Bez ní zastav.
 
 ## Žádosti kolegů
 Žádosti přicházejí jako issues v kořenovém repozitáři Organizace s názvem začínajícím „Žádost pro Admina:“, z Prostředí v angličtině „Request for the Admin:“:

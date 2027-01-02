@@ -356,8 +356,8 @@ export const organizationAdmin: readonly Text[] = [
     "## Service entry into a colleague's Environment",
   ),
   t(
-    "Servisní vstup je vstup za jiného uživatele. Ověř aktivní roli Admina pro tuto Organizaci nebo platný grant pro jediný cíl, účel a dobu. Nikdy do Osobního ani Citlivého Prostředí. Cílově se vstup otevírá výslovně přes nahrávací bránu držitele hostu (0247). Dokud není nasazena, použij jen platnou pojmenovanou výjimku. Bez ní zastav.",
-    "Service entry acts on behalf of another user. Verify active Admin role for this Organization or a valid grant for one target, purpose and duration. Never enter a Personal or a Sensitive Environment. The target uses explicit entry via the host holder’s recording gateway (0247). Until deployed use only a valid named exception. Stop without one.",
+    "Servisní vstup je vstup za jiného uživatele. Ověř aktivní roli Admina pro tuto Organizaci nebo platný grant pro jediný cíl, účel a dobu. Nikdy do Osobního ani Citlivého Prostředí. Cílově se vstup otevírá výslovně přes nahrávací vstupní bod (0247). Dokud není nasazena, použij jen platnou pojmenovanou výjimku. Bez ní zastav.",
+    "Service entry acts on behalf of another user. Verify active Admin role for this Organization or a valid grant for one target, purpose and duration. Never enter a Personal or a Sensitive Environment. The target uses explicit entry via the recording entry point (0247). Until deployed use only a valid named exception. Stop without one.",
   ),
   blank,
   t("## Žádosti kolegů", "## Colleagues' requests"),
