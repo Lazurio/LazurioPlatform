@@ -35,13 +35,18 @@ Platform). Every file is the root's byte for byte, except:
   TypeScript 6, and each stack's `README.md` names its profile and links it.
   A new release of the profiles changes these templates in its own pull
   request.
+- **Written anew (2027-01-02)**, because they matched public starters under MIT:
+  the `tsconfig.json` of both Astro stacks, which now lists what a Module has,
+  Starlight's `content.config.ts`, and `index.html` with `main.tsx` of
+  `vite-react`.
 
 Since the Organization form moved here too (decision F52's addendum of
 2026-10-14), these are the only templates that change; the root's generator
 retires (root decision 0171's addendum of 2026-10-13, point 3).
 
-The files are MIT-0, so a new Module carries no licence of Lazurio; the few that
-match public starters are named in [LICENSE](LICENSE) (`docs/licensing.md`).
+The files are MIT-0 ([LICENSE](LICENSE), `docs/licensing.md`), only `_personal/`
+stays Elastic-2.0. A template is never copied from a starter of a framework: its
+licence would have to go into every new Module.
 
 ## Layers
 

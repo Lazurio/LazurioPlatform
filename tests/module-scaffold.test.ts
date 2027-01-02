@@ -168,13 +168,17 @@ function file(result: ModuleScaffoldPlan, path: string): string {
 // bun-service, python-uv and `none` do not. Before it they were 57fb9d48…
 // (vite-react), ed478c65… (astro), 1c8200b9… (astro-starlight) and 3c90edf5…
 // (the plan with a display name and a Team).
+// Since the files that matched public starters are written anew (2027-01-02)
+// vite-react, astro and astro-starlight change; before it they were cfe393e4…
+// (vite-react), 84afef81… (astro), e731e756… (astro-starlight) and bf438419…
+// (the plan with a display name and a Team).
 const rootTreeHashes: Readonly<Record<string, string>> = {
   "vite-react":
-    "sha256:cfe393e4eef24e73cd8d761234e5fc60ea64ed04ee7cea2bd5e8672f73be764e",
+    "sha256:56c87803e471ea1368124a8813e92a7f0e9766aeabc880811e923531fd3a9581",
   astro:
-    "sha256:84afef813a1839d662cfa4b79d992877512fc1f16df183fbb45a70e13191ac12",
+    "sha256:8264237008e34550fe2d0acde44af24c3f40470d9e04a443a327ee02c78e27de",
   "astro-starlight":
-    "sha256:e731e756351b5d4ab6cf200d9933e073daaf52f0c76f9b8b3d6cb55ed45452c8",
+    "sha256:dfb2c1529e85f9efc5427a55232a2c6940205450eacf62c74a3d819d680f621f",
   "bun-service":
     "sha256:77fce594701ef55cd0ced17d16fcfd8fb5b24f80e698c548adfec9b2990002ff",
   "python-uv":
@@ -191,7 +195,7 @@ describe("planModuleScaffold, the Organization form", () => {
     expect(
       plan({ displayName: "Zákaznický portál", teams: ["web"] }).treeHash,
     ).toBe(
-      "sha256:bf438419f3b57000ed7d548c9ada44327ad7b1ce089f0cf3a7f00b139208852f",
+      "sha256:88416b8bf0cc10577cfd003ffa05c60aa4a9cd0a43b6ef4ab8b12f2d2bc755de",
     );
   });
 
@@ -917,6 +921,22 @@ describe("insertModulePortPoolText", () => {
 });
 
 describe("the embedded templates", () => {
+  // Owner decision on 2027-01-01: a Module comes without conditions
+  // (docs/licensing.md), so nothing in it may need a notice.
+  test("write no licence file and no one's notice into a Module", () => {
+    for (const form of [plan, personal])
+      for (const stack of moduleScaffoldStacks)
+        for (const data of [false, true]) {
+          if (data && moduleStackProfile(stack) === null) continue;
+          for (const { path, content } of form({ stack, data }).files) {
+            expect(path).not.toMatch(/licen[cs]e|notice|copying/i);
+            expect(content, path).not.toMatch(
+              /copyright|permission is hereby granted/i,
+            );
+          }
+        }
+  });
+
   test("are the files of src/modules/templates, byte for byte, in the known layers", async () => {
     const root = join(import.meta.dir, "..", "src", "modules", "templates");
     const walk = async (directory: string): Promise<string[]> =>

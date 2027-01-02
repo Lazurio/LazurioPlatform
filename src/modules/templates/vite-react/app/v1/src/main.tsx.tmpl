@@ -1,12 +1,16 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
+// Draws the App into #app of index.html, which loads this module; a module
+// runs once the page is parsed, so the element is there. StrictMode reports
+// impure components in development and adds nothing to the build.
+import * as React from "react";
+import * as ReactDOM from "react-dom/client";
 import { App } from "./App.tsx";
 
-const root = document.getElementById("root");
-if (!root) throw new Error("index.html has no #root element");
+const page = document.querySelector("#app");
+if (page === null) throw new Error("index.html has no #app element");
 
-createRoot(root).render(
-  <StrictMode>
+const app = ReactDOM.createRoot(page);
+app.render(
+  <React.StrictMode>
     <App />
-  </StrictMode>,
+  </React.StrictMode>,
 );

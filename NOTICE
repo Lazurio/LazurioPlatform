@@ -33,7 +33,7 @@ composes into the files written from them, are provided under MIT No
 Attribution (MIT-0; owner decision on 2027-01-01): whoever receives those files
 owes the licensor no notice. The terms are in
 src/organizations/root-template/LICENSE and src/modules/templates/LICENSE. The
-latter also names the few files that match public starters of others; what is
-theirs stays under their MIT licences.
+layer src/modules/templates/_personal/ is not covered and stays under Elastic
+License 2.0.
 Everything else, the repository's root LICENSE included, stays under Elastic
 License 2.0.

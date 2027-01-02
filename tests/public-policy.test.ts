@@ -172,6 +172,14 @@ test("the templates of a root and a Module carry the whole MIT-0 text of NOTICE'
     expect(words(licence.split("\n---\n")[0] ?? "")).toBe(mit0);
     expect(notice).toContain(`${directory}/LICENSE`);
   }
+  // The question named only an Organization's repositories.
+  const page = await repositoryText("docs/licensing.md");
+  for (const text of [
+    await repositoryText("src/modules/templates/LICENSE"),
+    notice,
+    page,
+  ])
+    expect(text).toContain("_personal/");
 });
 
 test("NOTICE lists exactly the exception's three parts, and no wider path", async () => {
