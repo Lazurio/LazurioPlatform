@@ -130,6 +130,7 @@ import { entryDigest } from "../machine/launchpad-entry";
 import { hostedOperatorFolder } from "../machine/operator";
 import { type MemoryHost, processMemoryHost } from "../memory/gbrain-reader";
 import { createApplicationLifecycle } from "../modules/lifecycle";
+import { checkoutOffersFounding } from "../modules/module-create-private";
 import {
   createModuleOperations,
   type ModuleAnswer,
@@ -1399,6 +1400,12 @@ export async function startLaunchpad(
     const role = await owners.role(login, await folderPreset(folder));
     return publicEnvironment && role === "member" ? null : role;
   };
+  // Whether an Organization offers its Members to found private modules, by
+  // its checkout here; the command asks GitHub.
+  const offersFounding = (organization: Readonly<{ directory: string }>) =>
+    checkoutOffersFounding(
+      join(folder, "organizations", organization.directory),
+    );
   // What people wrote for "+ Nový modul", until Chat fetches it.
   const briefs = createPromptBriefs();
   const repositories = createRepositoryCheck(toolsEnvironment);
@@ -2706,6 +2713,7 @@ export async function startLaunchpad(
             !audienceAdmits(
               promptAudience(promptId),
               await roleIn(organization.forgeLogin),
+              await offersFounding(organization),
             )
           )
             return notFound();
@@ -2988,12 +2996,17 @@ export async function startLaunchpad(
             kind: "organization-owner",
             owner: role === "admin",
             member: role === "member",
+            founds:
+              role === "member" &&
+              selection.kind === "found" &&
+              (await offersFounding(selection.organization)),
           });
         } catch {
           return response({
             kind: "organization-owner",
             owner: false,
             member: false,
+            founds: false,
           });
         }
       }
@@ -3396,6 +3409,7 @@ export async function startLaunchpad(
                     audienceAdmits(
                       promptAudience(prompt),
                       await roleIn(organization.forgeLogin),
+                      await offersFounding(organization),
                     )
                   );
                 })();

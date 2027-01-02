@@ -1034,7 +1034,12 @@ in a new thread's composer, not sent (Lazurio/t3code#35, Lazurio/LazurioPlatform
   is the same Organization's prompt for an active Organization Member who is no Organization Owner, by the same
   answer (`audienceAdmits`), its text `newModuleRequestPrompt`: the agent prepares a
   request with the skill `admin-request` and sends it only with the person's consent. An
-  Organization Owner gets the same 404 for it, and an Organization Member for `new-module`. `new-personal-module`
+  Organization Owner gets the same 404 for it, and an Organization Member for `new-module`.
+  `new-private-module` (audience `organization-founder`, [F36's addendum of
+  2027-01-02](decisions.md#f36-addendum-of-2027-01-02--nový-modul-of-a-member-where-the-organization-lets-them-found-a-private-one))
+  is the same Member's where the Organization's manifest in the checkout here turns private
+  founding on (`checkoutOffersFounding`; the answer `founds` of the owner route); the command
+  asks GitHub. `new-personal-module`
   (the personal space's "+ Nový modul", audience `personalspace-holder`) is the
   Folder's too: only where this Environment's GitHub account holds the Folder's
   Personalspace, decided at the request as `GET /api/content` decides it (#186: its
@@ -1048,7 +1053,7 @@ in a new thread's composer, not sent (Lazurio/t3code#35, Lazurio/LazurioPlatform
 - **A description is a brief.** A link names only an id, so what a person wrote reaches
   the composer through the Launchpad (`prompt-briefs.ts`). At the click, once the tab is
   open, the page sends `POST /api/prompts/brief` with `{id, org, description}` for
-  `new-module`, `new-module-request` or `new-personal-module`, by the rule of the prompt's
+  `new-module`, `new-module-request`, `new-private-module` or `new-personal-module`, by the rule of the prompt's
   own route; `{"kind": "prompt-brief", "id": "<prompt>-<32 hex>"}` names the brief, and the
   link names that id. `GET /.lazurio/prompts/<brief>?org=<login>` asks the audience again
   and answers the text with "Moje představa:" and the brief's own id. Each hand-over has its
@@ -1714,7 +1719,7 @@ začněte šablonou"), what it should do (the person's words, what to remember, 
 examples that fill the field in through the editing command, so undo brings back what was
 there), and the whole brief, with "Kopírovat zadání" and "Otevřít v Chatu". `NewModuleOffer`
 says whom it speaks to: `admin`, `member` (the words of a request and the brief of
-`new-module-request`) or `personal` (everyday examples, no link to templates and no video,
+`new-module-request`), `private` (a Member who may found a private module) or `personal` (everyday examples, no link to templates and no video,
 which tell of an Organization). What the person wrote stays in the page until it is handed
 over, for that offer; Escape and the × close the dialog, and the focus goes back to the
 tile. Handed over or copied, it closes and the short message says what happened; a failure

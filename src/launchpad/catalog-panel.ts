@@ -259,6 +259,8 @@ export function createCatalogPanel(
   // from the same answer:
   // the muted "+ Nový modul" (F36's addendum of 2026-11-05).
   const members = createOwnerAnswers();
+  // Whether that Organization Member may found private modules there.
+  const founders = createOwnerAnswers();
   // Whether it may maintain a module's repository (a Module Maintainer's
   // "Přístup k modulu"), by the Organization's route key and the module id: asked only
   // when the person reaches for a module's menu, never for every tile.
@@ -949,7 +951,8 @@ export function createCatalogPanel(
   // the dialog tells them what happens and sends the Organization Admin a request. In the
   // personal space, the Organization Owner's tile for its verified holder, with the prompt
   // `new-personal-module` (root decision 0185's addendum of 2026-10-13);
-  // `newModuleOffer` in apps-view.ts decides who gets which. The tile opens
+  // `newModuleOffer` in apps-view.ts decides who gets which. A Member whom the
+  // Organization lets found private modules gets the plain tile. The tile opens
   // the dialog; the dialog hands the brief to Chat (ui.ts `handOver`).
   function newModuleTile(offer: NewModuleOffer): HTMLElement {
     const copy = options.copy();
@@ -968,7 +971,11 @@ export function createCatalogPanel(
       element(
         "span",
         "tile-desc",
-        member ? copy.appsNewModuleRequestSub : copy.appsNewModuleSub,
+        member
+          ? copy.appsNewModuleRequestSub
+          : offer.variant === "private"
+            ? copy.appsNewPrivateModuleSub
+            : copy.appsNewModuleSub,
       ),
     );
     button.append(mark, text);
@@ -985,27 +992,41 @@ export function createCatalogPanel(
   function roleOf(
     value: Catalog,
     group: CatalogGroupEntry,
-  ): Readonly<{ owner: boolean; member: boolean }> {
-    const none = { owner: false, member: false };
+  ): Readonly<{ owner: boolean; member: boolean; founds: boolean }> {
+    const none = { owner: false, member: false, founds: false };
     const login = group.organization.forgeLogin;
     if (group.sections === null || login === undefined) return none;
     const organization = catalogOrganizationKey(value, group.organization);
     if (organization === null) return none;
     const { owner, ask } = owners.read(organization, login);
     const { owner: member, ask: memberAsk } = members.read(organization, login);
-    const settle = (answer: { owner?: unknown; member?: unknown }) => {
+    const { owner: founds, ask: foundsAsk } = founders.read(
+      organization,
+      login,
+    );
+    const settle = (answer: {
+      owner?: unknown;
+      member?: unknown;
+      founds?: unknown;
+    }) => {
       if (ask !== null)
         owners.settle(organization, login, ask, answer.owner === true);
       if (memberAsk !== null)
         members.settle(organization, login, memberAsk, answer.member === true);
+      if (foundsAsk !== null)
+        founders.settle(organization, login, foundsAsk, answer.founds === true);
     };
-    if (ask !== null || memberAsk !== null)
+    if (ask !== null || memberAsk !== null || foundsAsk !== null)
       void options
         .get(`/api/organizations/${encodeURIComponent(organization)}/owner`)
         .then(({ value: answer, ok }) =>
           settle(
             ok && answer && typeof answer === "object"
-              ? (answer as { owner?: unknown; member?: unknown })
+              ? (answer as {
+                  owner?: unknown;
+                  member?: unknown;
+                  founds?: unknown;
+                })
               : {},
           ),
         )
@@ -1015,11 +1036,12 @@ export function createCatalogPanel(
           // Drawn again only when the answer changes what is shown.
           if (
             owners.peek(organization, login) !== owner ||
-            members.peek(organization, login) !== member
+            members.peek(organization, login) !== member ||
+            founders.peek(organization, login) !== founds
           )
             render();
         });
-    return { owner, member };
+    return { owner, member, founds };
   }
 
   // Wakes the page when the earliest Organization Owner answer expires, so that a shown
@@ -1405,7 +1427,7 @@ export function createCatalogPanel(
       parts.push(statusLine(group.status));
     // An Organization Owner's Workspace shows even before its first module, ending with
     // "+ Nový modul" (#376), so GitHub's answer comes first.
-    const { owner, member } = roleOf(value, group);
+    const { owner, member, founds } = roleOf(value, group);
     // The rest in the order appsHomeParts gives: the plain sentence of an
     // empty space, the sections, and the personal space's starts last.
     for (const part of appsHomeParts(value, group, copy, {
@@ -1416,6 +1438,7 @@ export function createCatalogPanel(
       tabs: options.tabs(),
       owner,
       member,
+      founds,
       // Nothing about them until the account is read, and nothing when it
       // cannot be (decision 0231).
       shared: sharedApplicationsSection(
@@ -2124,6 +2147,7 @@ export function createCatalogPanel(
     if (catalog !== null) void refreshAccount();
     owners.clear();
     members.clear();
+    founders.clear();
     maintainers.clear();
     // Only the first read shows that it is reading; a later one keeps the
     // page as it is until its answer.

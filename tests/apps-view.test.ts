@@ -1263,6 +1263,36 @@ test("the offer: an Organization's Owner gets new-module, the personal space's h
     organization: "Example-Org",
     name: "Example Company",
   });
+  // Where the Organization lets its Members found private modules, the plain
+  // tile; the switch gives nothing to anyone who is no Member.
+  expect(
+    newModuleOffer(organizationGroup, {
+      owner: false,
+      member: true,
+      founds: true,
+      holder: null,
+    }),
+  ).toEqual({
+    id: "new-private-module",
+    variant: "private",
+    organization: "Example-Org",
+    name: "Example Company",
+  });
+  expect(
+    newModuleOffer(organizationGroup, {
+      owner: false,
+      member: false,
+      founds: true,
+      holder: null,
+    }),
+  ).toBeNull();
+  expect(
+    newModuleOffer(organizationGroup, {
+      owner: true,
+      founds: true,
+      holder: null,
+    })?.id,
+  ).toBe("new-module");
   // The Owner's answer wins, and GitHub never says both.
   expect(
     newModuleOffer(organizationGroup, {
@@ -1362,6 +1392,16 @@ test("a member's Workspace ends with the muted offer; without a module a member 
   const scope = appsScope(value([]), { view: "home" }, cs);
   if (scope === null) throw new Error("The fixture has an Organization");
   const setup = { entry: null, favorites: [], setup: true, tabs: [] };
+  // Where the Organization lets its Members found private modules, the same
+  // place has the plain tile.
+  expect(
+    appsHomeParts(value([]), scope, cs, {
+      ...setup,
+      setup: false,
+      member: true,
+      founds: true,
+    }).map((part) => (part.kind === "section" ? part.offer?.id : part.kind)),
+  ).toEqual(["empty", "new-private-module"]);
   expect(
     appsHomeParts(value([]), scope, cs, { ...setup, member: true }).map(
       (part) => part.kind,

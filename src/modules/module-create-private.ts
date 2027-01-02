@@ -1,5 +1,8 @@
+import { join } from "node:path";
 import type { ContentGitHub } from "../content/github";
 import { matchesIds, scanPublishedRoots } from "../content/organization-root";
+import { organizationDocumentFiles } from "../organizations/read-documents";
+import { readCheckoutFileBytes } from "../providers/owned-json";
 
 // An Application of its creator alone (`module create <Organization>/<slug>
 // --private`; root decision 0254, "Member creation"; Lazurio/
@@ -28,6 +31,23 @@ function memberFounding(declaration: unknown): MemberFounding | false {
   if (!isRecord(declaration) || !isRecord(declaration.governance)) return false;
   const value = declaration.governance[memberApplicationsKey];
   return value === "private" || value === "service" ? value : false;
+}
+
+/** Whether the Organization root checked out at `root` says that Members may
+ * found private Applications. Only for what is offered to a person: the
+ * checkout may be old or changed, and the command asks GitHub
+ * (`membersMayFound`). Anything unreadable offers nothing. */
+export async function checkoutOffersFounding(root: string): Promise<boolean> {
+  try {
+    const bytes = await readCheckoutFileBytes(
+      join(root, organizationDocumentFiles.canonical),
+    );
+    return (
+      memberFounding(JSON.parse(new TextDecoder().decode(bytes))) !== false
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**

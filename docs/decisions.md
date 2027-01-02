@@ -10301,6 +10301,39 @@ every other place that names an Environment stay as they were.
 
 Verified in a real browser by `tests/shell-product-browser.test.ts`.
 
+### F36 addendum of 2027-01-02: "+ Nový modul" of a Member where the Organization lets them found a private one
+
+**Follows [0254, point 10](decision-register.md#0254--sign-in-and-access-the-passport-each-organizations-door-and-what-follows)
+and F52's addenda of 2026-12-30 and 2027-01-02 (Lazurio/LazurioPlatform#675). In source; no
+Organization has it turned on, so everybody keeps what they have.** Apps, the command and the
+agent lead to one path of founding.
+
+1. **Who.** An active Organization Member, by GitHub's live answer as before, whose
+   Organization's manifest says `governance.member_applications` `"service"` or `"private"`.
+   They get the plain tile in place of the muted one, the dialog says that at first only they
+   and the Organization Owners have the module, and the prompt is `new-private-module`. An
+   Owner, a Team Environment and a Member elsewhere keep theirs.
+2. **The manifest is read from the checkout here,** only to choose what is offered. It may be
+   old or changed, and it grants nothing: the command asks GitHub for the root's own switch and
+   refuses without it (F52's addendum of 2026-12-30, point 2).
+3. **The agent** follows the skill `new-module`, which has the private route: the plan with
+   `--private`, the pages of the Organization's overview that the person goes through
+   themselves, no slot and no pull request into the root. Without the switch, or when
+   colleagues should have the module from the start, it prepares the request as before. The
+   generated Folder moves to `base-instructions-242`.
+4. **Apps does not show the founded module yet,** and the skill says so. It waits for the
+   entry in the Organization's list.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Ask GitHub for the switch on every draw of Apps | It reads every repository of the Organization; the command does it once, when it matters |
+| Both tiles for the Member, a private module and a request | Two ways before the person knows which they need; the agent leads to the request |
+
+Verified by `tests/apps-view.test.ts`, `tests/new-module-view.test.ts`,
+`tests/launchpad-prompts.test.ts` (each value of the switch, for a Member and an Owner) and
+`tests/folder-skills.test.ts`, and in a browser on `scripts/preview-launchpad.ts` with
+`member-applications`.
+
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
 **Proposal of 2026-10-04 (plan DEV-6639, with DEV-6638 and DEV-6552); its direction

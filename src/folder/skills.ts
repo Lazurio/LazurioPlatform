@@ -248,7 +248,9 @@ function newModule(preset: PresetName): readonly Text[] {
     blank,
     ...(personal ? personalModulePlan : []),
     ...(personal && organizations ? [blank] : []),
-    ...(organizations ? organizationModuleRoute : []),
+    ...(organizations
+      ? [...organizationModuleRoute, blank, ...privateModuleRoute]
+      : []),
     // Where both places exist, the Organization's route ends here, with its
     // bar, and steps 5 to 7 say they are the personal module's only.
     ...(personal && organizations
@@ -403,8 +405,8 @@ const personalModulePlan: readonly Text[] = [
 // Organization root, with the same dry run and confirmed plan.
 const organizationModuleRoute: readonly Text[] = [
   t(
-    "**Modul Organizace.** Zakládá ho aktivní Vlastník Organizace na GitHubu, jmenování Adminem se neověřuje. Nejdřív to ověř živě: `lazurio organization role <Organizace> --json` vrátí `role: organization-owner` a `verified: true`. Příkaz to ověří znovu a odmítá Týmové Prostředí. Není-li uživatel Vlastníkem nebo jsi v Týmovém Prostředí, modul nezakládej: nech si potvrdit popis a Teamy a zapiš žádost přes `admin-request`. Když GitHub neodpověděl, nejde o zamítnutí: řekni to a zkus to později. Vlastnictví nedokládá jmenování Adminem a k ničemu dalšímu neopravňuje.",
-    "**An Organization's module.** An active GitHub Organization Owner founds it, and no Admin appointment is checked. Verify that live first: `lazurio organization role <Organization> --json` answers `role: organization-owner` and `verified: true`. The command checks it again and rejects a Team Environment. If the user is no Owner or this is a Team Environment, do not create the module: confirm the description and Teams with the user and file a request through `admin-request`. When GitHub did not answer, that is no refusal: say so and try later. Ownership does not prove an Admin appointment and permits nothing else.",
+    "**Modul Organizace.** Zakládá ho aktivní Vlastník Organizace na GitHubu, jmenování Adminem se neověřuje. Nejdřív to ověř živě: `lazurio organization role <Organizace> --json` vrátí `role: organization-owner` a `verified: true`. Příkaz to ověří znovu a odmítá Týmové Prostředí. Není-li uživatel Vlastníkem nebo jsi v Týmovém Prostředí, modul pro Teamy nezakládej: nech si potvrdit popis a Teamy a zapiš žádost přes `admin-request`. Když GitHub neodpověděl, nejde o zamítnutí: řekni to a zkus to později. Vlastnictví nedokládá jmenování Adminem a k ničemu dalšímu neopravňuje.",
+    "**An Organization's module.** An active GitHub Organization Owner founds it, and no Admin appointment is checked. Verify that live first: `lazurio organization role <Organization> --json` answers `role: organization-owner` and `verified: true`. The command checks it again and rejects a Team Environment. If the user is no Owner or this is a Team Environment, do not create a module for Teams: confirm the description and Teams with the user and file a request through `admin-request`. When GitHub did not answer, that is no refusal: say so and try later. Ownership does not prove an Admin appointment and permits nothing else.",
   ),
   t(
     '1. Vytvoř task worktree rootu Organizace v jeho `.worktrees/root/`: `git -C organizations/<org> worktree add -b <branch> "$PWD/organizations/<org>/.worktrees/root/<task>" main`.',
@@ -425,6 +427,27 @@ const organizationModuleRoute: readonly Text[] = [
   t(
     "5. Commitni ty soubory v task worktree, pushni branch a otevři pull request se slotem do rootu Organizace. Jeho merge je Publikace, ke které dojde až s první verzí (níže).",
     "5. Commit those files in the task worktree, push the branch and open a pull request with the slot into the Organization root. Its merge is Publication, which comes with the first version (below).",
+  ),
+];
+
+// A module of its creator alone (`--private`, F52's addenda of 2026-12-30 and
+// 2027-01-02), for a Member too where the Organization turned it on.
+const privateModuleRoute: readonly Text[] = [
+  t(
+    "**Soukromý modul v Organizaci.** Chce-li ho uživatel zatím jen pro sebe, stačí mu členství, pokud to Organizace zapnula. Místo kroků 1 až 5 výše:",
+    "**A private module in the Organization.** When the user wants it only for themselves at first, membership is enough if the Organization turned it on. Instead of steps 1 to 5 above:",
+  ),
+  t(
+    "- Spusť plán bez task worktree a bez Teamů: `lazurio module create <Organizace>/<slug> --stack <stack> --private --name '<název>' --dry-run --json`, s daty i `--data`. `organization-owner-required` znamená, že to Organizace nedovoluje: nabídni žádost přes `admin-request`.",
+    "- Run the plan without a task worktree and without Teams: `lazurio module create <Organization>/<slug> --stack <stack> --private --name '<name>' --dry-run --json`, with data also `--data`. `organization-owner-required` means the Organization does not allow it: offer a request through `admin-request`.",
+  ),
+  t(
+    "- Ukaž plán, řekni, kdo se k modulu dostane, a že ho Apps zatím neukážou. Po potvrzení spusť totéž s `--confirm <plan>`. Má-li plán pole `founding`, zakládá člověk v Přehledu Organizace: příkaz spusť na pozadí a dej uživateli stránky z `founding` v uvedeném pořadí. Přihlásí se a potvrdí je sám, nikdy to nedělej za něj. Když se běh zastaví, řiď se `next_steps`.",
+    "- Show the plan, say who can reach the module and that Apps does not show it yet. Once confirmed, run the same with `--confirm <plan>`. When the plan has `founding`, the person founds it in the Organization's overview: run the command in the background and give the user the pages of `founding` in their order. They sign in and confirm there themselves, never do it for them. When the run stops, follow its `next_steps`.",
+  ),
+  t(
+    "- `declaration-pending` je u něj v pořádku: slot nezapisuj a žádný pull request do rootu Organizace neotvírej. První verze má jediný pull request, v repozitáři modulu, a spouští se podle jeho `README.md`.",
+    "- `declaration-pending` is expected here: do not write the slot and open no pull request into the Organization root. The first version has one pull request, in the module's repository, and runs as its `README.md` says.",
   ),
 ];
 

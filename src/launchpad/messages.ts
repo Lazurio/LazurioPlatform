@@ -701,6 +701,9 @@ const en = {
   // The muted tile of an Organization Member (decision F36's addendum of
   // 2026-11-05).
   appsNewModuleRequestSub: "The Organization Admin creates it",
+  // The tile of a Member whom the Organization lets found private modules
+  // (decision F36's addendum of 2027-01-02).
+  appsNewPrivateModuleSub: "Private, with an agent",
   appsNewModuleOpened:
     "Chat opens in a new tab with the new module's brief in the composer, not sent.",
   appsNewModuleCopied:
@@ -723,6 +726,10 @@ const en = {
     "I want to build a new module in the Lazurio Workspace.\nIt will be in my personal space, as a private repository on my GitHub account {login}.\n\nWhat I have in mind:\n{description}\n\nUse the skill `new-module`. Ask me only about what does not follow from what I have in mind, choose the technical details yourself, and before you start building, show me the plan to confirm.",
   // An Organization Member's request to the Organization Admin (the skill
   // `admin-request`).
+  appsNewPrivateModulePrompt:
+    "I want to build a new module in the Lazurio Workspace.\nIt will be in the Organization {name} (GitHub {login}), private and only mine at first.\n\nUse the skill `new-module`. First ask me what the module is for and what it should solve for me, choose the technical details yourself, and before you start building, show me the plan to confirm.",
+  appsNewPrivateModulePromptDescribed:
+    "I want to build a new module in the Lazurio Workspace.\nIt will be in the Organization {name} (GitHub {login}), private and only mine at first.\n\nWhat I have in mind:\n{description}\n\nUse the skill `new-module`. Ask me only about what does not follow from what I have in mind, choose the technical details yourself, and before you start building, show me the plan to confirm.",
   appsNewModuleRequestPrompt:
     "I want a new module in the Organization {name} (GitHub {login}). New modules are created by the Organization Admin, so prepare a request to the Organization Admin for me with the skill `admin-request`.\n\nFirst ask me what the module is for and what it should solve for me, then show me the request and send it only with my consent.",
   appsNewModuleRequestPromptDescribed:
@@ -742,6 +749,8 @@ const en = {
     "An agent builds the module with you in Chat. You describe what it should do; it picks the technical details and shows you a plan before it builds.",
   newModuleByAdmin:
     "The Organization Admin creates new modules and decides who gets access. You send them a description.",
+  newModulePrivate:
+    "An agent builds the module with you in Chat and shows you a plan first. At first only you and the Organization Owners have it. If colleagues should have it from the start, tell the agent and it prepares a request.",
   newModuleContinue: "Continue",
   newModuleBack: "Back",
   newModuleTemplate: "Or start from a template",
@@ -3240,6 +3249,7 @@ const cs: Record<MessageKey, string> = {
   appsNewModule: "Nový modul",
   appsNewModuleSub: "Vytvořit s agentem",
   appsNewModuleRequestSub: "Zakládá Admin Organizace",
+  appsNewPrivateModuleSub: "Soukromý, s agentem",
   appsNewModuleOpened:
     "Chat se otevírá v nové záložce se zadáním nového modulu v poli zprávy, neodeslaným.",
   appsNewModuleCopied:
@@ -3259,6 +3269,10 @@ const cs: Record<MessageKey, string> = {
     "Chci postavit nový modul do Workspace Lazuria.\nBude v Organizaci {name} (GitHub {login}).\n\nMoje představa:\n{description}\n\nPoužij skill `new-module`. Vyptej se mě jen na to, co z mé představy nevyplývá, technické věci zvol sám a než začneš stavět, ukaž mi plán k potvrzení.",
   appsNewPersonalModulePromptDescribed:
     "Chci postavit nový modul do Workspace Lazuria.\nBude v mém osobním prostoru, jako soukromý repozitář na mém GitHub účtu {login}.\n\nMoje představa:\n{description}\n\nPoužij skill `new-module`. Vyptej se mě jen na to, co z mé představy nevyplývá, technické věci zvol sám a než začneš stavět, ukaž mi plán k potvrzení.",
+  appsNewPrivateModulePrompt:
+    "Chci postavit nový modul do Workspace Lazuria.\nBude v Organizaci {name} (GitHub {login}), soukromý a zatím jen pro mě.\n\nPoužij skill `new-module`. Nejdřív se mě vyptej, k čemu modul bude a co mi má vyřešit, technické věci zvol sám a než začneš stavět, ukaž mi plán k potvrzení.",
+  appsNewPrivateModulePromptDescribed:
+    "Chci postavit nový modul do Workspace Lazuria.\nBude v Organizaci {name} (GitHub {login}), soukromý a zatím jen pro mě.\n\nMoje představa:\n{description}\n\nPoužij skill `new-module`. Vyptej se mě jen na to, co z mé představy nevyplývá, technické věci zvol sám a než začneš stavět, ukaž mi plán k potvrzení.",
   appsNewModuleRequestPrompt:
     "Chci v Organizaci {name} (GitHub {login}) nový modul. Nový modul zakládá Admin Organizace, proto mi připrav žádost pro Admina Organizace skillem `admin-request`.\n\nNejdřív se mě vyptej, k čemu modul bude a co mi má vyřešit, pak mi žádost ukaž a pošli ji až s mým souhlasem.",
   appsNewModuleRequestPromptDescribed:
@@ -3276,6 +3290,8 @@ const cs: Record<MessageKey, string> = {
     "Modul vám postaví agent v Chatu. Popíšete mu, co má řešit, technické věci zvolí sám a před stavbou vám ukáže plán.",
   newModuleByAdmin:
     "Nový modul zakládá Admin Organizace: založí ho a určí, kdo k němu bude mít přístup. Vy mu pošlete popis.",
+  newModulePrivate:
+    "Modul s vámi postaví agent v Chatu a nejdřív vám ukáže plán. Zatím ho budete mít jen vy a Vlastníci Organizace. Mají-li ho mít od začátku i kolegové, řekněte to agentovi a připraví žádost.",
   newModuleContinue: "Pokračovat",
   newModuleBack: "Zpět",
   newModuleTemplate: "Nebo začněte šablonou",

@@ -48,7 +48,9 @@
 // `composioApprove` (its poll notices it on the CLI's schedule, up to a
 // minute later; decision F42, note of 2026-10-19). With
 // `composio-key-refused` its stored key is one Composio refuses (#1946), and
-// signing in again goes the same way. With
+// signing in again goes the same way. With `member-applications` the example
+// Organization lets its Members found private modules, so a `member` gets the
+// plain "+ Nový modul" (F36's addendum of 2027-01-02). With
 // `composio-off` anywhere
 // after the mode, a hosted
 // preview's example Organization does not allow Composio (root decision
@@ -646,6 +648,17 @@ async function writeExample() {
             ],
           },
         },
+      }),
+    );
+  }
+  if (process.argv.slice(3).includes("member-applications")) {
+    const manifest = join(root, "lazurio.organization.json");
+    const document = JSON.parse(await readFile(manifest, "utf8"));
+    await writeFile(
+      manifest,
+      JSON.stringify({
+        ...document,
+        governance: { ...document.governance, member_applications: "service" },
       }),
     );
   }
