@@ -918,14 +918,15 @@ test.skipIf(!runs)(
     answers.roles = { owner: false, member: true, founds: true };
     const tab = await person.tab("/composing?at=new/example");
     await settles(title(tab), "New app");
-    const said = () =>
-      tab.frame(
-        "document.querySelector('main').textContent",
-      ) as Promise<string>;
-    expect(await said()).toContain(
-      "At first only you and the Organization Owners have it.",
-    );
-    expect(await said()).not.toContain("Organization Admin creates");
+    // The heading is there before the answer that says what the person may.
+    const says = (page: Tab, words: string) => () =>
+      page.frame(
+        `document.querySelector('main').textContent.includes(${JSON.stringify(words)})`,
+      );
+    const own = "At first only you and the Organization Owners have it.";
+    const byAdmin = "The Organization Admin creates new apps";
+    await settles(says(tab, own), true);
+    expect(await says(tab, byAdmin)()).toBe(false);
     await press(tab, "Build from scratch");
     await settles(title(tab), "What should the new app do?");
     await tab.frame(`${field}.focus()`);
@@ -945,9 +946,8 @@ test.skipIf(!runs)(
     };
     await press(other, name.en);
     await settles(title(other), `New app from the template ${name.en}`);
-    expect(
-      await other.frame("document.querySelector('main').textContent"),
-    ).toContain("The Organization Admin creates new apps");
+    await settles(says(other, byAdmin), true);
+    expect(await says(other, own)()).toBe(false);
     await press(other, "Continue in Chat");
     await settles(async () => (await prepared(other)).length, 1);
     const [request] = (await prepared(other)) as { text: string }[];
