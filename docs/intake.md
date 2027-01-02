@@ -13,8 +13,9 @@ work over by the contract `lazurio/work.md` in Lazurio/lazurio-bots, which
 
 **State of this document.** What it says is implemented in `src/intake/` and
 proven by `tests/intake/`. The rules were taken over from Lazurio/OpenMausBot,
-where the intake still runs inside the bots' server. Not built yet: the WhatsApp
-intake, and who writes the settings of an Environment when it moves to Lazurio
+where the intake still runs inside the bots' server. The same service runs the
+intake from WhatsApp (`docs/intake-whatsapp.md`), each with its own switch. Not
+built yet: who writes the settings of an Environment when it moves to Lazurio
 Bots. Lazurio neither installs nor starts the service by itself; `lazurio intake
 setup` does.
 
@@ -30,7 +31,8 @@ setup` does.
 - It ends by itself once a newer Lazurio is installed, and the service manager
   starts that one. Lazurio Bots can be updated beside it at any time; while it is
   down, nothing is handed over and the work stays owed.
-- Its record is `~/.local/state/lazurio/intake/github.json`. A record that cannot
+- Its record is `~/.local/state/lazurio/intake/github.json` (`whatsapp.json` for
+  the other intake). A record that cannot
   be read is set aside, never written over.
 
 ### The switch from the intake inside Lazurio MausBot
@@ -76,6 +78,7 @@ there. The intake from GitHub is off unless `LAZURIO_GITHUB_INTAKE=1`.
 | `LAZURIO_GITHUB_INTAKE_ESCALATE` | Optional GitHub login (a leading `@` is dropped) that the escalation comment mentions as the person responsible. |
 | `LAZURIO_GITHUB_INTAKE_PERSONA` | Optional name of the persona the intake's own comments name and sign with, for example `Pablo`; at most 60 characters on one line. Unset or empty: the target bot's name. |
 | `LAZURIO_GITHUB_INTAKE_INSTRUCTIONS` | Optional absolute path of a file with your own instructions for the bot, instead of the intake's; at most 20,000 characters. Not used for advisory QA. |
+| `LAZURIO_WHATSAPP_INTAKE` and `LAZURIO_WHATSAPP_INTAKE_*` | The intake from WhatsApp, see `docs/intake-whatsapp.md`. |
 | `LAZURIO_BOTS_DATA` | The data folder of Lazurio Bots, default `~/.openmausbot`. |
 | `LAZURIO_INTAKE_ALERT` | `owner/repository@login`: where and whom a lasting fault of Lazurio Bots is told; see Watching Bots. Unset: nobody. |
 | `LAZURIO_INTAKE_MIN_FREE_MB` | Room on the disk that has to stay free for the records of the intake and of Bots, default 2048, from 256 to 51200. Below it nothing is handed over (`disk_low`) and the work waits. |

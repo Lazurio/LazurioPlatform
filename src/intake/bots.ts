@@ -15,6 +15,25 @@ import {
 const CONTRACT = 1;
 const TIMEOUT_MS = 30_000;
 
+/** What an ended run did, for a source that asked for it: all of it, or nothing. */
+const traceSchema = z.object({
+  /** The engine as it names itself, `mixed` when more than one ran it. */
+  engine: z.string(),
+  tools: z.array(
+    z.object({
+      name: z.string(),
+      command: z.string().optional(),
+      /** A masked preview; `partial` when it does not show all of the call. */
+      input: z.string().optional(),
+      partial: z.boolean().optional(),
+    }),
+  ),
+  folder: z.string().optional(),
+  /** The bot's last message in the run, whole. */
+  said: z.string().optional(),
+});
+export type RunTrace = z.infer<typeof traceSchema>;
+
 const viewSchema = z.object({
   id: z.string(),
   run: z.string(),
@@ -30,6 +49,7 @@ const viewSchema = z.object({
   report: z.string().optional(),
   cause: z.string().optional(),
   result: z.object({ kind: z.string(), url: z.string().optional() }).optional(),
+  trace: traceSchema.optional(),
 });
 export type WorkView = z.infer<typeof viewSchema>;
 const openedSchema = z.object({
@@ -208,15 +228,21 @@ export function botsDoor(options: {
       bot: wanted.bot,
       instructions: wanted.instructions,
       maxPending: wanted.maxPending,
+      ...(wanted.trace ? { trace: true } : {}),
     });
+  };
+
+  /** How all the work of this source stands now. */
+  const read = async (): Promise<void> => {
+    const { work } = await call(base, listSchema);
+    views = new Map(work.map((view) => [view.run, view]));
   };
 
   const door: WorkDoor = {
     async open(wanted) {
       const { bot, ai: now } = await opened(wanted);
       ai = now;
-      const { work } = await call(base, listSchema);
-      views = new Map(work.map((view) => [view.run, view]));
+      await read();
       return { bot };
     },
     async take(work) {
@@ -242,6 +268,8 @@ export function botsDoor(options: {
   };
   return {
     work: door,
+    read,
+    traceOf: (run: string) => views.get(run)?.trace,
     speaks,
     /** When the oldest work Bots took and has not begun was handed over; throws when all of it, finding Bots included, gave no real answer in that time. Null, only where Lazurio MausBot may still stand in their place, when it is the one that answers. */
     async oldestWaiting(
@@ -306,3 +334,5 @@ export function botsDoor(options: {
     },
   };
 }
+
+export type BotsDoor = ReturnType<typeof botsDoor>;

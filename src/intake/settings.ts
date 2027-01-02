@@ -7,6 +7,11 @@ import {
   githubIntakeConfigFromEnv,
 } from "./github/config";
 import type { WatchAlert } from "./watch";
+import {
+  loadGroupMap,
+  type WhatsappIntakeConfig,
+  whatsappIntakeConfigFromEnv,
+} from "./whatsapp/config";
 
 // Where the intake of an Environment keeps its settings and its state, and what
 // the settings may say (docs/intake.md, "Settings").
@@ -29,6 +34,7 @@ export type IntakePaths = Readonly<{
   /** How Lazurio Bots stands, as seen from outside (./watch.ts). */
   watch: string;
   github: string;
+  whatsapp: string;
 }>;
 
 export function intakePaths(env: Env): IntakePaths {
@@ -48,12 +54,13 @@ export function intakePaths(env: Env): IntakePaths {
     status: join(state, "status.json"),
     watch: join(state, "watch.json"),
     github: join(state, "github.json"),
+    whatsapp: join(state, "whatsapp.json"),
   });
 }
 
 export class SettingsError extends Error {}
 
-/** Variables beside the GitHub intake's own. */
+/** Variables beside those of the two intakes. */
 const SHARED = new Set([
   "LAZURIO_BOTS_DATA",
   "LAZURIO_INTAKE_MIN_FREE_MB",
@@ -87,6 +94,20 @@ const KNOWN_GITHUB: ReadonlySet<string> = new Set([
   ].map((name) => `LAZURIO_GITHUB_INTAKE_${name}`),
 ]);
 
+const KNOWN_WHATSAPP: ReadonlySet<string> = new Set([
+  "LAZURIO_WHATSAPP_INTAKE",
+  ...[
+    "BOT",
+    "GROUPS",
+    "OPERATOR",
+    "BUNDLE",
+    "WACLI",
+    "STORE",
+    "MAX_DB_SIZE",
+    "SELF_IDS",
+  ].map((name) => `LAZURIO_WHATSAPP_INTAKE_${name}`),
+]);
+
 /** One `NAME=value` a line, `#` for a remark, quotes around a value taken off.
  * A name nobody knows is refused: a typing mistake would otherwise widen what
  * the intake picks up without a word. */
@@ -98,7 +119,11 @@ export function parseSettings(text: string): Record<string, string> {
     const [, name, value] = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line) ?? [];
     if (name === undefined || value === undefined)
       throw new SettingsError(`line ${at + 1} is no NAME=value`);
-    if (!SHARED.has(name) && !(GITHUB.test(name) && KNOWN_GITHUB.has(name)))
+    if (
+      !SHARED.has(name) &&
+      !(GITHUB.test(name) && KNOWN_GITHUB.has(name)) &&
+      !KNOWN_WHATSAPP.has(name)
+    )
       throw new SettingsError(`line ${at + 1}: ${name} is no setting`);
     if (name in values)
       throw new SettingsError(`line ${at + 1}: ${name} is there twice`);
@@ -118,6 +143,8 @@ export type IntakeSettings = Readonly<{
   digest: string;
   /** Null while the intake from GitHub is off. */
   github: GithubIntakeConfig | null;
+  /** Null while the intake from WhatsApp is off. */
+  whatsapp: WhatsappIntakeConfig | null;
 }>;
 
 /** Null where there is no settings file: the intake is not set up here. */
@@ -151,8 +178,12 @@ export async function readSettings(env: Env): Promise<IntakeSettings | null> {
       "LAZURIO_INTAKE_ALERT must be owner/repository@login",
     );
   let github: GithubIntakeConfig | null;
+  let whatsapp: WhatsappIntakeConfig | null;
   try {
     github = githubIntakeConfigFromEnv(values);
+    whatsapp = whatsappIntakeConfigFromEnv(values);
+    // The map is read again while it runs; one that cannot be used now is told now.
+    if (whatsapp) loadGroupMap(whatsapp.groupsFile);
   } catch (error) {
     throw new SettingsError(
       error instanceof Error ? error.message : String(error),
@@ -188,5 +219,6 @@ export async function readSettings(env: Env): Promise<IntakeSettings | null> {
     alert: repository && person ? { repository, person } : null,
     digest,
     github,
+    whatsapp,
   });
 }

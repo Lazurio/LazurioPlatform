@@ -17,10 +17,12 @@ import {
 } from "./settings";
 import { intakeUnit, intakeUnitOwner, renderIntakeUnit } from "./units";
 import { type BotsWatchReport, readWatch } from "./watch";
+import type { WhatsappIntakeStatus } from "./whatsapp/status";
 
 export const intakeHelp = `intake status [--json]
   The intake of work for the bots of this Environment (docs/intake.md), read
-  locally: whether it is set up and runs, and how its last poll of GitHub went.
+  locally: whether it is set up and runs, how its last poll of GitHub went and
+  how the groups on WhatsApp stand.
   Nothing is changed and the network is not used.
 intake setup [--json]
   Starts the intake by the settings in ~/.config/lazurio/intake.env and keeps
@@ -63,7 +65,9 @@ async function settingsNow(context: CliContext): Promise<Settings> {
   try {
     const settings = await readSettings(context.env);
     if (settings === null) return { kind: "absent" };
-    return settings.github ? { kind: "on", settings } : { kind: "off" };
+    return settings.github || settings.whatsapp
+      ? { kind: "on", settings }
+      : { kind: "off" };
   } catch (error) {
     if (!(error instanceof SettingsError)) throw error;
     return { kind: "invalid", reason: error.message };
@@ -74,7 +78,7 @@ const settingsWords = (settings: Settings): string =>
   settings.kind === "absent"
     ? "There is no ~/.config/lazurio/intake.env."
     : settings.kind === "off"
-      ? "The intake from GitHub is off in ~/.config/lazurio/intake.env."
+      ? "Every intake is off in ~/.config/lazurio/intake.env."
       : settings.kind === "invalid"
         ? `~/.config/lazurio/intake.env cannot be used: ${settings.reason}.`
         : "~/.config/lazurio/intake.env is in order.";
@@ -121,6 +125,7 @@ async function status(context: CliContext) {
       ? {
           polled: report.at,
           ...(report.github ? { github: report.github } : {}),
+          ...(report.whatsapp ? { whatsapp: report.whatsapp } : {}),
           ...(running && report.waits ? { waits: report.waits } : {}),
         }
       : {}),
@@ -174,6 +179,21 @@ function botsText(
   ];
 }
 
+/** No chat id and no message: only what the operator named in the group map. */
+function whatsappText(whatsapp: WhatsappIntakeStatus): string[] {
+  const { groups, follower, stopped } = whatsapp;
+  const running = groups.filter((group) => group.runId).map(({ key }) => key);
+  return [
+    `WhatsApp: ${whatsapp.state}${whatsapp.state === "ok" || !whatsapp.lastError ? "" : `: ${whatsapp.lastError}`}; wacli ${follower.state}, ${groups.length} groups.`,
+    ...(stopped.all
+      ? ["Sending to every group is paused by the operator's STOP."]
+      : stopped.groups.length
+        ? [`Sending is paused in ${stopped.groups.join(", ")}.`]
+        : []),
+    ...(running.length ? [`The bot works for ${running.join(", ")}.`] : []),
+  ];
+}
+
 function statusText(value: Awaited<ReturnType<typeof status>>): string {
   const lines = [
     value.running ? "The intake runs." : "The intake does not run.",
@@ -224,6 +244,7 @@ function statusText(value: Awaited<ReturnType<typeof status>>): string {
     if (github.needsRecovery)
       lines.push(`${github.needsRecovery} pull requests need a person.`);
   }
+  if (value.whatsapp) lines.push(...whatsappText(value.whatsapp));
   return `${lines.join("\n")}\n`;
 }
 
@@ -288,10 +309,8 @@ async function run(context: IntakeCliContext): Promise<CommandOutput> {
   const say = (code: number, text: string) =>
     Object.freeze({ code, stderr: `${text}\n` });
   const now = await settingsNow(context);
-  if (now.kind !== "on" || !now.settings.github)
-    return say(exitUsage, settingsWords(now));
+  if (now.kind !== "on") return say(exitUsage, settingsWords(now));
   const { settings } = now;
-  const { github } = now.settings;
   const end = new AbortController();
   const stop = () => end.abort();
   if (!context.signal)
@@ -299,7 +318,7 @@ async function run(context: IntakeCliContext): Promise<CommandOutput> {
   try {
     await runIntake({
       paths: intakePaths(context.env),
-      settings: { ...settings, github },
+      settings,
       signal: context.signal ?? end.signal,
       entry: installedEntry(context.executable) ?? undefined,
     });

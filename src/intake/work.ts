@@ -7,6 +7,8 @@ export interface WorkSource {
   bot: string;
   instructions: string;
   maxPending: number;
+  /** Asks Bots to tell what an ended run did (`RunTrace`). */
+  trace?: boolean;
 }
 
 /** What Bots says when it takes nothing. Nobody knows after `failed`; everything else was certainly not taken. */
