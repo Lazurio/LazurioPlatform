@@ -921,20 +921,20 @@ describe("insertModulePortPoolText", () => {
 });
 
 describe("the embedded templates", () => {
-  // Owner decision on 2027-01-01: an Organization's Module comes without
-  // conditions (docs/licensing.md), so nothing in it may need a notice. What
-  // a personal Module's own layer needs is open (#1958).
-  test("write no licence file and no one's notice into an Organization's Module", () => {
-    for (const stack of moduleScaffoldStacks)
-      for (const data of [false, true]) {
-        if (data && moduleStackProfile(stack) === null) continue;
-        for (const { path, content } of plan({ stack, data }).files) {
-          expect(path).not.toMatch(/licen[cs]e|notice|copying/i);
-          expect(content, path).not.toMatch(
-            /copyright|permission is hereby granted/i,
-          );
+  // Owner decisions on 2027-01-01 and 2027-01-02: a Module comes without
+  // conditions (docs/licensing.md), so nothing in it may need a notice.
+  test("write no licence file and no one's notice into a Module", () => {
+    for (const form of [plan, personal])
+      for (const stack of moduleScaffoldStacks)
+        for (const data of [false, true]) {
+          if (data && moduleStackProfile(stack) === null) continue;
+          for (const { path, content } of form({ stack, data }).files) {
+            expect(path).not.toMatch(/licen[cs]e|notice|copying/i);
+            expect(content, path).not.toMatch(
+              /copyright|permission is hereby granted/i,
+            );
+          }
         }
-      }
   });
 
   test("are the files of src/modules/templates, byte for byte, in the known layers", async () => {

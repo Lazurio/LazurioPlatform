@@ -30,10 +30,11 @@ terms are in apps/web/src/icons/LICENSE. One drawing in it, `key`, is Lucide's
 and stays under Lucide's licence, which that file carries as well.
 The templates of an Organization's root and of a new Module, and what the code
 composes into the files written from them, are provided under MIT No
-Attribution (MIT-0; owner decision on 2027-01-01): whoever receives those files
-owes the licensor no notice. The terms are in
+Attribution (MIT-0; owner decisions on 2027-01-01 and 2027-01-02 UTC): whoever
+receives those files owes the licensor no notice. The terms are in
 src/organizations/root-template/LICENSE and src/modules/templates/LICENSE. The
-layer src/modules/templates/_personal/ is not covered and stays under Elastic
-License 2.0.
+licensor grants the same terms for the copies Lazurio wrote from its templates
+into repositories before, except for what a few of them contain of other
+authors' starters; see docs/licensing.md.
 Everything else, the repository's root LICENSE included, stays under Elastic
 License 2.0.
