@@ -42,6 +42,7 @@ import {
   type FoundingClock,
   foundingClock,
   foundingPage,
+  uptimeStopwatch,
 } from "../src/modules/module-create-service";
 import {
   insertModuleSlotText,
@@ -1075,13 +1076,19 @@ function fakeInit(requests: DataInitRequest[], fail?: string) {
   return async (request: DataInitRequest) => {
     requests.push(request);
     if (fail !== undefined) return { ok: false as const, detail: fail };
-    await git(
-      dirname(request.mount),
-      "clone",
-      "--quiet",
-      request.remote,
-      request.mount,
-    );
+    if (request.staging === undefined)
+      await git(
+        dirname(request.mount),
+        "clone",
+        "--quiet",
+        request.remote,
+        request.mount,
+      );
+    else {
+      // Only here: nothing reaches the remote it names.
+      await git(dirname(request.mount), "init", "--quiet", request.mount);
+      await git(request.mount, "remote", "add", "origin", request.remote);
+    }
     await git(request.mount, "checkout", "--quiet", "-B", request.branch);
     await writeFile(
       join(request.mount, "repository-db.yaml"),
@@ -1090,7 +1097,15 @@ function fakeInit(requests: DataInitRequest[], fail?: string) {
     await writeFile(join(request.mount, ".gitignore"), "/.repository-db/\n");
     await git(request.mount, "add", "--all");
     await git(request.mount, "commit", "--quiet", "-m", "bootstrap");
-    await git(request.mount, "push", "--quiet", "-u", "origin", request.branch);
+    if (request.staging === undefined)
+      await git(
+        request.mount,
+        "push",
+        "--quiet",
+        "-u",
+        "origin",
+        request.branch,
+      );
     return { ok: true as const };
   };
 }
@@ -2184,7 +2199,7 @@ describe("a private module (--private)", () => {
       },
       async read(path) {
         const [, name = "", what] =
-          /^repos\/Acme\/([^/]+)\/(topics|branches)/.exec(path) ?? [];
+          /^repos\/Acme\/([^/]+)\/(topics|branches|commits)/.exec(path) ?? [];
         if (what === undefined) {
           // GitHub names the Teams to an admin of the repository only.
           if (path.includes("/teams?")) return { kind: "missing" };
@@ -2194,6 +2209,11 @@ describe("a private module (--private)", () => {
         if (entry === undefined) return { kind: "missing" };
         if (what === "topics")
           return { kind: "read", value: { names: entry.topics } };
+        if (what === "commits") {
+          const branch = /[?&]sha=([^&]+)/.exec(path)?.[1] as string;
+          const log = await git(bare(name), "rev-list", "-2", branch);
+          return { kind: "read", value: log.split("\n") };
+        }
         const branches = await git(
           bare(name),
           "for-each-ref",
@@ -2469,22 +2489,21 @@ describe("a private module (--private)", () => {
     expect(await pushed("portal")).not.toContain("refs/heads/main");
   });
 
-  test("its data go in first, and a run that stopped after them is finished by the next one", async () => {
+  /** The person founds both at once and allows whatever `allowed` names. */
+  const both = (allowed: () => readonly string[]) => ({
+    act: async (page: Overview) => {
+      await page.found("portal");
+      await page.found("portal-data");
+      for (const name of allowed()) page.allow(name);
+    },
+  });
+
+  test("its data go in first, and a run that stopped is finished by the next one, each time after a check", async () => {
     const requests: DataInitRequest[] = [];
-    let allowSource = false;
+    let allowed = ["portal-data"];
     const run = await inOverview(
-      {
-        act: async (page) => {
-          await page.found("portal");
-          await page.found("portal-data");
-          page.allow("portal-data");
-          if (allowSource) page.allow("portal");
-        },
-      },
-      {
-        overrides: { data: true },
-        host: { initData: fakeInit(requests) },
-      },
+      both(() => allowed),
+      { overrides: { data: true }, host: { initData: fakeInit(requests) } },
     );
     expect(run.plan.founding).toEqual([
       { repository: "Acme/portal", page: pageOf("portal") },
@@ -2494,56 +2513,156 @@ describe("a private module (--private)", () => {
       status: "action_required",
       reason: "insertion-not-allowed",
     });
-    expect(await pushed("portal-data")).toContain("refs/heads/v3");
+    const data = await pushed("portal-data");
+    expect(data).toContain("refs/heads/v3");
     expect(await pushed("portal")).toBe("");
     expect(await placed(run.setup)).toEqual(["web"]);
-    // The whole init has to end in what the question left of its 30 seconds.
-    expect(requests).toHaveLength(1);
-    expect(requests[0]?.limitMs).toBeGreaterThan(0);
-    expect(requests[0]?.limitMs).toBeLessThan(30_000);
+    // What goes in is complete here before anybody is asked.
+    expect(requests[0]?.staging).toBeDefined();
 
-    allowSource = true;
-    const asked = run.page.asked.length;
+    // The next one takes exactly those data, after a check of its own.
+    allowed = ["portal"];
+    const unchecked = await run.begin();
+    expect(unchecked.report.reason).toBe("data-insertion-not-allowed");
+    expect(await placed(run.setup)).toEqual(["web"]);
+    allowed = ["portal", "portal-data"];
     const again = await run.begin();
     expect(again.plan.plan).toBe(run.plan.plan);
-    expect(again.steps).toContain("data done");
     expect(again.report.issues.map((issue) => issue.code)).toEqual([
       "declaration-pending",
     ]);
     expect(again.report.issues[0]?.message).toContain("workspace/portal/db");
-    // The data are there: they are only mounted, with no question and limit.
-    expect(
-      run.page.asked
-        .slice(asked)
-        .filter((each) => each.startsWith("portal-data")),
-    ).toEqual([]);
-    expect(requests[1]?.limitMs).toBeUndefined();
-    expect(
-      await lstat(join(run.setup.root, "workspace", "portal", "db", ".git")),
-    ).toBeDefined();
-    expect(await pushed("portal")).toContain("refs/heads/main");
+    expect(await pushed("portal-data")).toBe(data);
+    const mount = join(run.setup.root, "workspace", "portal", "db");
+    expect(data).toContain(await git(mount, "rev-parse", "HEAD"));
+    expect(await git(mount, "rev-parse", "--abbrev-ref", "v3@{upstream}")).toBe(
+      "origin/v3",
+    );
+    expect(await git(mount, "status", "--porcelain")).toBe("");
+
+    // So does one that lost only the placing: nothing is pushed again.
+    const source = await pushed("portal");
+    await rm(join(run.setup.root, "workspace", "portal"), { recursive: true });
+    const last = await run.begin();
+    expect(last.report.issues.map((issue) => issue.code)).toEqual([
+      "declaration-pending",
+    ]);
+    expect(await pushed("portal")).toBe(source);
+    expect(await placed(run.setup)).toEqual(["portal", "web"]);
   });
 
-  test("data that could not be put in leave the source empty and nothing placed", async () => {
+  test("content that is not this plan's own, or that others reach by now, is never mounted", async () => {
+    const people: Record<string, Listed> = {};
+    const requests: DataInitRequest[] = [];
+    let allowed = ["portal-data"];
     const run = await inOverview(
+      { ...both(() => allowed), people },
+      { overrides: { data: true }, host: { initData: fakeInit(requests) } },
+    );
+    expect(run.report.reason).toBe("insertion-not-allowed");
+    allowed = ["portal", "portal-data"];
+    // Somebody was let in since.
+    people["Acme/portal-data"] = ["owner", "boss", "colleague"];
+    expect((await run.begin()).report.reason).toBe("data-access-too-wide");
+    people["Acme/portal-data"] = ["owner", "boss"];
+    // One commit on the same branch, of somebody else's content.
+    const clone = join((world as World).home, "other-data");
+    await rm(clone, { recursive: true, force: true });
+    await git(
+      (world as World).home,
+      "init",
+      "--quiet",
+      "--initial-branch=v3",
+      clone,
+    );
+    await writeFile(join(clone, "theirs"), "theirs\n");
+    await git(clone, "add", "--all");
+    await git(clone, "commit", "--quiet", "-m", "theirs");
+    await git(
+      clone,
+      "push",
+      "--quiet",
+      "--force",
+      "git@github.com:Acme/portal-data.git",
+      "v3",
+    );
+    const theirs = await pushed("portal-data");
+    const refused = await run.begin();
+    expect(refused.report.reason).toBe("data-repository-exists");
+    expect(await pushed("portal-data")).toBe(theirs);
+    expect(await pushed("portal")).toBe("");
+    expect(await placed(run.setup)).toEqual(["web"]);
+    // With a second commit already the plan refuses it.
+    await git(clone, "commit", "--quiet", "--allow-empty", "-m", "more");
+    await git(
+      clone,
+      "push",
+      "--quiet",
+      "git@github.com:Acme/portal-data.git",
+      "v3",
+    );
+    expect((await dryRun(run.setup, { ...alone, data: true })).reason).toBe(
+      "data-repository-exists",
+    );
+  });
+
+  test("a delay after the last check, right before either push starts, asks again", async () => {
+    const setups = overview(both(() => ["portal", "portal-data"]));
+    const setup = await scenario({
+      membership: member,
+      answers: setups.github,
+    });
+    const real = operatorGit();
+    const refused: string[] = [];
+    const empty: string[] = [];
+    const { steps } = await created(
+      setup,
+      { ...alone, data: true },
       {
-        act: (page) => {
-          page.allow("portal-data");
-          page.allow("portal");
-        },
-      },
-      {
-        overrides: { data: true },
-        host: { initData: fakeInit([], "killed") },
-        before: async (page) => {
-          await page.found("portal");
-          await page.found("portal-data");
+        ...runHost(setup),
+        clock: setups.clock,
+        initData: fakeInit([]),
+        git: {
+          ...real,
+          async pushOrigin(directory, remote, branch, mayStart) {
+            if (refused.includes(branch))
+              return real.pushOrigin(directory, remote, branch, mayStart);
+            refused.push(branch);
+            setups.page.skip(40_000);
+            const answer = await real.pushOrigin(
+              directory,
+              remote,
+              branch,
+              mayStart,
+            );
+            expect(answer).toBe("not-started");
+            empty.push(
+              await pushed(branch === "v3" ? "portal-data" : "portal"),
+            );
+            return answer;
+          },
         },
       },
     );
-    expect(run.report.reason).toBe("data-init-failed");
-    expect(run.report.issues[0]?.action).toContain(pageOf("portal-data", true));
-    expect(await pushed("portal")).toBe("");
+    expect(refused).toEqual(["v3", "main"]);
+    expect(empty).toEqual(["", ""]);
+    expect(setups.page.asked).toHaveLength(4);
+    expect(steps).toContain("push done");
+  });
+
+  test("data that cannot be prepared ask nobody and leave everything empty", async () => {
+    const run = await inOverview(
+      both(() => ["portal", "portal-data"]),
+      {
+        overrides: { data: true },
+        host: { initData: fakeInit([], "no engine") },
+      },
+    );
+    expect(run.report).toMatchObject({
+      status: "blocked",
+      reason: "data-init-failed",
+    });
+    expect(run.page.asked).toEqual([]);
     expect(await placed(run.setup)).toEqual(["web"]);
   });
 
@@ -2559,22 +2678,47 @@ describe("a private module (--private)", () => {
     expect(writes(setup)).toEqual(["portal"]);
   });
 
-  test("the time since a question counts what the steady clock slept through", () => {
+  test("the time since a question is the Machine's own, its sleep included, whatever the wall clock says", async () => {
+    let uptime = "100.00 1.00\n";
     const wall = spyOn(Date, "now").mockReturnValue(1_000_000);
     const steady = spyOn(performance, "now").mockReturnValue(5_000);
     try {
-      const since = foundingClock.stopwatch();
-      steady.mockReturnValue(6_000);
-      wall.mockReturnValue(1_040_000);
-      expect(since()).toBe(40_000);
-      // Somebody sets the wall clock back.
+      const since = uptimeStopwatch(() => uptime)();
+      // It slept 40 seconds and woke with its wall clock set back: neither
+      // of the other two clocks tells.
       wall.mockReturnValue(900_000);
-      expect(since()).toBe(1_000);
+      uptime = "140.00 1.00\n";
+      expect(since()).toBe(40_000);
+      // What does not say the time proves no time.
+      uptime = "";
+      expect(since()).toBe(Number.POSITIVE_INFINITY);
     } finally {
       wall.mockRestore();
       steady.mockRestore();
     }
+    const unknown = uptimeStopwatch(() => {
+      throw new Error("no /proc");
+    });
+    expect(unknown()()).toBe(Number.POSITIVE_INFINITY);
+    const here = foundingClock.stopwatch();
+    await foundingClock.sleep(50);
+    expect(here()).toBeGreaterThan(20);
+    expect(here()).toBeLessThan(10_000);
     expect(foundingClock.code()).toMatch(/^[0-9a-f]{24}$/);
+
+    // Without it the command asks nobody and puts nothing in.
+    const run = await inOverview(
+      { act: (page) => page.found("portal") },
+      {
+        host: {
+          clock: { ...foundingClock, stopwatch: unknown },
+        },
+      },
+    );
+    expect(run.report).toMatchObject({
+      status: "blocked",
+      reason: "clock-unavailable",
+    });
   });
 
   test("through the CLI: --private or --teams, never both or neither", async () => {

@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import type { ContentGitHub, GitHubRepository } from "../content/github";
 import { organizationDashboardUrl } from "../launchpad/shell-document";
 import { creatorAccess } from "./module-create-private";
@@ -14,15 +15,16 @@ import { creatorAccess } from "./module-create-private";
 //     topics (`lazurio-ask-<code>`), which the founder may write;
 //   - the service starts its check only after it read that question, and
 //     answers with the same code (`lazurio-checked-<code>`);
-//   - the command begins to insert at most 30 seconds after its question, by
+//   - the command starts its push at most 30 seconds after its question, by
 //     its own clock, whatever was slow on the way: the service, GitHub or
 //     this Machine. A later answer is worth nothing; it asks with a new code.
+//     What it pushes is complete before the question.
 //
 // The service reads what GitHub does not show the founder (Teams without a
 // person, invitations, deploy keys, GitHub Apps). What the founder can read,
 // the command reads itself after the answer.
 
-/** From a question to the beginning of an insertion, at most. */
+/** From a question to the start of the push, at most. */
 export const insertionLimitMs = 30_000;
 /** How long one repository waits for the person on the overview's page. */
 export const personWaitMs = 10 * 60_000;
@@ -32,19 +34,38 @@ const ours = /^lazurio-(?:ask|checked)-/;
 
 /** The time and the codes; a test's own in tests. */
 export type FoundingClock = Readonly<{
-  /** Milliseconds since this call, the Machine's sleep included. */
+  /** Milliseconds since this call, the Machine's sleep included; `Infinity`
+   * where that is not known. */
   stopwatch: () => () => number;
   sleep: (ms: number) => Promise<unknown>;
   code: () => string;
 }>;
 
+/** The time since the Machine started by Linux's `/proc/uptime`: it counts
+ * the Machine's sleep and nobody sets it, unlike the monotonic clock, which
+ * stands still meanwhile, and the wall clock. */
+export const uptimeStopwatch =
+  (read = () => readFileSync("/proc/uptime", "utf8")) =>
+  () => {
+    const uptime = () => {
+      try {
+        const seconds = /^(\d+\.\d+) /.exec(read())?.[1];
+        return seconds === undefined ? null : Number(seconds) * 1_000;
+      } catch {
+        return null;
+      }
+    };
+    const from = uptime();
+    return () => {
+      const now = uptime();
+      return from === null || now === null || now < from
+        ? Number.POSITIVE_INFINITY
+        : now - from;
+    };
+  };
+
 export const foundingClock: FoundingClock = Object.freeze({
-  stopwatch: () => {
-    // The monotonic clock stands still while the Machine sleeps, and the wall
-    // clock may be set back: whichever says more time went by.
-    const [wall, steady] = [Date.now(), performance.now()];
-    return () => Math.max(Date.now() - wall, performance.now() - steady);
-  },
+  stopwatch: uptimeStopwatch(),
   sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
   code: () => randomBytes(12).toString("hex"),
 });
@@ -73,9 +94,8 @@ export type FoundedRepository = Readonly<{
   /** The Member who founds it. */
   creator: string;
   page: string;
-  /** The branches it may have besides none: a data repository whose content
-   * an earlier run put in. */
-  continues?: string;
+  /** The branch the command pushes. */
+  branch: string;
 }>;
 
 export type FoundedState =
@@ -85,7 +105,8 @@ export type FoundedState =
   | Readonly<{
       kind: "ready";
       repository: GitHubRepository;
-      /** It has its content from an earlier run (`continues`). */
+      /** It has one commit on `branch` and nothing else, as an interrupted run
+       * leaves it. Whether it is that run's, only its content says. */
       filled: boolean;
     }>
   /** Another repository of that name, or one with other content. */
@@ -122,8 +143,15 @@ export async function foundedState(
     return { kind: "unavailable" };
   const names = branches.value.map((branch) => branch?.name);
   if (names.length === 0) return { kind: "ready", repository, filled: false };
-  if (target.continues !== undefined && names.join() === target.continues)
-    return { kind: "ready", repository, filled: true };
+  if (names.length === 1 && names[0] === target.branch) {
+    const commits = await github.read?.(
+      `repos/${fullName}/commits?sha=${target.branch}&per_page=2`,
+    );
+    if (commits?.kind !== "read" || !Array.isArray(commits.value))
+      return { kind: "unavailable" };
+    if (commits.value.length === 1)
+      return { kind: "ready", repository, filled: true };
+  }
   return { kind: "other", detail: `${fullName} already has content` };
 }
 
@@ -167,18 +195,21 @@ export async function awaitFounded(
 }
 
 /**
- * Puts content into the founded, empty `repository`: `insert` is called at
- * most once, with the milliseconds left of the 30 seconds since the question
- * the service answered. Everything read for the decision is read after it.
+ * Lets `insert` run once the service answered a question of this command and
+ * only the founder and the Owners reach the `founded` repository, still as it
+ * was. Everything read for the decision is read after the question. `inTime`
+ * says whether the 30 seconds since it are not over; `insert` asks it right
+ * before its push starts, and answers `not-started` when they are, so that
+ * the next question is asked.
  */
 export async function insertAllowed<T>(
   github: Reads & Pick<ContentGitHub, "write">,
   target: FoundedRepository,
-  repository: GitHubRepository,
+  founded: Extract<FoundedState, { kind: "ready" }>,
   clock: FoundingClock,
-  insert: (leftMs: number) => Promise<T>,
+  insert: (inTime: () => boolean) => Promise<T | "not-started">,
 ): Promise<Readonly<{ kind: "inserted"; value: T }> | FoundingStop> {
-  const { fullName } = repository;
+  const { fullName, databaseId } = founded.repository;
   const path = `repos/${fullName}/topics`;
   const topics = async (): Promise<string[] | null> => {
     const answer = await github.read?.(path);
@@ -235,8 +266,8 @@ export async function insertAllowed<T>(
       if (
         state.kind === "other" ||
         (state.kind === "ready" &&
-          (state.filled ||
-            state.repository.databaseId !== repository.databaseId))
+          (state.filled !== founded.filled ||
+            state.repository.databaseId !== databaseId))
       )
         return stopped(
           "repository-exists",
@@ -252,12 +283,9 @@ export async function insertAllowed<T>(
         await clock.sleep(lookMs);
         continue;
       }
-      const left = insertionLimitMs - since();
-      if (left <= 0) {
-        why = "every answer came later than 30 seconds after its question";
-        continue;
-      }
-      return { kind: "inserted", value: await insert(left) };
+      const value = await insert(() => since() < insertionLimitMs);
+      if (value !== "not-started") return { kind: "inserted", value };
+      why = "every answer came later than 30 seconds after its question";
     }
     return stopped(
       "insertion-not-allowed",

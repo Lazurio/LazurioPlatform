@@ -18827,17 +18827,20 @@ Owner, and a Member where the switch is `"private"`, create the repository thems
    writes a question with a random code into the repository's topics
    (`lazurio-ask-<code>`). The service checks who can get in only after it read the
    question, and answers with the same code (`lazurio-checked-<code>`). The command then
-   reads the repository, its branches and its people again, and begins to insert only
-   within 30 seconds of its question by its own clock, a Machine's sleep included. Any
-   later answer is worth nothing and it asks with a new code. An init of the data, whose
-   push is inside it, is killed at that limit.
+   reads the repository, its branches and its people again, and starts its push only
+   within 30 seconds of its question. It asks for the time right before the process
+   starts, by how long the Machine has been up (`/proc/uptime`), which counts its sleep and
+   which nobody sets; where the system does not say it, nothing goes in. Any later answer
+   is worth nothing and it asks with a new code. What is pushed is complete here before the
+   question: `repository-db init` bootstraps the data into a bare repository beside them.
 4. **What the command cannot see** the service checks: GitHub names a repository's Teams,
    invitations, deploy keys and the installed Apps to its admins only. The people of a
    Team are in the list the command reads.
 5. **Order and interruption.** The data go in first, then `main`, and only then is the
    module placed. So a run that stopped left nothing in the Folder, and the same command
-   with the same plan goes on: it mounts data that are already there without putting
-   anything in, and never pushes into a source that has content.
+   with the same plan goes on. Of a repository that has content it takes only a single
+   commit that holds exactly what the run would push itself, and only after a new question
+   and the same check of who can get in. Any other content is refused, never pushed over.
 6. **Not done here.** Apps and the generated instructions still prepare a request, and the
    Organization's list still does not name the module (point 4 of the addendum of
    2026-12-30).
@@ -18847,15 +18850,21 @@ Owner, and a Member where the switch is `"private"`, create the repository thems
 | Trust the overview's finished founding | An App installed a moment later would read the content; rejected for a check after the command's own question |
 | A time in the answer, compared with the command's clock | Two clocks, and it says nothing of the delay after it; rejected for the command measuring all of it |
 | An endpoint of the overview the command calls | The command would need the person's session there; topics need only the right they have |
+| Kill an init that pushes the data itself at the limit | A timer stands still while the Machine sleeps, and the child may wake first; rejected for a push of the command's own |
+| Record here which run put the data in | Another Environment would not know it, and a record proves nothing of the content; rejected for comparing the content |
 | Place first, push after, as with Teams | A stop would leave a module here with no safe way to push it by hand; rejected |
 
 **Verification.** `tests/organization-module-create.test.ts`, "a private module": waiting
-for the person; a late answer and a Machine that slept, each followed by a new question;
-another person with access, an incomplete list, a repository made by hand, content that
-came meanwhile; the data first, and a stopped run finished by the next one. Live in the
-sample Organization on 2027-01-02 on one empty repository founded earlier by the trial
-App, with the switch and the service's answers played by a script: an answer after 32
-seconds put nothing in, the next one did. Not run: the overview's real page and service.
+for the person; a late answer, a Machine that slept and a delay right before either push,
+each followed by a new question; a sleep with the wall clock set back; another person with
+access, an incomplete list, a repository made by hand, content that came meanwhile; the
+data first, a run stopped after each push finished by the next one, and other content or
+wider access refused there. `tests/content-git-maintenance.test.ts`: nothing is awaited
+between the time and the start of the push. Live in the sample Organization on 2027-01-02,
+on the first revision and one empty repository founded earlier by the trial App, with the
+switch and the service's answers played by a script: an answer after 32 seconds put
+nothing in, the next one did. The released repository-db was run against a local remote.
+Not run: the overview's real page and service, and data on GitHub.
 
 ## F53 — Every Environment owns its vault: its own organization in the network's Vaultwarden, created by its technical account
 

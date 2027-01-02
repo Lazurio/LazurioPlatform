@@ -585,8 +585,9 @@ export async function planOrganizationModule(
 }
 
 /** The repositories the Organization's overview founds for the Member, with
- * their pages. Each is absent, or founded there and still empty, or the
- * plan's own data an earlier run put in; any other is never taken over. */
+ * their pages. Each is absent, or founded there and still empty, or holds one
+ * commit, which the run compares with its own; any other is never taken
+ * over. */
 async function planService(
   organization: string,
   github: string,
@@ -606,9 +607,7 @@ async function planService(
         : organizationModuleDescription,
       data,
     }),
-    ...(data && planned.data !== null
-      ? { continues: planned.data.branch }
-      : {}),
+    branch: data && planned.data !== null ? planned.data.branch : "main",
   });
   const source = target(slug, false);
   const data =
@@ -625,7 +624,7 @@ async function planService(
       throw new ModuleCreateRefusal(
         each === data ? "data-repository-exists" : "repository-exists",
         `GitHub already has ${each.owner}/${each.name}, and ${state.detail}; an existing repository is never taken over.`,
-        `If ${creator} founded this module before and the command was interrupted after it put the content in, clone it into the Organization root's workspace/${slug}${data === null ? "" : ` and mount its data as its db/ with repository-db init`}. Otherwise ask the user for another name of the module (its slug).`,
+        `If it is a module ${creator} founded before, clone it into the Organization root's workspace/${slug}${data === null ? "" : ` and mount its data as its db/ with repository-db init`}. Otherwise ask the user for another name of the module (its slug).`,
       );
   }
   return Object.freeze({ source, data });

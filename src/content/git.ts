@@ -95,6 +95,32 @@ export type ContentGit = Readonly<{
     /** `main` unless named. */
     branch?: string,
   ): Promise<Readonly<{ ok: true }> | Readonly<{ ok: false; detail: string }>>;
+  /** The first half of `push` alone. */
+  addOrigin(
+    directory: string,
+    url: string,
+  ): Promise<Readonly<{ ok: true }> | Readonly<{ ok: false; detail: string }>>;
+  /** The second half of `push`: `branch` to the `origin` there is. `mayStart`
+   * is asked with nothing awaited between its answer and the start of Git;
+   * `not-started` when it refuses. */
+  pushOrigin(
+    directory: string,
+    remote: Readonly<{ credentialHelper?: string | undefined }>,
+    branch: string,
+    mayStart: () => boolean,
+  ): Promise<
+    | Readonly<{ ok: true }>
+    | Readonly<{ ok: false; detail: string }>
+    | "not-started"
+  >;
+  /** Puts `branch` of `origin` in the place of the local one, but only when
+   * it is a single commit that holds exactly what the local one holds.
+   * `different` leaves the checkout as it was. */
+  adoptOrigin(
+    directory: string,
+    remote: Readonly<{ credentialHelper?: string | undefined }>,
+    branch: string,
+  ): Promise<"adopted" | "different" | "unavailable">;
   /** Whether a present checkout is a partial clone: a promisor remote or
    * `extensions.partialClone` in its configuration. Git fetches a missing
    * object of such a checkout implicitly, through the remote's configured
@@ -417,13 +443,32 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     }
   };
   // One write of the operator's git; its last error line when it fails.
-  const write = async (
+  // `mayStart` is asked right before the process starts.
+  async function write(
+    directory: string,
+    args: readonly string[],
+    timeoutMs?: number,
+  ): Promise<Readonly<{ ok: true }> | Readonly<{ ok: false; detail: string }>>;
+  async function write(
+    directory: string,
+    args: readonly string[],
+    timeoutMs: number,
+    mayStart: () => boolean,
+  ): Promise<
+    | Readonly<{ ok: true }>
+    | Readonly<{ ok: false; detail: string }>
+    | "not-started"
+  >;
+  async function write(
     directory: string,
     args: readonly string[],
     timeoutMs = inspectTimeoutMs,
+    mayStart: () => boolean = () => true,
   ): Promise<
-    Readonly<{ ok: true }> | Readonly<{ ok: false; detail: string }>
-  > => {
+    | Readonly<{ ok: true }>
+    | Readonly<{ ok: false; detail: string }>
+    | "not-started"
+  > {
     // The subcommand, after any `-c <setting>`.
     const command = args.find(
       (arg, index) => !arg.startsWith("-") && args[index - 1] !== "-c",
@@ -432,6 +477,9 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     if (executable === undefined || !environment.home)
       return { ok: false, detail: "git is not on this account's PATH" };
     try {
+      const environmentNow = env();
+      // Nothing is awaited from here to the start of the process.
+      if (!mayStart()) return "not-started";
       const result = await environment.run(
         // Never Git's background maintenance after one of these one-shot
         // writes: `git commit` ends by starting `git maintenance run --auto
@@ -442,7 +490,7 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
         // use later still gets it.
         [executable, "-C", directory, "-c", "maintenance.auto=false", ...args],
         timeoutMs,
-        env(),
+        environmentNow,
       );
       if (result === "timeout")
         return { ok: false, detail: `git ${command} timed out` };
@@ -459,7 +507,18 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     } catch {
       return { ok: false, detail: `git ${command} could not run` };
     }
-  };
+  }
+  const pushArguments = (
+    remote: Readonly<{ credentialHelper?: string | undefined }>,
+    branch: string,
+  ) => [
+    ...helperOf(remote.credentialHelper),
+    "push",
+    "--quiet",
+    "--set-upstream",
+    "origin",
+    branch,
+  ];
   // ---- synchronization of a present checkout (docs/content-sync.md) ----
   // Never interactive: no terminal or askpass prompt, and SSH in batch mode,
   // with the operator's own SSH command where one is configured. Never a
@@ -1028,18 +1087,41 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
         remote.url,
       ]);
       if (!added.ok) return added;
-      return write(
+      return write(directory, pushArguments(remote, branch), cloneTimeoutMs);
+    },
+    addOrigin: (directory, url) =>
+      write(directory, ["remote", "add", "origin", url]),
+    pushOrigin: (directory, remote, branch, mayStart) =>
+      write(directory, pushArguments(remote, branch), cloneTimeoutMs, mayStart),
+    async adoptOrigin(directory, remote, branch) {
+      const tracking = `refs/remotes/origin/${branch}`;
+      const fetched = await write(
         directory,
         [
           ...helperOf(remote.credentialHelper),
-          "push",
+          "fetch",
           "--quiet",
-          "--set-upstream",
+          "--no-tags",
           "origin",
-          branch,
+          `+refs/heads/${branch}:${tracking}`,
         ],
         cloneTimeoutMs,
       );
+      if (!fetched.ok) return "unavailable";
+      const [commits, theirs, mine] = await Promise.all([
+        read(directory, ["rev-list", "--count", tracking]),
+        read(directory, ["rev-parse", "--verify", `${tracking}^{tree}`]),
+        read(directory, ["rev-parse", "--verify", "HEAD^{tree}"]),
+      ]);
+      if (commits === null || theirs === null || mine === null)
+        return "unavailable";
+      if (commits !== "1" || theirs !== mine) return "different";
+      for (const args of [
+        ["reset", "--quiet", "--soft", tracking],
+        ["branch", "--quiet", `--set-upstream-to=origin/${branch}`, branch],
+      ])
+        if (!(await write(directory, args)).ok) return "unavailable";
+      return "adopted";
     },
   });
 }

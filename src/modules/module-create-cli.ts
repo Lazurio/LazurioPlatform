@@ -112,10 +112,11 @@ module create <Organization>/<module> --stack <stack> (--teams <team,team> | --p
   the Organization's overview founds the repositories for its Members: the
   report names a page for each (founding), and the run creates nothing on
   GitHub. It waits, at most 10 minutes for each step, for the user to found
-  the repository there (founding-not-finished), then puts content in only
+  the repository there (founding-not-finished), then starts its push only
   within 30 seconds of its own question that the overview answered after
   checking who can get in (insertion-not-allowed, access-too-wide,
-  repository-exists; with data- in front for the data repository). Run it in
+  repository-exists, push-failed; with data- in front for the data
+  repository). Run it in
   the background. A run that stopped placed nothing; the same command goes on. The Organization's list
   does not name such a module yet (declaration-pending, exit status 1): it
   would show it as the default Team's.
@@ -376,6 +377,7 @@ export function processModuleInstall(
 }
 
 const dataInitTimeoutMs = 5 * 60_000;
+const gitStepTimeoutMs = 10_000;
 
 /** `repository-db init` by the engine the module's app installed
  * (`node_modules/@lazurio/repository-db`, the one released tag its
@@ -428,7 +430,29 @@ export function processDataInit(
       GIT_TERMINAL_PROMPT: "0",
     };
     if (host.tmpdir) environment.TMPDIR = host.tmpdir;
+    const { staging, mount } = request;
+    const git = async (...args: string[]): Promise<boolean> => {
+      const executable = await resolveOnPath("git", environment.PATH);
+      if (executable === undefined) return false;
+      const result = await run(
+        [executable, ...args],
+        gitStepTimeoutMs,
+        environment,
+      );
+      return result !== "timeout" && result.exitCode === 0;
+    };
     try {
+      // The init takes a mount that is there and empty, and pushes what it
+      // bootstraps to its `origin`: here to `staging`, until it is done.
+      if (staging !== undefined)
+        for (const args of [
+          ["init", "--quiet", "--bare", staging],
+          ["init", "--quiet", mount],
+          ["-C", mount, "remote", "add", "origin", request.remote],
+          ["-C", mount, "config", "remote.origin.pushurl", staging],
+        ])
+          if (!(await git(...args)))
+            return { ok: false, detail: "git could not prepare the mount" };
       const result = await run(
         [
           bun,
@@ -447,18 +471,18 @@ export function processDataInit(
           "--schema-version",
           request.schemaVersion,
         ],
-        Math.min(dataInitTimeoutMs, request.limitMs ?? dataInitTimeoutMs),
+        dataInitTimeoutMs,
         environment,
       );
       if (result === "timeout")
-        return {
-          ok: false,
-          detail:
-            request.limitMs === undefined
-              ? "it did not end within 5 minutes"
-              : "it did not end within 30 seconds of the question the overview answered",
-        };
-      if (result.exitCode === 0) return { ok: true };
+        return { ok: false, detail: "it did not end within 5 minutes" };
+      if (result.exitCode === 0)
+        return staging === undefined ||
+          (await git(
+            ...["-C", mount, "config", "--unset", "remote.origin.pushurl"],
+          ))
+          ? { ok: true }
+          : { ok: false, detail: "git could not finish the mount" };
       const last = `${result.stderr}${result.stdout}`
         .trim()
         .split("\n")
