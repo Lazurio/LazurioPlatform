@@ -17,17 +17,22 @@ export const memberApplicationsKey = "member_applications";
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 
-/** Whether `declaration`, the root's `lazurio.organization.json`, turns
- * founding by Members on: exactly `"private"`. Anything else, a value of a
- * later release too, leaves it off. */
-function membersFoundPrivately(declaration: unknown): boolean {
+/** How a Member founds a private Application: `private`, with their own
+ * right to create repositories; `service`, in the Organization's overview,
+ * whose service creates them (`module-create-service.ts`). */
+export type MemberFounding = "private" | "service";
+
+/** What `declaration`, the root's `lazurio.organization.json`, turns on for
+ * Members. Anything else, a value of a later release too, leaves it off. */
+function memberFounding(declaration: unknown): MemberFounding | false {
   if (!isRecord(declaration) || !isRecord(declaration.governance)) return false;
-  return declaration.governance[memberApplicationsKey] === "private";
+  const value = declaration.governance[memberApplicationsKey];
+  return value === "private" || value === "service" ? value : false;
 }
 
 /**
- * Whether `organization` lets its Members found private Applications, by its
- * root on GitHub. Which repository that root is cannot come from the person
+ * Whether and how `organization` lets its Members found private Applications,
+ * by its root on GitHub. Which repository that root is cannot come from the person
  * asking: neither from their checkout nor from one repository's own word,
  * since a Member who may create repositories could make one that declares
  * itself the root. So the root is the only one among all of the
@@ -48,7 +53,7 @@ export async function membersMayFound(
   >,
   organization: string,
   expected: string,
-): Promise<boolean | "unavailable"> {
+): Promise<MemberFounding | false | "unavailable"> {
   const root = await scanPublishedRoots(github, organization, {
     selected: expected,
     previous: null,
@@ -65,14 +70,13 @@ export async function membersMayFound(
     return "unavailable";
   if (live.kind !== "observed") return false;
   const { permission } = live.repository;
-  return (
-    permission !== null &&
+  return permission !== null &&
     permission !== "admin" &&
     root.ids !== undefined &&
     matchesIds(root.ids, live.repository) &&
-    declared.kind === "file" &&
-    membersFoundPrivately(declared.value)
-  );
+    declared.kind === "file"
+    ? memberFounding(declared.value)
+    : false;
 }
 
 export type CreatorAccess =
@@ -98,13 +102,16 @@ const names = (value: unknown, key: "login" | "slug"): string[] | null => {
  * collaborators). `creator-only` needs the whole proof: no Team, nobody
  * besides `creator` and the Owners, and all of them listed, since an Owner
  * always reaches the repository and a list without one is not the whole
- * list. GitHub Apps are in none of these lists.
+ * list. GitHub Apps are in none of these lists. GitHub names the Teams only to
+ * an admin of the repository: with `teams: false`, for a founder the
+ * overview's service let in, they are not asked, and only their people count.
  */
 export async function creatorAccess(
   github: Pick<ContentGitHub, "read" | "owners">,
   fullName: string,
   organization: string,
   creator: string,
+  options: Readonly<{ teams: boolean }> = { teams: true },
 ): Promise<CreatorAccess> {
   const unverified = (detail: string): CreatorAccess => ({
     kind: "unverified",
@@ -116,7 +123,9 @@ export async function creatorAccess(
     github.read(
       `repos/${fullName}/collaborators?affiliation=all&per_page=${page}`,
     ),
-    github.read(`repos/${fullName}/teams?per_page=${page}`),
+    options.teams
+      ? github.read(`repos/${fullName}/teams?per_page=${page}`)
+      : ({ kind: "read", value: [] } as const),
     github.owners(organization),
   ]);
   if (owners === "unavailable" || owners.length === 0)

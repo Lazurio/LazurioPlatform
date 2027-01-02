@@ -92,6 +92,7 @@ export type ModuleCreateHost = Readonly<{
     | "declaration"
     | "organizationRepositories"
     | "declarationSnapshot"
+    | "read"
   >;
   git: Pick<ContentGit, "worktree" | "ignored">;
   /** Test seam: the embedded templates by default. */
@@ -122,7 +123,8 @@ export type ModuleCreateReport = {
     stack: string | null;
     display_name: string | null;
   };
-  /** The repository the run creates; private, never adopted. */
+  /** The repository the run creates; private, never adopted. `create` is
+   * false where the Organization's overview founds it (`founding`). */
   repository: { full_name: string; private: true; create: boolean } | null;
   /** An Organization's module: the Organization, by its slug, its GitHub
    * login and its directory under `organizations/`. */
@@ -133,6 +135,10 @@ export type ModuleCreateReport = {
   /** With `--private` only: the repository is for its creator and the
    * Organization's Owners, and the slot is not declared by the run. */
   access?: "creator";
+  /** With `--private` of a Member whose Organization founds such modules in
+   * its overview: the page where the person founds each repository, in the
+   * order the run waits for them. */
+  founding?: { repository: string; page: string }[];
   /** With `--data`: the module's data repository the run creates (private,
    * never adopted), its slot, its mount and the engine the app depends on. */
   data: {
@@ -538,6 +544,8 @@ export function planDigest(
     organization?: Readonly<{ slug: string; github: string }>;
     /** An Organization's module of its creator alone (`--private`). */
     access?: "creator";
+    /** Its repositories are founded in the Organization's overview. */
+    service?: true;
     grants?: readonly Readonly<{
       team: string;
       github: string;
@@ -573,6 +581,7 @@ export function planDigest(
           organization: input.organization,
           grants: input.grants ?? [],
           ...(input.access === undefined ? {} : { access: input.access }),
+          ...(input.service === undefined ? {} : { service: true }),
         }),
     ...(input.founding === undefined ? {} : { founding: input.founding }),
     repository: input.repository,
@@ -657,11 +666,15 @@ export async function planData(
   owner: string,
   moduleRoot: string,
   github: Pick<ContentGitHub, "repository">,
+  // The overview founds it, and the caller read its state already.
+  founded = false,
 ): Promise<void> {
   const data = planned.data;
   if (data === null) return;
   const fullName = `${owner}/${data.repository}`;
-  const existing = await github.repository(owner, data.repository);
+  const existing = founded
+    ? ({ kind: "missing" } as const)
+    : await github.repository(owner, data.repository);
   if (existing.kind === "observed")
     throw new ModuleCreateRefusal(
       "data-repository-exists",
@@ -675,7 +688,7 @@ export async function planData(
       "GitHub did not answer; run the command again in a moment.",
     );
   report.data = {
-    repository: { full_name: fullName, private: true, create: true },
+    repository: { full_name: fullName, private: true, create: !founded },
     slot: data.slot,
     mount: join(moduleRoot, data.mount),
     branch: data.branch,

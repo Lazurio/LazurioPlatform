@@ -404,6 +404,45 @@ test("the data init runs the app's own engine with the operator's Bun and the en
   ])
     expect(env).toContain(line);
   expect(env).not.toContain("must-not-pass");
+  // Prepared only here: what the engine pushes to `origin` lands beside the
+  // mount, which still names the real remote.
+  await writeFile(
+    bun,
+    `#!/bin/sh
+set -e
+cd '${join(parent, "ledger", "db")}'
+git checkout -q -B v3
+git -c user.name=Fixture -c user.email=fixture@example.invalid commit -q --allow-empty -m bootstrap
+git push -q --set-upstream origin v3
+`,
+  );
+  const staging = join(parent, "ledger-staging.git");
+  const mount = join(parent, "ledger", "db");
+  const remote = "git@github.com:Acme/ledger-data.git";
+  expect(
+    await init({
+      app,
+      name: "ledger",
+      remote,
+      branch: "v3",
+      mount,
+      schemaName: "ledger-data",
+      schemaVersion: "0.1.0",
+      staging,
+    }),
+  ).toEqual({ ok: true });
+  const git = (...args: string[]) =>
+    Bun.spawnSync(["git", ...args])
+      .stdout.toString()
+      .trim();
+  expect(git("-C", staging, "rev-parse", "v3")).toBe(
+    git("-C", mount, "rev-parse", "HEAD"),
+  );
+  expect(git("-C", mount, "remote", "get-url", "origin")).toBe(remote);
+  expect(git("-C", mount, "remote", "get-url", "--push", "origin")).toBe(
+    remote,
+  );
+  await rm(join(parent, "ledger"), { recursive: true });
   // Without the engine (the install did not finish), nothing runs.
   await rm(engine);
   expect(

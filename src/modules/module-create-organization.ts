@@ -29,7 +29,12 @@ import {
   planDigest,
   type TaskWorktree,
 } from "./module-create";
-import { membersMayFound } from "./module-create-private";
+import { type MemberFounding, membersMayFound } from "./module-create-private";
+import {
+  type FoundedRepository,
+  foundedState,
+  foundingPage,
+} from "./module-create-service";
 import {
   declareOrganizationSlots,
   type OrganizationDocumentTexts,
@@ -64,8 +69,9 @@ import { moduleTemplates } from "./scaffold-templates";
 // "Member creation"; Lazurio/LazurioPlatform#675): no Teams, and the run
 // verifies who reaches the repository before it pushes. An active Member may
 // do it too where the root's `main` on GitHub says so
-// (`membersMayFound`) and GitHub lets them create the repository. Its
-// slot is not declared: every reader takes a slot without Teams for the
+// (`membersMayFound`) and GitHub lets them create the repository, or where
+// it says that the Organization's overview founds the repositories for them
+// (`module-create-service.ts`): then the command creates none. Its slot is not declared: every reader takes a slot without Teams for the
 // default Team's, so the report says the declaration is still missing.
 //
 // An Organization's root-level application slot (`rootApplicationPaths`:
@@ -129,6 +135,13 @@ export type PlannedOrganizationModule = Readonly<{
   /** With `--private`: the creator's GitHub login, whose module alone it is
    * and beside whom only the Organization's Owners may reach it. */
   creator: string | null;
+  /** With `creator`, where the Organization's overview founds the module's
+   * repositories for its Members: each of them, and its page. Null where the
+   * run creates them itself. */
+  service: Readonly<{
+    source: FoundedRepository;
+    data: FoundedRepository | null;
+  }> | null;
   /** A declared root-level application slot the module founds (#1436): the
    * slot as the run declares it, and its data slot's with `--data`; null for
    * a workspace module. */
@@ -145,6 +158,10 @@ export type Founding = Readonly<{
 type Data = Readonly<Record<string, unknown>>;
 const isRecord = (value: unknown): value is Data =>
   !!value && typeof value === "object" && !Array.isArray(value);
+
+/** The descriptions of the repositories of an Organization's module. */
+export const organizationModuleDescription = "Modul Lazuria.";
+export const dataRepositoryDescription = "Data Modulu Lazuria (repository-db).";
 
 /** The plan of an Organization's module (see the module comment). Throws a
  * refusal with its code. */
@@ -264,10 +281,12 @@ export async function planOrganizationModule(
       "GitHub did not answer; run the command again in a moment.",
     );
   const active = membership.kind === "member" && membership.state === "active";
-  if (
-    !(active && membership.role === "admin") &&
-    !(active && creatorOnly && (await memberAdmitted(root, github, host)))
-  )
+  const owner = active && membership.role === "admin";
+  const member =
+    active && !owner && creatorOnly
+      ? await memberAdmitted(root, github, host)
+      : false;
+  if (!owner && member === false)
     throw new ModuleCreateRefusal(
       "organization-owner-required",
       `${viewer.viewer.login}, as whom gh is signed in here, is no active Owner of ${github}: the command requires GitHub ownership.`,
@@ -449,7 +468,21 @@ export async function planOrganizationModule(
 
   // 7. The repository `<login>/<slug>`: never one that exists.
   const fullName = `${github}/${slug}`;
-  const existing = await host.github.repository(github, slug);
+  const service =
+    member === "service"
+      ? await planService(
+          entry.organization,
+          github,
+          slug,
+          planned,
+          viewer.viewer.login,
+          host,
+        )
+      : null;
+  const existing =
+    service === null
+      ? await host.github.repository(github, slug)
+      : ({ kind: "missing" } as const);
   if (existing.kind === "observed")
     throw new ModuleCreateRefusal(
       "repository-exists",
@@ -462,14 +495,33 @@ export async function planOrganizationModule(
       `GitHub did not answer whether ${fullName} exists.`,
       "GitHub did not answer; run the command again in a moment.",
     );
-  await planData(report, planned, github, moduleRoot, host.github);
+  await planData(
+    report,
+    planned,
+    github,
+    moduleRoot,
+    host.github,
+    service !== null,
+  );
   if (report.data !== null && founding?.data) report.data.slot = founding.data;
 
   const resolvedPool = pool as PortPool;
   report.status = "actionable";
   report.reason = "scaffold_planned";
   report.module.display_name = planned.displayName;
-  report.repository = { full_name: fullName, private: true, create: true };
+  report.repository = {
+    full_name: fullName,
+    private: true,
+    create: service === null,
+  };
+  if (service !== null)
+    report.founding = [
+      service.source,
+      ...(service.data === null ? [] : [service.data]),
+    ].map(({ owner, name, page }) => ({
+      repository: `${owner}/${name}`,
+      page,
+    }));
   report.teams = grants.map((grant) => ({
     slug: grant.team,
     github_slug: grant.github,
@@ -487,10 +539,11 @@ export async function planOrganizationModule(
   report.warnings.push(...planned.warnings);
   if (creatorOnly) {
     report.access = "creator";
-    report.warnings.push(
-      `GitHub makes ${viewer.viewer.login} an admin of the repository. Sharing it or making it public there is a decision of its own, which this plan does not contain.`,
-      `GitHub Apps that ${github} installed on all its repositories reach this one too, and GitHub does not list them to a Member.`,
-    );
+    if (service === null)
+      report.warnings.push(
+        `GitHub makes ${viewer.viewer.login} an admin of the repository. Sharing it or making it public there is a decision of its own, which this plan does not contain.`,
+        `GitHub Apps that ${github} installed on all its repositories reach this one too, and GitHub does not list them to a Member.`,
+      );
   }
   report.manifest = {
     path: manifestPath,
@@ -505,6 +558,7 @@ export async function planOrganizationModule(
     organization: { slug: entry.organization, github },
     grants,
     ...(creatorOnly ? { access: "creator" as const } : {}),
+    ...(service === null ? {} : { service: true as const }),
     ...(founding === null ? {} : { founding }),
   });
   return Object.freeze({
@@ -525,18 +579,65 @@ export async function planOrganizationModule(
     moduleRoot,
     grants: Object.freeze(grants),
     creator: creatorOnly ? viewer.viewer.login : null,
+    service,
     founding,
   });
 }
 
-/** Whether the Organization lets its Members found private modules
+/** The repositories the Organization's overview founds for the Member, with
+ * their pages. Each is absent, or founded there and still empty, or holds one
+ * commit, which the run compares with its own; any other is never taken
+ * over. */
+async function planService(
+  organization: string,
+  github: string,
+  slug: string,
+  planned: ModuleScaffoldPlan,
+  creator: string,
+  host: ModuleCreateHost,
+): Promise<NonNullable<PlannedOrganizationModule["service"]>> {
+  const target = (name: string, data: boolean): FoundedRepository => ({
+    owner: github,
+    name,
+    creator,
+    page: foundingPage(organization, {
+      name,
+      description: data
+        ? dataRepositoryDescription
+        : organizationModuleDescription,
+      data,
+    }),
+    branch: data && planned.data !== null ? planned.data.branch : "main",
+  });
+  const source = target(slug, false);
+  const data =
+    planned.data === null ? null : target(planned.data.repository, true);
+  for (const each of data === null ? [source] : [source, data]) {
+    const state = await foundedState(host.github, each);
+    if (state.kind === "unavailable")
+      throw new ModuleCreateRefusal(
+        "github-unavailable",
+        `GitHub did not answer about ${each.owner}/${each.name}.`,
+        "GitHub did not answer; run the command again in a moment.",
+      );
+    if (state.kind === "other")
+      throw new ModuleCreateRefusal(
+        each === data ? "data-repository-exists" : "repository-exists",
+        `GitHub already has ${each.owner}/${each.name}, and ${state.detail}; an existing repository is never taken over.`,
+        `If it is a module ${creator} founded before, clone it into the Organization root's workspace/${slug}${data === null ? "" : ` and mount its data as its db/ with repository-db init`}. Otherwise ask the user for another name of the module (its slug).`,
+      );
+  }
+  return Object.freeze({ source, data });
+}
+
+/** Whether and how the Organization lets its Members found private modules
  * (`membersMayFound`). The checkout's own locator only says which repository
  * to expect among the published roots; it decides nothing. */
 async function memberAdmitted(
   root: string,
   organization: string,
   host: ModuleCreateHost,
-): Promise<boolean> {
+): Promise<MemberFounding | false> {
   const { root_repository: declared } = JSON.parse(
     (await readOrganizationDocumentTexts(root)).canonical,
   ) as { root_repository?: { locator?: unknown } | null };
@@ -745,6 +846,12 @@ export function organizationDryRunSteps(
   const steps: string[] = [];
   const worktree = module.worktree?.linked ? module.worktree.path : null;
   const { root } = module.organization;
+  if (module.service !== null)
+    return [
+      `Show the user this plan in the thread: the private repository ${report.repository?.full_name} of the Organization${report.data === null ? "" : ` and its data in ${report.data.repository.full_name}`}, reached only by ${module.creator}, the Organization's Owners and the GitHub Apps they confirmed, the stack ${module.plan.stack}, the files and the port ${module.plan.lease?.port ?? "(none, no app)"}, and that the Organization's list will not show it yet. Go on only after they confirm it.`,
+      `Then start, in the background, because it waits for the user: ${confirmCommand(request, report.plan as string)}`,
+      `While it runs, give the user ${report.founding?.length === 1 ? "this page" : "these pages, to go through in this order"}: ${report.founding?.map(({ page }) => page).join(" then ")}. There they sign in themselves and press Create; each page then checks who can get in and lets the command put the content in. Never press it for them.`,
+    ];
   if (module.creator !== null)
     return [
       `Show the user this plan in the thread: the private repository ${report.repository?.full_name} of the Organization${report.data === null ? "" : ` and its data in ${report.data.repository.full_name}`}, reached only by ${module.creator} and the Organization's Owners, the stack ${module.plan.stack}, the files and the port ${module.plan.lease?.port ?? "(none, no app)"}, and that the Organization's list will not show it yet. Create it only after they confirm it.`,

@@ -72,3 +72,45 @@ test("a commit and a push of Lazurio start no background maintenance", async () 
     await rm(root, { recursive: true, force: true });
   }
 }, 30_000);
+
+test("a push that may start only in time is asked with nothing awaited before it starts", async () => {
+  const { root, home, git: plain } = await scratch();
+  try {
+    const checkout = join(root, "checkout");
+    await mkdir(checkout);
+    await writeFile(join(checkout, "README.md"), "x\n");
+    await plain.commitAll(checkout, "First", identity);
+    const remote = join(root, "remote.git");
+    spawnSync("git", ["init", "--quiet", "--bare", remote]);
+    expect(await plain.addOrigin(checkout, remote)).toEqual({ ok: true });
+    // True only until whatever is awaited after the question goes on.
+    let asked = false;
+    const started: boolean[] = [];
+    const git = processContentGit({
+      path: process.env.PATH,
+      home,
+      env: {},
+      run: (command, ...rest) => {
+        if (command.includes("push")) started.push(asked);
+        return runTool(command, ...rest);
+      },
+    });
+    const ask = (answer: boolean) => () => {
+      asked = true;
+      queueMicrotask(() => {
+        asked = false;
+      });
+      return answer;
+    };
+    expect(await git.pushOrigin(checkout, {}, "main", ask(false))).toBe(
+      "not-started",
+    );
+    expect(started).toEqual([]);
+    expect(await git.pushOrigin(checkout, {}, "main", ask(true))).toEqual({
+      ok: true,
+    });
+    expect(started).toEqual([true]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 30_000);

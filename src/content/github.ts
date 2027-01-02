@@ -115,7 +115,9 @@ export type ContentGitHub = Readonly<{
    * access check of a private module (`module-create-private.ts`) use it. */
   read?(path: string): Promise<ReadAnswer>;
   /** One write of a REST path that has no operation of its own here. The
-   * caller reads back what it wrote. Only `lazurio organization create`. */
+   * caller reads back what it wrote. Only `lazurio organization create` and
+   * the question of a private module founded in the overview
+   * (`module-create-service.ts`). */
   write?(
     method: "POST" | "PATCH" | "PUT" | "DELETE",
     path: string,

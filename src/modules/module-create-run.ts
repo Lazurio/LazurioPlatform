@@ -32,11 +32,21 @@ import {
   refusedReport,
 } from "./module-create";
 import {
+  dataRepositoryDescription,
+  organizationModuleDescription,
   organizationTaskWorktrees,
   type PlannedOrganizationModule,
   readOrganizationDocumentTexts,
 } from "./module-create-organization";
 import { type CreatorAccess, creatorAccess } from "./module-create-private";
+import {
+  awaitFounded,
+  type FoundedRepository,
+  type FoundedState,
+  type FoundingClock,
+  foundingClock,
+  insertAllowed,
+} from "./module-create-service";
 import {
   declareOrganizationSlots,
   type OrganizationDocumentTexts,
@@ -72,6 +82,11 @@ const appSegments = (plan: ModuleScaffoldPlan): string[] =>
 //            repository is its creator and the Organization's Owners
 //            (`creatorAccess`), or the run stops and nothing is placed or
 //            pushed; of its data repository the same before it gets data;
+//   Where the Organization's overview founds the repositories for its Members
+//   (`module-create-service.ts`), the run creates none: *create* waits for the
+//   person to found the module's there, *data* and *access* wait for the
+//   service's check and push the data and then `main`, all before *place*, so
+//   a run that stops leaves nothing here and can be started again;
 //   place    the no-replace rename into the Personalspace's (or the
 //            Organization root's) `workspace/<slug>`, or into the declared
 //            root-level application slot it founds (`mission-control`,
@@ -134,6 +149,9 @@ export type DataInitRequest = Readonly<{
   mount: string;
   schemaName: string;
   schemaVersion: string;
+  /** Bootstraps only here: a path for a bare repository that takes the push
+   * of the init in the place of `remote`, which the mount still names. */
+  staging?: string;
 }>;
 
 export type InstallAnswer =
@@ -156,9 +174,19 @@ export type ModuleCreateRunHost = ModuleCreateHost &
       | "organizationRepositories"
       | "declarationSnapshot"
       | "read"
+      | "write"
       | "owners"
     >;
-    git: Pick<ContentGit, "worktree" | "ignored" | "commitAll" | "push">;
+    git: Pick<
+      ContentGit,
+      | "worktree"
+      | "ignored"
+      | "commitAll"
+      | "push"
+      | "addOrigin"
+      | "pushOrigin"
+      | "adoptOrigin"
+    >;
     /** The directory of the per-Folder content locks. */
     lockDirectory: string;
     /** The app's lockfile from its declaration: `bun install` or `uv lock`
@@ -168,11 +196,12 @@ export type ModuleCreateRunHost = ModuleCreateHost &
      * its app installed: clones the empty data repository into `mount`,
      * bootstraps `branch`, pushes it and makes it the default branch. */
     initData: (request: DataInitRequest) => Promise<InstallAnswer>;
+    /** Test seam: the time and codes of the overview's check. */
+    clock?: FoundingClock;
   }>;
 
 /** The description of the repository the run creates. */
 export const personalModuleDescription = "Osobní Modul Lazuria.";
-export const organizationModuleDescription = "Modul Lazuria.";
 
 function stepper(onStep: (step: ModuleCreateStep) => void) {
   let current: ModuleCreateStepKey = "plan";
@@ -194,7 +223,8 @@ function stepper(onStep: (step: ModuleCreateStep) => void) {
   };
   return {
     current: () => current,
-    running: (key: ModuleCreateStepKey) => event(key, "running"),
+    running: (key: ModuleCreateStepKey, detail?: string) =>
+      event(key, "running", detail),
     done: (key: ModuleCreateStepKey, detail?: string) =>
       event(key, "done", detail),
     skipped: (key: ModuleCreateStepKey, detail?: string) =>
@@ -474,6 +504,25 @@ async function run(
         return { kind: "failed", code: "commit-failed" };
       }
       steps.done("commit", "main");
+      if (module.scope === "organization" && module.service !== null) {
+        const filled = await fillFounded(
+          module,
+          module.service,
+          checkout,
+          host,
+          steps,
+          (repository) => {
+            created = repository;
+          },
+        );
+        if (filled.kind === "ready") {
+          steps.running("place");
+          return filled;
+        }
+        exposure = filled.detail;
+        reported = true;
+        return { kind: "failed", code: filled.code };
+      }
       // create
       steps.running("create");
       const answer = await host.github.createRepository(
@@ -559,19 +608,23 @@ async function run(
   }
   steps.done("place", module.moduleRoot);
   const repository = published.value;
+  // Of a module founded in the overview both have their content already.
+  const founded = module.scope === "organization" && module.service !== null;
 
   // push
-  steps.running("push");
-  const remote = await host.github.remote(repository.fullName);
-  const pushed = await host.git.push(module.moduleRoot, remote);
-  if (pushed.ok) steps.done("push", `main to ${repository.fullName}`);
-  else {
-    issues.push({
-      code: "push-failed",
-      message: `The first commit was not pushed to ${repository.fullName}: ${pushed.detail}. The module is placed and committed.`,
-      action: `Push it: git -C '${module.moduleRoot}' push -u origin main (origin ${remote.url}; add it with git -C '${module.moduleRoot}' remote add origin ${remote.url} when it is missing).`,
-    });
-    steps.failed("push", "push-failed", pushed.detail);
+  if (!founded) {
+    steps.running("push");
+    const remote = await host.github.remote(repository.fullName);
+    const pushed = await host.git.push(module.moduleRoot, remote);
+    if (pushed.ok) steps.done("push", `main to ${repository.fullName}`);
+    else {
+      issues.push({
+        code: "push-failed",
+        message: `The first commit was not pushed to ${repository.fullName}: ${pushed.detail}. The module is placed and committed.`,
+        action: `Push it: git -C '${module.moduleRoot}' push -u origin main (origin ${remote.url}; add it with git -C '${module.moduleRoot}' remote add origin ${remote.url} when it is missing).`,
+      });
+      steps.failed("push", "push-failed", pushed.detail);
+    }
   }
 
   // grant
@@ -590,7 +643,9 @@ async function run(
   }
 
   // data
-  const data = await createData(report, module, target, host, steps);
+  const data = founded
+    ? { issues: [], declare: true }
+    : await createData(report, module, target, host, steps);
   issues.push(...data.issues);
 
   // declare: the module's slot, and its data's once the data repository is
@@ -647,7 +702,7 @@ async function run(
   report.repository = {
     full_name: repository.fullName,
     private: true,
-    create: true,
+    create: !founded,
   };
   report.issues.push(...issues);
   report.status = issues.length === 0 ? "completed" : "action_required";
@@ -664,6 +719,138 @@ async function run(
       : createdSteps(module, declared === null)),
   ];
   return report;
+}
+
+type Filled =
+  | Readonly<{ kind: "ready"; value: GitHubRepository }>
+  | Readonly<{ kind: "stopped"; code: string; detail: string }>;
+
+/**
+ * The content of a module founded in the Organization's overview, complete in
+ * `checkout` before anybody is asked, pushed before it is placed: first its
+ * data, then `main`. A run that stopped is finished by the next one. What it
+ * finds there it takes only when it is exactly what it would push itself, and
+ * only after the same check of who can get in as an insertion needs.
+ */
+async function fillFounded(
+  module: PlannedOrganizationModule,
+  service: NonNullable<PlannedOrganizationModule["service"]>,
+  checkout: string,
+  host: ModuleCreateRunHost,
+  steps: ReturnType<typeof stepper>,
+  founded: (repository: GitHubRepository) => void,
+): Promise<Filled> {
+  const clock = host.clock ?? foundingClock;
+  const { source } = service;
+  const stop = (
+    step: ModuleCreateStepKey,
+    code: string,
+    detail: string,
+  ): Filled => {
+    steps.failed(step, code, detail);
+    return { kind: "stopped", code, detail };
+  };
+  if (!Number.isFinite(clock.stopwatch()()))
+    return stop(
+      "create",
+      "clock-unavailable",
+      "This system does not say how long it runs (/proc/uptime), so the 30 seconds for putting content in cannot be kept",
+    );
+
+  const { data } = module.plan;
+  const mount = data === null ? "" : join(checkout, data.mount);
+  if (data !== null) {
+    steps.running("data", "prepared here first");
+    const prepared = await host.initData({
+      app: join(checkout, ...appSegments(module.plan)),
+      name: module.plan.module,
+      remote: data.slot.repository_db.url,
+      branch: data.branch,
+      mount,
+      schemaName: data.schemaName,
+      schemaVersion: data.schemaVersion,
+      staging: join(dirname(checkout), "data-staging.git"),
+    });
+    if (!prepared.ok) return stop("data", "data-init-failed", prepared.detail);
+  }
+
+  steps.running(
+    "create",
+    `waiting for the user to found the repository on ${source.page}`,
+  );
+  const ready = await awaitFounded(host.github, source, clock);
+  if (ready.kind === "stopped") return stop("create", ready.code, ready.detail);
+  founded(ready.repository);
+  steps.done(
+    "create",
+    `${ready.repository.fullName} (private), founded in the overview`,
+  );
+
+  /** Null once the content is in, or why it is not. */
+  const insert = async (
+    directory: string,
+    target: FoundedRepository,
+    from: Extract<FoundedState, { kind: "ready" }>,
+  ): Promise<Readonly<{ code: string; detail: string }> | null> => {
+    const { fullName } = from.repository;
+    const remote = await host.github.remote(fullName);
+    const inserted = await insertAllowed(
+      host.github,
+      target,
+      from,
+      clock,
+      async (inTime) =>
+        from.filled
+          ? host.git.adoptOrigin(directory, remote, target.branch)
+          : host.git.pushOrigin(directory, remote, target.branch, inTime),
+    );
+    if (inserted.kind === "stopped") return inserted;
+    const { value } = inserted;
+    if (value === "adopted") return null;
+    if (value === "different")
+      return {
+        code: "repository-exists",
+        detail: `${fullName} already has content, and not this plan's`,
+      };
+    if (value === "unavailable")
+      return {
+        code: "push-failed",
+        detail: `the content that is in ${fullName} could not be read`,
+      };
+    return value.ok ? null : { code: "push-failed", detail: value.detail };
+  };
+
+  if (data !== null && service.data !== null) {
+    steps.running(
+      "data",
+      `waiting for the user to found the data repository on ${service.data.page}`,
+    );
+    const empty = await awaitFounded(host.github, service.data, clock);
+    if (empty.kind === "stopped")
+      return stop("data", `data-${empty.code}`, empty.detail);
+    const refused = await insert(mount, service.data, empty);
+    if (refused !== null)
+      return stop("data", `data-${refused.code}`, refused.detail);
+    steps.done("data", `${empty.repository.fullName} (private)`);
+  }
+
+  steps.running(
+    "access",
+    `waiting for the user to allow the content on ${source.page}`,
+  );
+  const origin = await host.git.addOrigin(
+    checkout,
+    (await host.github.remote(ready.repository.fullName)).url,
+  );
+  if (!origin.ok) return stop("access", "push-failed", origin.detail);
+  const refused = await insert(checkout, source, ready);
+  if (refused !== null) return stop("access", refused.code, refused.detail);
+  steps.done(
+    "access",
+    `only ${source.creator}, the Organization's Owners and the GitHub Apps they confirmed`,
+  );
+  steps.done("push", `main to ${ready.repository.fullName}`);
+  return { kind: "ready", value: ready.repository };
 }
 
 const accessDetail = (
@@ -715,9 +902,6 @@ async function grantTeams(
   }
   return issues;
 }
-
-/** The description of a module's data repository. */
-export const dataRepositoryDescription = "Data Modulu Lazuria (repository-db).";
 
 /** The module's data (`--data`, step `data`): its empty private repository,
  * created and verified as the module's, granted to the module's Teams, then
@@ -957,7 +1141,9 @@ function stopped(
   module: PlannedModule,
   exposure: string,
 ): ModuleCreateReport {
+  const service = module.scope === "organization" ? module.service : null;
   const messages: Readonly<Record<string, [string, string]>> = {
+    ...(service === null ? {} : foundedStops(service, exposure)),
     "commit-failed": [
       "Git could not make the module's first commit; nothing was created.",
       "Set your Git identity (git config --global user.name and user.email), or sign in gh so the module is committed with your GitHub identity, and run the command again.",
@@ -990,7 +1176,9 @@ function stopped(
       `${module.moduleRoot} appeared while the module was being created; it was left untouched and nothing was placed.`,
       created === null
         ? "Choose another name, or work in the existing directory."
-        : `Delete the empty ${created.fullName} on GitHub, or choose another name.`,
+        : service !== null
+          ? "Move the directory away with the user, then run the same command with the same --confirm again, in the background."
+          : `Delete the empty ${created.fullName} on GitHub, or choose another name.`,
     ],
   };
   const [message, action] = messages[code] ?? [
@@ -1004,10 +1192,56 @@ function stopped(
     report.repository = {
       full_name: created.fullName,
       private: true,
-      create: true,
+      create: service === null,
     };
   }
   return report;
+}
+
+/** What a stop of a module founded in the overview says: nothing is placed
+ * here, and the same command goes on from what is there. */
+function foundedStops(
+  service: NonNullable<PlannedOrganizationModule["service"]>,
+  detail: string,
+): Record<string, [string, string]> {
+  const stops: Record<string, [string, string]> = {};
+  for (const [prefix, target] of [
+    ["", service.source],
+    ["data-", service.data],
+  ] as const) {
+    if (target === null) continue;
+    const name = `${target.owner}/${target.name}`;
+    const again = `Then run the same command with the same --confirm again, in the background, and give the user ${target.page}.`;
+    stops[`${prefix}founding-not-finished`] = [
+      `${detail}. Nothing went into it and nothing was placed.`,
+      `Ask the user what the page says; an Organization Owner settles what it names. ${again}`,
+    ];
+    stops[`${prefix}insertion-not-allowed`] = [
+      `${detail}. Nothing was placed.`,
+      `Ask the user what the page says; an Organization Owner settles what it names. ${again}`,
+    ];
+    stops[`${prefix}access-too-wide`] = [
+      `${detail}, not only by its founder and the Organization's Owners. Nothing went into it and nothing was placed.`,
+      `An Organization Owner decides who has access to ${name}. ${again}`,
+    ];
+    stops[`${prefix}push-failed`] = [
+      `The content may not have reached ${name}: ${detail}. Nothing was placed.`,
+      `${again.replace("Then run", "Run")} It recognises its own content that did arrive.`,
+    ];
+    stops[`${prefix}repository-exists`] = [
+      `${detail}; it is not taken over. Nothing was placed.`,
+      `Look at ${name} on GitHub with the user, and ask them for another name of the module if it is not theirs.`,
+    ];
+  }
+  stops["data-init-failed"] = [
+    `The module's data could not be prepared: ${detail}. Nothing went into any repository and nothing was placed.`,
+    "Solve what it names, then run the same command with the same --confirm again, in the background.",
+  ];
+  stops["clock-unavailable"] = [
+    `${detail}. Nothing was asked of the user and nothing was placed.`,
+    "Run the command on an Environment whose Linux says it.",
+  ];
+  return stops;
 }
 
 // The slot (and the pool, without one) into the task worktree's manifest,
