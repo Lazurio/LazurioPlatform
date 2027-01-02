@@ -383,6 +383,7 @@ import {
 import { createThemeRoutes } from "./theme-routes";
 import { createToolsReading } from "./tools-reading";
 import type { UpdatePill } from "./update-pill";
+import { createUpdateRoutes } from "./update-routes";
 import { createVaultConnectionRoutes } from "./vault-connection-routes";
 import { createVaultPageRoutes } from "./vault-page-routes";
 import { createVaultRequestRoutes } from "./vault-request-routes";
@@ -1226,6 +1227,7 @@ export async function startLaunchpad(
               onChange,
             ),
         });
+  const updateRoutes = createUpdateRoutes({ updates, pill, publicEnvironment });
   // The Folder's catalog, kept while nothing it depends on changed
   // (catalog-reading.ts): the page's boot document, the shell document, the
   // catalog, Nová karta's overview and Apps' questions about one Organization
@@ -3049,28 +3051,9 @@ export async function startLaunchpad(
           return response({ error: "operation-failed" }, 500);
         }
       }
-      if (
-        request.method === "GET" &&
-        url.pathname === "/api/update/everything"
-      ) {
-        // The newest run of Aktualizovat, running or ended (root decision
-        // 0212 point 7): what Nová karta draws and joins.
-        if (closing) return response({ error: "closing" }, 503);
-        if (publicEnvironment) return response({ error: "not-found" }, 404);
-        if (!updates) return response({ error: "update-unavailable" }, 503);
-        return response({
-          kind: "update-everything",
-          job: updates.latest(),
-        });
-      }
-      if (request.method === "GET" && url.pathname === "/api/update/status") {
-        if (closing) return response({ error: "closing" }, 503);
-        if (!pill) return response({ error: "update-unavailable" }, 503);
-        try {
-          return response(await pill.status());
-        } catch {
-          return response({ error: "operation-failed" }, 500);
-        }
+      if (request.method === "GET") {
+        const update = updateRoutes.get(url.pathname, closing, response);
+        if (update) return update;
       }
       if (url.pathname === "/api/chat/prompt-handoff") {
         // Whether Chat on this Environment takes a prepared prompt by link
@@ -3376,17 +3359,8 @@ export async function startLaunchpad(
         if (closing) return response({ error: "closing" }, 503);
         changesTools = toolsChangePaths.has(url.pathname);
         if (changesTools) toolsReading.forget();
-        if (url.pathname === "/api/update/everything") {
-          // Aktualizovat: one `lazurio update` (root decision 0212 points 3
-          // and 7), or the run already under way, which the click joins.
-          stateFields(input, []);
-          if (publicEnvironment) return response({ error: "not-found" }, 404);
-          if (!updates) return response({ error: "update-unavailable" }, 503);
-          return response(
-            { kind: "update-everything", ...updates.start() },
-            202,
-          );
-        }
+        const update = updateRoutes.post(url.pathname, input, response);
+        if (update) return await update;
         if (url.pathname === "/api/prompts/brief") {
           // A person's description for "+ Nový modul" (prompt-briefs.ts):
           // kept for whom the prompt names, by the rule of its own route;
@@ -3462,14 +3436,6 @@ export async function startLaunchpad(
           });
           catalog.forget();
           return response(accessCheckAnswer(run));
-        }
-        if (url.pathname === "/api/update/apply") {
-          if (!pill) return response({ error: "update-unavailable" }, 503);
-          const value = stateFields(input, ["version"]);
-          if (typeof value.version !== "string")
-            return response({ error: "invalid-version" }, 400);
-          const result = await pill.apply(value.version);
-          return response(result, result.kind === "started" ? 200 : 409);
         }
         if (url.pathname === "/api/apps/discover") {
           stateFields(input, []);
