@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -350,6 +350,52 @@ test("the start sets Executor up once from each state Lazurio's setup moves on, 
     await older.close();
   }
 }, 90_000);
+
+test("the start renews the MCP bridge of an earlier release where it is on, and leaves the service, the agents and the program alone", async () => {
+  const world = await executorWorld();
+  try {
+    await executorSetup(world.host);
+    const off = await executorStatus(world.host);
+    expect(off.state).toBe("running");
+    // Nothing of the bridge shows where nobody switched it on.
+    expect(off).not.toHaveProperty("mcp");
+    const routes = createExecutorRoutes({ host: () => world.host });
+    expect(await routes.atStart()).toBe(false);
+    const env = { ...world.host.env, EXECUTOR_MCP_BRIDGE: "on" };
+    expect(await executorSetup({ ...world.host, env })).toMatchObject({
+      state: "running",
+      mcp: "bridge",
+    });
+    expect(await routes.atStart()).toBe(false);
+    const directory = join(
+      world.host.root,
+      "1.6.10/lib/node_modules/executor-linux-x64/bin",
+    );
+    await writeFile(join(directory, "lazurio-mcp-bridge.ts"), "earlier");
+    expect(await executorStatus(world.host)).toMatchObject({
+      state: "running",
+      mcp: "outdated",
+    });
+    world.registry.requests.length = 0;
+    const npm = await world.calls("npm.calls");
+    const systemctl = (await world.calls("systemctl.calls")).length;
+    expect(await routes.atStart()).toBe(true);
+    await routes.settled();
+    expect(await executorStatus(world.host)).toMatchObject({
+      state: "running",
+      mcp: "bridge",
+    });
+    expect(world.registry.requests).toEqual([]);
+    expect(await world.calls("npm.calls")).toEqual(npm);
+    expect(
+      (await world.calls("systemctl.calls"))
+        .slice(systemctl)
+        .every((line) => line.startsWith("--user show ")),
+    ).toBe(true);
+  } finally {
+    await world.close();
+  }
+}, 30_000);
 
 test("the start sets up nothing that runs, conflicts, is not Lazurio's here or is a newer pin's", async () => {
   const cases: readonly (readonly [

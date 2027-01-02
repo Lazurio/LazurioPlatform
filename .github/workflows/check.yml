@@ -33,6 +33,7 @@ jobs:
     outputs:
       lane: ${{ steps.scope.outputs.lane }}
       compiled: ${{ steps.scope.outputs.compiled }}
+      executor: ${{ steps.scope.outputs.executor }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: github.event_name == 'pull_request'
@@ -52,6 +53,14 @@ jobs:
             ! grep -qE '^(scripts/(compile-flags|release-build|build-candidate|check-cli|smoke-candidate|qualify-update-linux)\.ts|package\.json|bun\.lock|\.github/workflows/(check|release)\.yml)$' <<<"$changed"; then
             compiled=false
           fi
+          # Executor: the pin, or the bridge that stands in for `executor mcp`.
+          executor=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
+            changed=$(git diff --no-renames --name-only HEAD^1 HEAD) &&
+            [[ -n "$changed" ]] &&
+            ! grep -qE '^(src/executor/(mcp-[^/]+|pin|install)\.ts|tests/executor-mcp-[^/]+|tests/fixtures/executor-(mcp|program)[^/]*|\.github/workflows/check\.yml)$' <<<"$changed"; then
+            executor=false
+          fi
           lane=full
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             if changed=$(git diff --no-renames --name-only HEAD^1 HEAD); then
@@ -63,7 +72,8 @@ jobs:
           fi
           echo "lane=$lane" >> "$GITHUB_OUTPUT"
           echo "compiled=$compiled" >> "$GITHUB_OUTPUT"
-          echo "Lane: $lane, compiled: $compiled"
+          echo "executor=$executor" >> "$GITHUB_OUTPUT"
+          echo "Lane: $lane, compiled: $compiled, Executor: $executor"
 
   static:
     name: static checks
@@ -140,9 +150,40 @@ jobs:
             --target "$TARGET" --out "$RUNNER_TEMP/release"
           bun run scripts/smoke-candidate.ts "$RUNNER_TEMP/release/lazurio-$TARGET"
 
+  # The bridge for `executor mcp` beside the real pinned program, on both
+  # architectures Lazurio installs it on: the program still does what is
+  # recorded, and the bridge does the same on the Bun inside that program.
+  executor-mcp:
+    name: Executor MCP bridge (${{ matrix.target }})
+    needs: scope
+    if: needs.scope.outputs.executor == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            os: ubuntu-24.04
+          - target: linux-arm64
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: |
+          program=$(bun tests/fixtures/executor-program.ts "$RUNNER_TEMP/executor" | tail -n 1)
+          file -b "$program"
+          bun tests/fixtures/executor-mcp-record.ts "$program" --check
+          EXECUTOR_PROGRAM=$program bun test tests/executor-mcp-bridge.test.ts --timeout=20000
+
   linux:
     name: check (ubuntu-24.04)
-    needs: [scope, static, tests, compiled]
+    needs: [scope, static, tests, compiled, executor-mcp]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -154,8 +195,11 @@ jobs:
           TESTS: ${{ needs.tests.result }}
           COMPILED: ${{ needs.compiled.result }}
           COMPILED_NEEDED: ${{ needs.scope.outputs.compiled }}
+          EXECUTOR: ${{ needs.executor-mcp.result }}
+          EXECUTOR_NEEDED: ${{ needs.scope.outputs.executor }}
         run: |
           echo "scope: $SCOPE ($LANE), static checks: $STATIC, tests: $TESTS"
           [[ "$SCOPE" == success && "$STATIC" == success ]] || exit 1
           [[ "$TESTS" == success || ("$TESTS" == skipped && "$LANE" == docs) ]] || exit 1
           [[ "$COMPILED" == success || ("$COMPILED" == skipped && "$COMPILED_NEEDED" == false) ]] || exit 1
+          [[ "$EXECUTOR" == success || ("$EXECUTOR" == skipped && "$EXECUTOR_NEEDED" == false) ]] || exit 1

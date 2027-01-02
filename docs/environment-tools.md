@@ -1019,6 +1019,18 @@ Executor runs only in Remote Environments on Linux. On a workstation it reports
   dangling by a removed older pin) is replaced; any other entry is a conflict and is
   never touched, also a dangling link that leads anywhere else. A wrapper of a newer
   pin is never replaced.
+- **`executor mcp`** (`src/executor/mcp-bridge.ts`, F44's addendum of 2026-12-27):
+  the program, unless `EXECUTOR_MCP_BRIDGE=on lazurio executor setup` switched the bridge
+  on for this Environment (`off` switches it back, a setup without it keeps what is
+  there). The entry then runs Lazurio's launcher beside the program
+  (`lazurio-executor`, `src/executor/mcp-files.ts`): with exactly that argument and the pinned version's daemon answering on `127.0.0.1:4789`,
+  the launcher runs a small bridge with the Bun inside the pinned program instead of
+  loading all of Executor; in every other case, and in any doubt before the session
+  starts, it runs the program with the caller's arguments. `ps` shows
+  `executor --smol … lazurio-mcp-bridge.ts run <version> 4789`. A new pin records the
+  program's own exchanges again (`tests/fixtures/executor-mcp-record.ts`) before the
+  bridge is accepted for it. `EXECUTOR_MCP_BRIDGE=off` in the command's environment
+  runs the program for that session.
 - **Service** (`src/executor/service.ts`): Executor's own unit
   `sh.executor.daemon.service`, written by `executor install` (`127.0.0.1:4789`,
   data in `~/.executor`), and Lazurio's drop-in
@@ -1037,7 +1049,7 @@ Executor runs only in Remote Environments on Linux. On a workstation it reports
   not Lazurio's, never changed), `absent` (not installed), `unknown`. Running chats
   keep their tools; new chats see `executor`.
 - **States** (`src/executor/flow.ts`, `kind: "executor-status"` with `version`,
-  `installed`, `address`, `entry`, `service`, `settings`, `answering`, `linger`,
+  `installed`, `address`, `entry`, `mcp` (only with the bridge on: `bridge` or `outdated`), `service`, `settings`, `answering`, `linger`,
   `agents`): `running`, `not-installed`, `outdated`, `not-running`, `incomplete`,
   `conflict`, or `unsupported` with `reason` (`workstation`, `handover-unreadable`,
   `not-operator`); a setup that stopped adds `failure` (`stage`: `preflight`,

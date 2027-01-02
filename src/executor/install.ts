@@ -20,6 +20,12 @@ import { fetchOfficial, type InstallFetch } from "../tools/install";
 import { resolveOnPath, type ToolRunner, versionOf } from "../tools/status";
 import { compareVersions } from "../update/version";
 import {
+  mcpFilesCurrent,
+  mcpLauncher,
+  programOf,
+  writeMcpFiles,
+} from "./mcp-files";
+import {
   type ExecutorPin,
   type ExecutorTarball,
   type ExecutorTarget,
@@ -43,7 +49,9 @@ import {
 // writes, marked as its own, that turns Executor's analytics and its check
 // for a newer version off and runs the pinned program, so no run of this
 // Environment's `executor`, a version probe or `executor mcp` included, calls
-// home, and nothing needs Node once it is installed. A link
+// home, and nothing needs Node once it is installed. Where the Environment
+// switched the MCP bridge on, the wrapper runs Lazurio's launcher beside the
+// program instead (`mcp-files.ts`). A link
 // `~/.local/bin/executor` into `~/.local/share/executor-cli/` (the runbook's
 // manual layout) is Lazurio's to replace; any other entry there is never
 // touched.
@@ -60,6 +68,9 @@ export type PinnedInstallInput = Readonly<{
   run: ToolRunner;
   /** Test seams: the registry download and the pin. */
   fetch?: InstallFetch | undefined;
+  /** `on` or `off` moves the entry to the MCP bridge or back; anything else
+   * keeps what the entry has, which is off until someone switched it on. */
+  mcpBridge?: string | undefined;
   pin?: ExecutorPin | undefined;
 }>;
 
@@ -97,12 +108,14 @@ export type ExecutorEntry =
   /** A link into the version root, dangling or not (the runbook's manual
    * layout, a removed older pin): Lazurio replaces it with its wrapper. */
   | Readonly<{ kind: "replaceable" }>
-  /** Lazurio's wrapper; `version` and `binary` are null when its text is not
-   * of this release's form. */
+  /** Lazurio's wrapper; `version` and `binary` (the program, whether the
+   * wrapper runs it itself or through the launcher) are null when its text is
+   * not of this release's form. */
   | Readonly<{
       kind: "lazurio";
       version: string | null;
       binary: string | null;
+      launcher: boolean;
     }>
   /** Anything else, `~/.local` or `~/.local/bin` that is not a directory
    * included: never replaced. */
@@ -142,9 +155,11 @@ export const pinnedBinary = (
 
 const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
-/** The text of `~/.local/bin/executor`. Both variables are set for every run,
- * whatever the caller's environment says. */
-export function executorWrapper(version: string, binary: string): string {
+/** The text of `~/.local/bin/executor`, which runs `command`: the program, or
+ * the launcher where the MCP bridge is on. Both variables are set for every run, whatever the
+ * caller's environment says. Earlier releases accept only this form, so it
+ * stays as it is. */
+export function executorWrapper(version: string, command: string): string {
   return [
     "#!/bin/sh",
     `${wrapperMarker}${version}: Executor pinned by Lazurio for this Environment (decision F44).`,
@@ -152,27 +167,28 @@ export function executorWrapper(version: string, binary: string): string {
     "EXECUTOR_DISABLE_ANALYTICS=1",
     "EXECUTOR_DISABLE_UPDATE_CHECK=1",
     "export EXECUTOR_DISABLE_ANALYTICS EXECUTOR_DISABLE_UPDATE_CHECK",
-    `exec ${quote(binary)} "$@"`,
+    `exec ${quote(command)} "$@"`,
     "",
   ].join("\n");
 }
 
-/** The version and program of a wrapper of exactly this release's form. */
+/** The version and program of a wrapper of exactly this form. */
 function parseWrapper(
   text: string,
-): Readonly<{ version: string | null; binary: string | null }> {
+): Omit<Extract<ExecutorEntry, { kind: "lazurio" }>, "kind"> {
   const version = new RegExp(`^${wrapperMarker}(\\S+): `, "m").exec(
     text.split("\n")[1] ?? "",
   )?.[1];
   const exec = /^exec '((?:[^']|'\\'')*)' "\$@"$/m.exec(text)?.[1];
-  const binary = exec?.replaceAll(`'\\''`, "'");
+  const command = exec?.replaceAll(`'\\''`, "'");
   if (
     version === undefined ||
-    binary === undefined ||
-    text !== executorWrapper(version, binary)
+    command === undefined ||
+    text !== executorWrapper(version, command)
   )
-    return { version: null, binary: null };
-  return { version, binary };
+    return { version: null, binary: null, launcher: false };
+  const binary = programOf(command);
+  return { version, binary, launcher: command !== binary };
 }
 
 async function readHead(path: string, bytes: number): Promise<string | null> {
@@ -240,22 +256,33 @@ export async function inspectEntry(
 
 /** `~/.local/bin/executor` as the wrapper of `binary`: written when absent,
  * replaceable or another wrapper of Lazurio; left alone (`conflict`) when it
- * is anything else, also when it became something else meanwhile. */
+ * is anything else, also when it became something else meanwhile. With
+ * `bridge` it runs the launcher beside the program, whose files are written
+ * first; where they cannot be, it runs the program. */
 export async function ensureExecutorEntry(
   bin: string,
   root: string,
   version: string,
   binary: string,
+  bridge: boolean,
 ): Promise<"written" | "present" | "conflict"> {
   const current = await inspectEntry(bin, root);
   if (current.kind === "foreign") return "conflict";
-  const wanted = executorWrapper(version, binary);
   if (
     current.kind === "lazurio" &&
     current.version === version &&
-    current.binary === binary
+    current.binary === binary &&
+    current.launcher === bridge &&
+    (!bridge || (await mcpFilesCurrent(version, binary)))
   )
     return "present";
+  const command = bridge
+    ? await writeMcpFiles(version, binary).then(
+        () => mcpLauncher(binary),
+        () => binary,
+      )
+    : binary;
+  const wanted = executorWrapper(version, command);
   const entry = join(bin, "executor");
   await mkdir(bin, { recursive: true, mode: 0o755 });
   const temporary = join(
@@ -510,11 +537,14 @@ export async function installPinnedExecutor(
       binary: entry.binary,
     };
   const binary = pinnedBinary(input.root, target, pin);
+  const bridge =
+    input.mcpBridge === "on" ||
+    (input.mcpBridge !== "off" && entry.kind === "lazurio" && entry.launcher);
   let kind: "installed" | "present" = "present";
   if (!(await pinnedInstalled(input, target, pin))) {
     kind = "installed";
     try {
-      await placePinned(input, pin, target);
+      await placePinned(input, pin, target, bridge);
     } catch (error) {
       return error instanceof StageError
         ? { kind: "install-failed", stage: error.stage, reason: error.reason }
@@ -528,6 +558,7 @@ export async function installPinnedExecutor(
       input.root,
       pin.version,
       binary,
+      bridge,
     );
   } catch {
     written = "conflict";
@@ -544,6 +575,7 @@ async function placePinned(
   input: PinnedInstallInput,
   pin: ExecutorPin,
   target: ExecutorTarget,
+  bridge: boolean,
 ): Promise<void> {
   const npm = await resolveOnPath("npm", input.path);
   if (npm === undefined) throw new StageError("preflight", "npm-missing");
@@ -619,6 +651,13 @@ async function placePinned(
         mode: 0o600,
         flag: "wx",
       });
+      // Before the switch: the entry of the same version may name them.
+      if (bridge)
+        await writeMcpFiles(
+          pin.version,
+          pinnedBinary(input.root, target, pin),
+          { at: staged },
+        );
       const prefix = pinnedPrefix(input.root, pin);
       if (
         await lstat(prefix).then(

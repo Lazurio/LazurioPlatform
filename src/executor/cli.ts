@@ -37,7 +37,10 @@ executor setup [--json]
   only to switch versions. An entry or MCP server named executor that is not
   Lazurio's is reported and left as it is. Running chats keep their tools;
   new chats see executor. Remote Environments on Linux only; on this
-  computer it is the second wave. Exit status: 0 running, 2 waiting for a
+  computer it is the second wave. With EXECUTOR_MCP_BRIDGE=on in its
+  environment, executor mcp of new chats uses a small bridge to the running
+  service instead of loading all of Executor; that stays on until a setup
+  with EXECUTOR_MCP_BRIDGE=off. Exit status: 0 running, 2 waiting for a
   user (not available here, a conflict), 1 not finished.`;
 
 export type ExecutorCliContext = CliContext &
@@ -90,6 +93,8 @@ export function executorStatusText(status: ExecutorStatus): string {
     `Service ${executorUnit}: ${status.service}; Lazurio's settings: ${status.settings}; lingering: ${status.linger}.`,
     `Codex: ${agentWord[status.agents.codex]}. Claude Code: ${agentWord[status.agents.claude]}.`,
   ];
+  if (status.mcp !== undefined)
+    lines.push("The small bridge for executor mcp is switched on.");
   if (status.failure !== undefined)
     lines.push(
       `The setup stopped at ${status.failure.stage}: ${status.failure.reason}.`,

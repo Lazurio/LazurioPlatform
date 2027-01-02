@@ -15536,6 +15536,85 @@ Launchpad closes (also when it closes while the start reads the state), the jour
 line, and the row following a setup it did not start
 (`tests/launchpad-executor.test.ts`).
 
+**Addendum 2026-12-27: `executor mcp` reaches the running daemon without loading
+Executor.** The program's `mcp` command owns no data: it forwards JSON-RPC between
+stdio and the daemon's `/mcp` (read from v1.6.10, `runMcpHttpBridge` over the MCP SDK
+1.29.0). Every agent session nevertheless started the whole 131 MB program for it,
+about 150 MB of private memory and a third of a second before the harness could ask
+the model. A small bridge can stand in for it. It is switched off until an Environment
+switches it on; the harnesses' entries stay `~/.local/bin/executor mcp` (point 5).
+
+0. **The switch.** `EXECUTOR_MCP_BRIDGE=on lazurio executor setup` switches it on for
+   the Environment, `off` back; a setup without the variable, the Launchpad's and an
+   update's included, keeps what is there, which the entry itself records. Off, setup
+   writes the entry, the files and the status of releases before this addendum, byte
+   for byte. New sessions follow the switch, running ones stay as they started. In the
+   environment of `executor mcp` itself, `off` runs the program for that session.
+   Whether the bridge becomes the default is decided after its use on one Environment.
+1. **Three files, one of them npm's.** Switched on, beside the pinned program Lazurio writes
+   `lazurio-executor`, a shell launcher, and `lazurio-mcp-bridge.ts`, the bridge
+   (`src/executor/mcp-files.ts`, `src/executor/mcp-bridge.ts`). The program itself is
+   never changed. The entry of point 3 runs the launcher.
+2. **When the bridge is used.** Exactly the one argument `mcp`, no `BUN_OPTIONS` or
+   `BUN_BE_BUN`, no `EXECUTOR_*` setting the bridge does not know, no HTTP proxy, no
+   `.env` file in the working directory that names one of those (the program would
+   load it), and a daemon whose own record (`server-control/server.json`) is private to
+   the user, names the pinned version, a bearer credential and the loopback address
+   with port 4789, and which answers `/api/health`. A first short process asks this and
+   reads nothing of stdin; only its word `ready` starts the bridge. Everything else,
+   its crash or absence included, runs the program with the caller's arguments. A
+   stopped daemon is therefore still started by the program, as before, also when it
+   stops between the question and the start: the bridge then starts the program before
+   it has read anything of stdin.
+3. **What the bridge does.** What the program does, step by step: the same requests
+   and headers, no `DELETE` at the end, the same reconnection of the server's stream,
+   the same end when a message cannot be delivered (an expired session, a restarted
+   daemon) and the same exit codes. Two deliberate differences. A call that stays
+   silent for more than five minutes is still answered; the program's fetch gives up
+   after five minutes, and with the daemon of 1.6.10 that ends the whole session. And
+   the connection goes to `127.0.0.1`, never to what `localhost` resolves to, and
+   follows no redirect. Resuming a stream by event ids is left out: the pinned daemon
+   has no event store and never sends one.
+4. **The credential** is read where the program reads it, when the session starts, and
+   sent only to that address. It is in no argument, output or file of Lazurio's.
+5. **The runtime** is the Bun inside the pinned program (`BUN_BE_BUN=1`, a documented
+   switch of Bun's compiled executables), so the bridge depends on nothing but the
+   verified tarball and `/bin/sh`: not on Lazurio's own executable, its version or an
+   update of it, nor on a Bun or Node of the operator's. It imports only `node:`
+   modules, reads no configuration of the working directory, and its text is part of
+   the release. A pin whose program could not do this would answer no `ready` and run
+   as before.
+6. **Upgrade and return.** The entry keeps its exact text and names the launcher
+   instead of the program. Where the bridge is on, the status has `mcp`: `bridge`, or
+   `outdated` when its files are of an earlier release, which the Launchpad's start
+   renews without touching the service, the agents or the program. An
+   earlier release still reads the version from the new entry: with its own pin it
+   reports `incomplete` and its setup writes the entry that runs the program; with a
+   newer pin installed it changes nothing (point 3), but reports `incomplete` instead
+   of `running`, because it takes the launcher for the program and the service runs the
+   program. Where the two files cannot be written, the entry runs the program. A
+   session that runs keeps running through all of this, without its files too; it ends
+   when the daemon restarts, as the program's does.
+7. **A new pin** first records what its program does in the scripted exchanges
+   (`bun tests/fixtures/executor-mcp-record.ts <program>`); the test compares the
+   bridge with that record and fails while the record is of another version. CI does
+   both with the real program on x64 and arm64 when a pull request changes these files.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Register the daemon's HTTP address in the harnesses | The credential in their configuration, or a helper of its own; an amendment of point 5 for every existing registration; rejected |
+| An early hidden command of `lazurio` | The bridge would depend on Lazurio's executable and change with its updates while sessions run; it loads the whole product before the command is known; rejected |
+| The operator's `bun` or `node` | Neither is guaranteed by the pin, and both change without Lazurio; rejected |
+| The MCP SDK's transports, bundled | 140 KB of generated code, twice the private memory (22 against 12 MB) and about 20 ms more; its message check and event reader are compared with the bridge's instead |
+| One process that asks and then becomes the program | The program's Bun has no `execve`; a parent that stays, or a call through `bun:ffi`; rejected for a second short process |
+
+Verified by tests: the bridge against the program's recorded transcripts of 17
+exchanges and 8 random sessions (calls at once, cancelled at any moment, bytes cut
+anywhere), both sides of each, every condition of point 2, a redirect, the process and
+its end with a killed harness (`tests/executor-mcp-bridge.test.ts`); the switch,
+the renewal and a failure to write (`tests/executor-install.test.ts`,
+`tests/launchpad-executor.test.ts`). Not run with a person's connected Integrations.
+
 **Addendum 2026-11-18 (plan LZD-0033 R11a): the person's memory, GBrain, is a
 Lazurio tool of every Personal Environment, on Executor's model.** Matěj
 decided on 2026-11-18 that GBrain belongs to Lazurio: it is installed for

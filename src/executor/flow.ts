@@ -18,6 +18,7 @@ import {
   pinnedBinary,
   removeOlderInstallations,
 } from "./install";
+import { mcpFilesCurrent } from "./mcp-files";
 import {
   type ExecutorPin,
   executorAddress,
@@ -132,6 +133,9 @@ export type ExecutorFacts = Readonly<{
   /** Always the loopback address: the service listens nowhere else. */
   address: string;
   entry: "lazurio" | "missing" | "conflict";
+  /** Only where the MCP bridge is switched on: whether its files are this
+   * release's. An outdated one works, so it changes no state. */
+  mcp?: "bridge" | "outdated";
   service: ExecutorService;
   /** Lazurio's drop-in of the service. */
   settings: "current" | "missing" | "different";
@@ -232,6 +236,7 @@ async function observe(host: ExecutorHost): Promise<ExecutorFacts> {
   let installed: string | null = null;
   let binary: string | null =
     target === undefined ? null : pinnedBinary(host.root, target, pin);
+  let mcp: ExecutorFacts["mcp"];
   if (
     entry.kind === "lazurio" &&
     entry.version !== null &&
@@ -242,6 +247,13 @@ async function observe(host: ExecutorHost): Promise<ExecutorFacts> {
   ) {
     installed = entry.version;
     binary = entry.binary;
+    // The files of a newer release are that release's to judge.
+    if (entry.launcher)
+      mcp =
+        older(pin.version, entry.version) ||
+        (await mcpFilesCurrent(entry.version, entry.binary))
+          ? "bridge"
+          : "outdated";
   }
   const service =
     binary === null
@@ -271,6 +283,7 @@ async function observe(host: ExecutorHost): Promise<ExecutorFacts> {
         : entry.kind === "lazurio" && installed !== null
           ? ("lazurio" as const)
           : ("missing" as const),
+    ...(mcp === undefined ? {} : { mcp }),
     service: serviceWord(service),
     settings: service?.settings ?? "missing",
     answering: service?.answering ?? false,
@@ -361,6 +374,7 @@ export async function executorSetup(
       arch: host.arch,
       run: host.run,
       fetch: host.fetch,
+      mcpBridge: host.env.EXECUTOR_MCP_BRIDGE,
       pin,
     });
     switch (installed.kind) {
