@@ -156,6 +156,7 @@ function environment(settings?: string) {
           intervalMs: 20,
           assignmentHandoff,
         },
+        whatsapp: null,
       },
       signal: end.signal,
       gh,
