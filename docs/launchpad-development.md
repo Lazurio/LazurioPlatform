@@ -59,6 +59,8 @@ the Platform in a frame: `<lazurio-screen>` places it, the host keeps the
 address and the history ([F36's addendum of 2026-12-26](decisions.md#f36-addendum-of-2026-12-26-a-screen-of-the-platform-inside-chat)).
 The screens are written in [`apps/web`](../apps/web/README.md) on the stack of
 T3 Code ([F76](decisions.md#f76--the-platforms-web-new-screens-on-the-stack-of-t3-code-in-a-package-of-their-own)).
+The section Environment of Settings reads `GET /api/bots`, how Lazurio Bots stand by
+the record of the [intake's watch](intake.md#watching-bots); `{"watched": false}` where nobody watches them.
 The section Skills of Settings reads `GET /api/skills`, `GET /api/skills/document`
 and `GET /api/skills/write`, which answer only where the screens do
 ([F76's addendum of 2026-12-29](decisions.md#f76-addendum-of-2026-12-29-skills-are-an-organizations-and-stand-in-settings)).
@@ -1289,6 +1291,12 @@ the origin nothing changes: the neutral guide stays as F56 draws it.
   `https://<application>.<organization>.lazurio.app` (`buddyHostApplication`, F60's addendum of
   2026-12-10): there the context names no Environment, only the Application's Organization, and
   Buddy's origin comes from the verified viewer, since the page has no shell document.
+- **Where he does not reach the page** ([F60's addendum of
+  2026-12-30](decisions.md#f60-addendum-of-2026-12-30-buddy-is-greyed-where-he-does-not-reach-the-page))
+  the launcher is greyed with an "i" and his window holds an explanation instead of the
+  frame (`outOfReach` of the bubble's model): `network` where the account's `buddy` says
+  `otherNetwork: true`, at once and without a frame; `silent` where his picture did not
+  load, a check failed, or an opened frame sent no `ready` within `buddyReadyMs`.
 - **Buddy's session from any page** (F60's addendum of 2026-12-10, A10): when his picture
   did not load as the page came up, `buddy-session.ts` checks once that his origin is
   reachable (`no-cors`, no cookies, `/signed-in`) and then sends the page top-level through
@@ -1322,7 +1330,8 @@ the origin nothing changes: the neutral guide stays as F56 draws it.
   stop it; the event says when it opens. The event bubbles, is composed and cannot be
   canceled, and comes after every change of `open`, whoever caused it: the person,
   Escape, the frame, an explanation the frame asked for (the window steps aside and
-  returns), the page, or Buddy lost. Test: `tests/shell-buddy-window-browser.test.ts`.
+  returns), the page, or Buddy lost. The explanation of why he does not reach the page
+  counts as his window. Test: `tests/shell-buddy-window-browser.test.ts`.
 - **No page makes room for it** (F60's addendum of 2026-12-09, #1016): T3 Code's
   composer and every other page keep their own place, and the person moves Buddy off
   what he covers. MausBot's composer still reads `var(--lazurio-buddy-clearance, 0px)`,
@@ -1528,7 +1537,11 @@ point 4a); it is not readiness,
 provider permission or a lease. The contents of the install inputs (lockfile bytes,
 local dependencies, patches, configuration) are still the start's to refuse (F23 point
 6), and so are a Bun version mismatch and a failing install. A malformed
-Team membership is reported as `teams-invalid` on the module and never blocks it.
+Team membership is reported as `teams-invalid` on the module and never blocks it. A slot
+with none of `teams`, `workspaces` and `workspace` belongs to the default Team, unless it
+says `default_team: false`: then the module has no Team (`teamsSource` `none`). Beside any
+of the three fields, an empty one included, or with another value, `default_team` does not
+count and is reported as `default-team-conflict`.
 
 **Production repositories (F32 final addendum of 2026-10-03).** Per Organization,
 `repositories` lists in declaration order the declared `productionspace/<repository>`

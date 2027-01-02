@@ -86,9 +86,12 @@ Only the initiating viewer receives a pending sign-in handle after a reload.
 They can cancel up to handing the code to Executor. Recheck the initiating
 viewer and offer before that handoff, then wait for the outcome.
 The Application card verifies each connected account separately with
-`get_app_context`. A successful sign-in alone does not establish a working
-connection. If Executor is still discovering tools, refresh that connection
-once on `tool_not_found` and repeat the check once.
+`get_app_context`. The account's subject identifies it. Its username only
+labels it and may be missing: the card stays active and shows the label of
+the connection in Executor. Without a valid subject the account is unknown.
+A successful sign-in alone does not establish a working connection. If
+Executor is still discovering tools, refresh that connection once on
+`tool_not_found` and repeat the check once.
 
 A confirmed removal deletes only the selected Executor connection. Read back
 the connections even if the answer was lost. Keep the server configuration
@@ -274,7 +277,56 @@ its view in the right panel) and in their own browser on their computer. A Remot
 without the Environment browser cannot finish such a sign-in, and says so.
 Connections are created with owner `org`: the Environment is one boundary.
 
-**Desktop return in the connection core (#1633).** No page route selects
+**A sign-in Lazurio App carries (#1633, `src/launchpad/app-return.ts`).** The
+computer's browser does not know the Environment's address without a system VPN,
+so a sign-in started in Lazurio App returns to a port of the app, which hands
+the answer over its own network.
+
+1. The page says in `POST /api/integrations/connect`, `custom/add`,
+   `custom/update` or `custom/reconnect` that the app shows it (`browser: "app"`).
+   It does so only where the app's User-Agent carries `LazurioIntegrationReturn/1`;
+   an older app and every browser sign in as before.
+2. Where the server registers clients dynamically over plain HTTPS addresses, or
+   the app is Microsoft 365, the Launchpad answers a handle and an address
+   (`handOver`, `/api/integrations/app-return?session=…`) and starts nothing.
+   Elsewhere (a client ID metadata document only, keys, Composio, an
+   Organization's Application) it answers as before. A new or changed server is
+   saved first; one whose sign-in then cannot start is removed again.
+3. The page goes to that address. The app stops the navigation, so the page
+   stays, and posts `…/app-return/start` with its port and its account's subject,
+   in the session of the window. It opens the answered address in the computer's
+   browser and posts the service's answer to `…/app-return/finish`, once.
+4. The page polls the handle as any sign-in and can cancel it. It never gets the
+   authorization URL, the port or the answer. A handle nobody takes over ends in
+   30 seconds.
+5. Where the app has no signed-in account to name, it takes nothing over. The
+   address then starts the sign-in as for any browser and redirects to the
+   service, which returns to the Launchpad's own address: this works where the
+   computer has its own connection to the Organization's network.
+
+`start` needs the gateway (`bindIntegration`, below), so a Launchpad without one
+hands nothing over. For Microsoft 365 the app needs
+`http://localhost/api/oauth/callback` registered for this very tenant and client,
+and the setting does not prove it: an Organization that registered its Launchpads'
+callbacks may not have it. So the Launchpad asks Microsoft
+(`microsoft365RegistersAddress`): a silent sign-in (`prompt=none`) is redirected
+with an error to a registered address only. It is asked before the hand-over, and
+a yes is kept for ten minutes, as long as a sign-in may last. Without a clear yes
+the company app signs in as before, with `setup: "microsoft-localhost"` in the
+answer, and the page says which address the administrator adds.
+A sign-in that ends for multi-factor authentication offers no retry in the shared
+Environment browser.
+
+In Lazurio App of any version the page opens a service's address directly. The
+empty window it claims in a browser would be closed by the app at once and read as
+the person giving up. Where the app does not carry a direct sign-in, an older app
+included, the page says while it waits that the browser may not get back, and
+offers Composio where it has the app and is allowed (`browserSignInText`). The
+offline guide (`src/shell/offline-page.ts`), which a browser that once opened the
+Launchpad shows at an address it cannot reach, does the same at the return's
+address instead of telling the person to turn on Tailscale.
+
+**Desktop return in the connection core (#1633).** The hand-over above selects
 this mode. For a direct catalog MCP sign-in, a new custom OAuth server or a
 custom reconnect, an admitted host can supply a single-use attempt with a
 reserved localhost port. Executor must dynamically register or reuse a client
@@ -302,8 +354,10 @@ The attempt retains a session digest. Reassembling the same cookie from chunks
 is allowed. A replaced cookie requires a new attempt even if the account is
 unchanged. A failed check on a matching return cancels the flow before delivery
 to Executor. This check alone does not authenticate the app or grant an
-operation. The authenticated transport, document lifetime, action permissions
-and packaged provider tests are still required before activation.
+operation: whoever is admitted to the Environment may connect its Integrations,
+with or without the app. The app binds the attempt to the page it began on.
+Sign-ins with real providers in packaged builds on Windows and macOS are still
+to be verified.
 
 **Which integration is an app's.** Only a remote MCP server at the catalog's
 endpoint (the same scheme, host and path; Executor shows a remote server's
@@ -489,7 +543,13 @@ say otherwise.
   account's name from it (see [Account names](#account-names-and-composios-dashboard)).
 - `whoami` prints `{account_type, email, current_org_name, …}`: the sign-in probe
   of Settings → Tools reads the account and its current organization, and the
-  reading uses that organization for the link to Composio's dashboard.
+  reading uses that organization for the link to Composio's dashboard. It prints
+  the same line with `"email": null` for a key Composio refuses and for a CLI that
+  does not reach Composio, so `orgs list`, whose failure carries Composio's answer,
+  tells them apart: a refused key is a sign-out (`composio.signIn` of the reading is
+  then `{state: "lapsed", renew}`, `renew` being Settings → Tools, and the page offers
+  "Přihlásit znovu"), anything else is a source not read. Where no key is stored it
+  prints nothing (#1946).
 - `link <toolkit> --no-wait --no-browser [--alias <name>]` prints `{status:
   "pending", connected_account_id, redirect_url, toolkit}`. The URL must be https
   on `composio.dev`; it is answered only to the request that started the link and

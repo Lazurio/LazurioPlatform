@@ -311,6 +311,7 @@ const en = {
   toolsSignedInAsOrganization: "Connected as {account} ({organization})",
   toolsSignedIn: "Connected",
   toolsSignedOut: "Not connected",
+  toolsSignInLapsed: "The sign-in is no longer valid. Please sign in again.",
   toolsSignInUnknown: "Connection unknown",
   toolsSignInUnchecked: "Connection not checked",
   toolsUsageCatalog: "What Lazurio tells agents about this tool:",
@@ -416,6 +417,8 @@ const en = {
     "The tool ended without completing the sign-in. Try again; if it ends again, finish it with an agent.",
   toolsLoginFailureNotConfirmed:
     "The tool did not complete the sign-in: its status does not say signed in, so it was stopped. Try again; if it happens again, finish it with an agent.",
+  toolsLoginFailureUnread:
+    "A sign-in is stored {in this}, but whether it still works could not be checked, so nothing was changed. Check that {this} reaches the internet and try again.",
   toolsLoginFailureRevoked:
     "WhatsApp refused or ended the link right after pairing. On your phone, open WhatsApp, Settings, Linked devices; remove this device if it is listed there, then try again. If it happens again, finish it with an agent.",
   toolsLoginFailureSpawn:
@@ -2191,6 +2194,15 @@ const en = {
   integrationsFinishInEnvironment:
     "Finish the sign-in in the Environment browser on the right.",
   integrationsWaiting: "Waiting for the sign-in…",
+  integrationsWaitingInBrowser:
+    "Finish the sign-in in your browser. How it went will show here.",
+  integrationsAppReturnOld:
+    "Finish the sign-in in your browser. If the browser then cannot get back to Lazurio, update Lazurio App and try again.",
+  integrationsAppReturnNetwork:
+    "Finish the sign-in in your browser. It gets back to Lazurio only if this computer has a connection of its own to the Organization's network.",
+  integrationsAppReturnMicrosoft:
+    "Finish the sign-in in your browser. If the browser then cannot get back to Lazurio, the company's Microsoft 365 app does not know Lazurio App yet. Its administrator adds the address http://localhost/api/oauth/callback at Microsoft.",
+  integrationsAppReturnComposio: "You can also connect the app in Composio.",
   integrationsWindowClosed:
     "The sign-in window was closed before the connection finished.",
   integrationsConnectedNow: "{app} is connected.",
@@ -2851,6 +2863,7 @@ const cs: Record<MessageKey, string> = {
   toolsSignedInAsOrganization: "Připojeno jako {account} ({organization})",
   toolsSignedIn: "Připojeno",
   toolsSignedOut: "Nepřipojeno",
+  toolsSignInLapsed: "Přihlášení už neplatí. Přihlaste se prosím znovu.",
   toolsSignInUnknown: "Připojení nezjištěno",
   toolsSignInUnchecked: "Připojení se nezjišťovalo",
   toolsUsageCatalog: "Co o tomto nástroji agentům říká Lazurio:",
@@ -2954,6 +2967,8 @@ const cs: Record<MessageKey, string> = {
     "Nástroj skončil, aniž by přihlášení dokončil. Zkuste to znovu; když skončí znovu, dokončete to s agentem.",
   toolsLoginFailureNotConfirmed:
     "Nástroj přihlášení nedokončil: jeho stav neříká, že je přihlášený, a proto se zastavil. Zkuste to znovu; když se to zopakuje, dokončete to s agentem.",
+  toolsLoginFailureUnread:
+    "{V tomto} je uložené přihlášení, ale nepodařilo se ověřit, jestli ještě platí, a proto se nic nezměnilo. Ověřte, že se {toto} dostane na internet, a zkuste to znovu.",
   toolsLoginFailureRevoked:
     "WhatsApp propojení hned po spárování odmítl nebo zrušil. V telefonu otevřete WhatsApp, Nastavení, Propojená zařízení; když tam toto zařízení je, odeberte ho a zkuste to znovu. Když se to zopakuje, dokončete to s agentem.",
   toolsLoginFailureSpawn:
@@ -4589,6 +4604,15 @@ const cs: Record<MessageKey, string> = {
   integrationsFinishInEnvironment:
     "Dokončete přihlášení v prohlížeči Prostředí vpravo.",
   integrationsWaiting: "Čekám na přihlášení…",
+  integrationsWaitingInBrowser:
+    "Dokončete přihlášení ve svém prohlížeči. Jak dopadlo, se ukáže tady.",
+  integrationsAppReturnOld:
+    "Dokončete přihlášení ve svém prohlížeči. Když se pak prohlížeč nedostane zpátky do Lazuria, aktualizujte Lazurio App a zkuste to znovu.",
+  integrationsAppReturnNetwork:
+    "Dokončete přihlášení ve svém prohlížeči. Zpátky do Lazuria se dostane, jen když má tento počítač vlastní připojení do sítě Organizace.",
+  integrationsAppReturnMicrosoft:
+    "Dokončete přihlášení ve svém prohlížeči. Když se pak prohlížeč nedostane zpátky do Lazuria, firemní aplikace Microsoft 365 ještě nezná Lazurio App. Její správce u Microsoftu přidá adresu http://localhost/api/oauth/callback.",
+  integrationsAppReturnComposio: "Aplikaci můžete připojit i v Composiu.",
   integrationsWindowClosed:
     "Okno s přihlášením se zavřelo dřív, než se připojení dokončilo.",
   integrationsConnectedNow: "Připojeno: {app}.",

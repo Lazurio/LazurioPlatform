@@ -28,7 +28,11 @@ export type ShellCopy = Readonly<{
   files: string;
   integrations: string;
   profile: string;
-  environments: string;
+  /** The head of the profile's menu, which opens the list of Environments,
+   * and who is signed in, both for a screen reader (F36's addendum of
+   * 2027-01-01). */
+  switchEnvironment: string;
+  signedInAs: string;
   /** A newer Lazurio of the Environment (F36's addendum of 2026-12-29): what
    * a press on the notice does, what puts it away, and what its dot at the
    * profile says. */
@@ -144,6 +148,21 @@ export type ShellCopy = Readonly<{
   buddyNeedsMeeting: string;
   buddyMeet: string;
   buddyClose: string;
+  /** Buddy greyed where he does not reach the page (F60's addendum of
+   * 2026-12-30), for another network (`buddyAway…`) and for no answer
+   * (`buddySilent…`): the launcher's name, and the explanation's title,
+   * text and what "More information" unfolds; its button to try again. */
+  buddyAwayLabel: string;
+  buddyAwayTitle: string;
+  buddyAwayText: string;
+  buddyAwayMore: string;
+  buddySilentLabel: string;
+  buddySilentTitle: string;
+  buddySilentText: string;
+  buddySilentMore: string;
+  buddyMore: string;
+  buddyRetry: string;
+  buddyRetrying: string;
 }>;
 
 /** One word per kind of `lazurio.shell.v1`. */
@@ -174,7 +193,8 @@ const en: ShellCopy = {
   files: "Files",
   integrations: "Integrations",
   profile: "Profile",
-  environments: "Organizations and Environments",
+  switchEnvironment: "Switch Environment",
+  signedInAs: "signed in as {login}",
   updateOpen: "See the update",
   updateLater: "Later",
   updateWaits: "A new version is waiting: Lazurio {version}",
@@ -243,6 +263,21 @@ const en: ShellCopy = {
     "Let's get to know each other, so I know what to call you.",
   buddyMeet: "Meet Buddy",
   buddyClose: "Close",
+  buddyAwayLabel: "Buddy cannot reach this page, more information",
+  buddyAwayTitle: "Buddy cannot reach this page",
+  buddyAwayText:
+    "This Organization has its own separate network. So Buddy does not see what you have open here and cannot help you with it.",
+  buddyAwayMore:
+    "Buddy runs in your Personal Environment and reaches only its network. The separation protects the data of both sides and is not a fault.",
+  buddySilentLabel: "Buddy is not answering right now, try again",
+  buddySilentTitle: "Buddy is not answering right now",
+  buddySilentText:
+    "Your Personal Environment may be off, or this device may not reach it.",
+  buddySilentMore:
+    "Buddy runs in your Personal Environment. Check that this device is connected to its network and that you are signed in to it in this browser.",
+  buddyMore: "More information",
+  buddyRetry: "Try again",
+  buddyRetrying: "Trying…",
 };
 
 const cs: ShellCopy = {
@@ -258,7 +293,8 @@ const cs: ShellCopy = {
   files: "Soubory",
   integrations: "Napojení",
   profile: "Profil",
-  environments: "Organizace a Prostředí",
+  switchEnvironment: "Přepnout Prostředí",
+  signedInAs: "přihlášený účet {login}",
   updateOpen: "Zobrazit aktualizaci",
   updateLater: "Později",
   updateWaits: "Čeká nová verze: Lazurio {version}",
@@ -326,6 +362,21 @@ const cs: ShellCopy = {
   buddyNeedsMeeting: "Pojďme se seznámit, ať vím, jak vám mám říkat.",
   buddyMeet: "Seznámit se",
   buddyClose: "Zavřít",
+  buddyAwayLabel: "Buddy sem nedosáhne, více informací",
+  buddyAwayTitle: "Buddy sem nedosáhne",
+  buddyAwayText:
+    "Tato Organizace má vlastní oddělenou síť. Buddy proto nevidí, co tu máte otevřené, a nemůže vám tady pomoct.",
+  buddyAwayMore:
+    "Buddy běží ve vašem Osobním Prostředí a dostane se jen do jeho sítě. Oddělení chrání data obou stran a není to porucha.",
+  buddySilentLabel: "Buddy teď neodpovídá, zkusit znovu",
+  buddySilentTitle: "Buddy teď neodpovídá",
+  buddySilentText:
+    "Vaše Osobní Prostředí může být vypnuté, nebo se k němu toto zařízení nedostane.",
+  buddySilentMore:
+    "Buddy běží ve vašem Osobním Prostředí. Zkontrolujte, že je toto zařízení připojené do jeho sítě a že v tomto prohlížeči platí vaše přihlášení.",
+  buddyMore: "Více informací",
+  buddyRetry: "Zkusit znovu",
+  buddyRetrying: "Zkouším…",
 };
 
 export const shellMessages = (locale: KindLocale): ShellCopy =>

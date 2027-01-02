@@ -243,6 +243,13 @@ describe("the Integrations screen", () => {
     };
     expect(at({}, "ok")).toEqual([null, ["composio"]]);
     expect(at({ ready: false }, "signed-out")).toEqual(["signed-out", []]);
+    // A sign-in Composio refuses waits for the person among their own.
+    expect(
+      at(
+        { ready: false, signIn: { state: "lapsed", renew: null } },
+        "signed-out",
+      ),
+    ).toEqual([null, ["composio"]]);
     expect(at({ allowed: false }, "not-allowed")).toEqual(["not-allowed", []]);
     // Not readable is neither connected nor to be connected.
     expect(at({}, "unreadable")).toEqual([null, []]);

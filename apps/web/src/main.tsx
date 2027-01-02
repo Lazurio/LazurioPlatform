@@ -1,7 +1,7 @@
 import "./i18n/initializeI18n";
 import { bootElementId, parseBoot } from "@lazurio/platform/launchpad/boot";
 import {
-  screenHostOrigins,
+  screenChatOrigin,
   screenNames,
   screenPagePath,
   stepNames,
@@ -46,11 +46,8 @@ function render(Shown: ComponentType, failed: () => void) {
  * the Dashboard comes back to it; the others to the Launchpad's own page. */
 function pageOf(name: keyof typeof screens): string {
   const { page, chat } = screens[name];
-  const [origin] = screenHostOrigins(
-    readBoot()?.shell ?? null,
-    location.origin,
-  );
-  return chat === undefined || origin === undefined ? page : origin + chat;
+  const origin = screenChatOrigin(readBoot()?.shell ?? null, location.origin);
+  return chat === undefined || origin === null ? page : origin + chat;
 }
 
 async function start(screen: (typeof screens)[keyof typeof screens]) {

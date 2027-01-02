@@ -47,10 +47,10 @@ const notRunning = organizationRootStates.filter(
  * (`normalized_semantics_conflict`) stays a conflict for a person to resolve:
  * the digest never papers over diverging documents.
  *
- * A GEN4 root and the template (`rootGeneration`) have no projection, so
- * nothing is written there: they are checked against
- * docs/organization-root-standard.md (`rootFindings`), read-only, and the
- * exit code follows the findings. A GEN3 root gets the answer it always had. */
+ * A GEN4 root (`rootGeneration`) has no projection, so nothing is written
+ * there: it is checked against docs/organization-root-standard.md
+ * (`rootFindings`), read-only, and the exit code follows the findings. So is a
+ * manifest of kind template, which the standard refuses. A GEN3 root gets the answer it always had. */
 export const checkHelp = `organization check [<Organization directory>] [--write] [--json]
   The state of an Organization root as Lazurio resolves it for every reader
   (catalog, Launchpad, content install, Composio): ${running.join(", ")}
@@ -65,13 +65,12 @@ export const checkHelp = `organization check [<Organization directory>] [--write
   it writes nothing where the digest cannot be computed, where it is right
   or where it is not the only problem. The directory defaults to the
   current one. Exit status: 0 runs, 1 does not run, 2 usage.
-  A GEN4 root (its root_repository.locator ends in _GEN4) and a template are
-  checked against the Organization Root Standard instead, read-only and
+  A GEN4 root (its root_repository.locator ends in _GEN4) is checked against the Organization Root Standard instead, read-only and
   without --write: both manifests, active slots without a repository, slots of
   an undeclared Team, GEN3 residue, CLAUDE.md, the skills and
   the size of AGENTS.md, and in GitHub Actions the repository's identity.
   Each finding has a severity, code, path, JSON Pointer where it has one and
-  a reason (findings in --json). A valid template passes and never runs. Exit
+  a reason (findings in --json). A manifest of kind template is an error. Exit
   status there: 0 no error (warnings alone pass), 1 an error, 2 usage.`;
 
 export class CheckUsageError extends Error {}
@@ -83,7 +82,7 @@ export type OrganizationCheckAnswer = Readonly<{
   state: string | null;
   executable: boolean;
   issues: readonly string[];
-  /** What the Organization Root Standard finds in a GEN4 root or a template,
+  /** What the Organization Root Standard finds in a GEN4 root,
    * and in a directory whose generation cannot be told; absent for a GEN3
    * root, which the standard's checks do not judge. */
   findings?: readonly RootFinding[];
@@ -264,7 +263,7 @@ export async function runOrganizationCheck(
   let found = await inspect(directory, env);
   if (write && found.generation === "gen4")
     throw new CheckUsageError(
-      "--write rewrites the digest of the GEN3 projection. This root is GEN4 or a template and has none; nothing was written. Run the command without --write.",
+      "--write rewrites the digest of the GEN3 projection. This root is GEN4 and has none; nothing was written. Run the command without --write.",
     );
   let outcome: OrganizationCheckAnswer["write"];
   if (write) {
@@ -335,12 +334,7 @@ function standardText(
   return [
     state === null
       ? `${directory}: no Organization documents could be read here.`
-      : `${directory}: ${state}${executable ? " (runs)" : state === "current" ? " (a template, never runs)" : " (does not run)"}`,
-    ...(state === "current" && !executable
-      ? [
-          "  Checked as a template (kind: template), which Lazurio never runs. The root of an Organization needs kind: organization.",
-        ]
-      : []),
+      : `${directory}: ${state}${executable ? " (runs)" : " (does not run)"}`,
     ...findings.map(
       ({ severity, code, path, pointer, message }) =>
         `  ${severity} ${code} ${path}${pointer === undefined ? "" : `#${pointer}`}: ${message}`,

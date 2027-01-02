@@ -16,7 +16,7 @@ import { declaredVault, type VaultDeclaration } from "./vault";
 // `lazurio brain` answers as before, and a person's vault never comes here.
 
 /** The coordinator's folder in the operator's home. */
-export const coordinatorFolder = (home: string) => join(home, "Koordinator");
+export const coordinatorFolder = (home: string) => join(home, "Coordinator");
 
 /** The Organization whose Environment may have a coordinator with a brain:
  * one that a single account works in (`operator`, `automation`). A Team or

@@ -16,6 +16,7 @@ import {
   microsoft365MailSendPart,
   microsoft365Parts,
   microsoft365PartsOf,
+  microsoft365RegistersAddress,
   microsoft365Scopes,
   microsoft365SitesWritePart,
   microsoft365SitesWrites,
@@ -180,6 +181,8 @@ async function setup(
     composio?: boolean;
     seed?: FakeIntegration[];
     cleanup?: () => Promise<boolean>;
+    /** Whether Microsoft has the company app's localhost address. */
+    loopback?: () => boolean;
   }> = {},
 ) {
   const parent = await realpath(
@@ -212,6 +215,15 @@ async function setup(
       environmentBrowser: async (url) => {
         opened.push(url);
         return { view: environmentView(opened.length) };
+      },
+      bindAppReturn: async () => async () => true,
+      microsoft365RegistersAddress: async (tenant, client, uri) => {
+        expect([tenant, client, uri]).toEqual([
+          tenantId,
+          clientId,
+          "http://localhost/api/oauth/callback",
+        ]);
+        return options.loopback?.() ?? true;
       },
       forgetMicrosoftSignIn: async () => {
         forgotten.push("forgotten");
@@ -1683,4 +1695,86 @@ test("desktop consumes a reservation once and cancels in Executor on sign-out wi
     await Bun.sleep(10);
   expect(ctx.world.executor.flows.size).toBe(0);
   expect(calls(ctx.world, "POST", "/api/oauth/start")).toHaveLength(1);
+});
+
+for (const callbacks of [undefined, []])
+  test(`Lazurio App carries the company app's sign-in, ${callbacks ? "without" : "with"} a registered callback (#1633)`, async () => {
+    const { world, app, opened } = await setup(callbacks ? { callbacks } : {});
+    const post = async (path: string, body: unknown) =>
+      (await app.post(`/api/integrations${path}`, body)).json() as Promise<
+        Record<string, string>
+      >;
+    const { session, handOver } = await post("/connect", {
+      app: card,
+      browser: "app",
+    });
+    expect(handOver).toBe(`/api/integrations/app-return?session=${session}`);
+    const { url, state } = await post("/app-return/start", {
+      session,
+      port: 52914,
+      subject: "https://auth.example.test/realms/one/person",
+    });
+    const target = new URL(url as string);
+    expect(target.origin).toBe("https://login.microsoftonline.com");
+    expect(target.searchParams.get("redirect_uri")).toBe(
+      "http://localhost:52914/api/oauth/callback",
+    );
+    await post("/app-return/finish", {
+      session,
+      answer: { state, code: "code" },
+    });
+    expect(await settled(app, session as string)).toEqual({
+      kind: "connected",
+      app: card,
+    });
+    expect(world.executor.connections).toHaveLength(1);
+    // Never in the browser the agents share.
+    expect(opened).toEqual([]);
+  });
+
+test("a company app registered only for the Launchpad signs in as before, and the page can say what is missing (#1633)", async () => {
+  const { world, app, opened } = await setup({ loopback: () => false });
+  const started = (await (
+    await app.post("/api/integrations/connect", { app: card, browser: "app" })
+  ).json()) as { url: string; setup: string; handOver?: string };
+  expect(started.handOver).toBeUndefined();
+  expect(started.setup).toBe("microsoft-localhost");
+  // The address that is registered, never one Microsoft would refuse.
+  expect(new URL(started.url).searchParams.get("redirect_uri")).toBe(
+    returnAddress,
+  );
+  expect(calls(world, "POST", "/api/oauth/start")).toHaveLength(1);
+  expect(opened).toEqual([]);
+});
+
+test("Microsoft shows whether an address is registered only by where it redirects a silent sign-in (#1633)", async () => {
+  const uri = "http://localhost/api/oauth/callback";
+  const asked: string[] = [];
+  const says = (answer: () => Response) =>
+    microsoft365RegistersAddress(tenantId, clientId, uri, async (url, init) => {
+      asked.push(url);
+      expect(init.redirect).toBe("manual");
+      return answer();
+    });
+  const to =
+    (location: string, status = 302) =>
+    () =>
+      new Response(null, { status, headers: { location } });
+  expect(await says(to(`${uri}?error=login_required&state=x`))).toBe(true);
+  for (const answer of [
+    // A page of its own: the address is not registered, or no such client.
+    () => new Response("AADSTS50058", { status: 200 }),
+    to("http://localhost/?error=login_required"),
+    to("https://login.microsoftonline.com/error?error=x"),
+    to(uri),
+    () => new Response(null, { status: 503 }),
+    () => {
+      throw new Error("offline");
+    },
+  ])
+    expect(await says(answer)).toBe(false);
+  const query = new URL(asked[0] as string);
+  expect(query.pathname).toBe(`/${tenantId}/oauth2/v2.0/authorize`);
+  expect(query.searchParams.get("prompt")).toBe("none");
+  expect(query.searchParams.get("client_id")).toBe(clientId);
 });

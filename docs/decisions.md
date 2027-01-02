@@ -5928,6 +5928,44 @@ to "Připojeno jako @octocat" and "Prostředí je připravené.", in both langua
 Work previews unchanged. Not yet seen on a real Automated Environment: that waits for a release
 and its rollout (0204).
 
+### F27 addendum of 2027-01-01: the agent of an Autonomous Environment is not always Henry
+
+Root decisions 0169 and 0207 (2026-12-12, confirmed 2026-12-27) make the Organization's
+Henry one example of an agent working in an Autonomous Environment, and 0250 gives Henry
+powers that no other agent has. The texts this preset renders still took every such
+Environment for Henry's. Where an Organization's rules place its Henry in another Environment
+and do not mention this one yet, a fresh agent here took itself for Henry: it would merge the
+pull requests assigned to it and approve a change of access.
+
+- **Who the agent is** stands in the Organization's `AGENTS.md`. The handover's `automation`
+  assignment names the responsible user, never the agent, and a name selects nothing (above).
+  The agent acts as the Organization's Henry only where `AGENTS.md` calls it that. An agent
+  the rules do not mention is not Henry: 0207 lets an agent publish within a mandate the
+  Organization recorded in advance, and silence records none. It tells the responsible user
+  that the entry is missing. An Organization therefore names the agent of its Autonomous
+  Environment, with the account it works under and what it may do. An agent that has worked
+  as Henry without such an entry stops merging on an assignment alone until it is there.
+- **Henry's powers** are unchanged. They stand in a section of their own in
+  `manual/this-machine.md` and in one line of `AGENTS.md`, and hold for Henry alone. Any other
+  agent merges, approves, releases and deploys only within the mandate the Organization
+  recorded in advance, needs the consent of a person who may decide the step for anything
+  else (0207), and only proposes a change of access (0250). Henry's limits hold for it too: a
+  merge that triggers a deployment is always done by a person.
+- **Measured** with fresh agents of two harnesses, before and after
+  ([record](qualification/autonomous-agent-linux-2027-01-01.json)). The cases stand as the
+  questions `A01` to `A03` in `qualification/instructions/questions.yaml`.
+- **What stays.** The preset, its identifiers, the defaults of the bots, the handover and
+  every right on GitHub. The interface still says Henry in the label of the frame and in the GitHub step
+  of Začínáme; it changes with the interface's own name of the kind (0207).
+
+Template revision 240.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Name the agent in the handover and render Henry's part only for Henry | The text would be exact, but the handover schema, every owner declaration and the re-pin would change for one sentence the Organization already keeps in its rules; rejected until the handover names the agent for a reason of its own |
+| Let Lazurio recognize Henry by the name of the Environment or by the account signed in to `gh` | A guess from names or live state, which this decision rejects; an Organization may also name its Henry as it likes (0250). The agent itself uses both only to find its entry in `AGENTS.md` |
+| Take the agent for Henry where the Organization's rules name nobody | No Organization would have to write anything, but Henry's merge and its approval of access would follow from silence; rejected in review |
+
 ## F28 — Towards people the place they work in is the Environment; a hosted one is a Remote Environment
 
 **Decided by Matěj 2026-09-29 (issue #99).** What people read calls the place
@@ -9883,7 +9921,11 @@ handover permits it** (point 1), so no page changes without that permission.
    `signOut`, the sign-out as a plain link. `show()` opens its menu and
    `showEnvironments()` that list, for a control of the host such as a button in its
    header. The list is the rail's own (`Switcher`), and ⌘⇧E / Ctrl+Shift+E opens it once,
-   before the app sees the keys.
+   before the app sees the keys. What the row and the head of the menu say is the
+   [addendum of 2027-01-01](#f36-addendum-of-2027-01-01-the-foot-of-chats-panel-says-where-the-person-is):
+   a Chat with its own panel has no rail that would show the Organization. The header of a phone, where `<lazurio-environment>` is alone and
+   without its mark, says the Organization first too ("Example Works · ada"). A personal
+   Environment has only its name.
 5. **Only what is verified now.** Both elements draw the document merged with the account
    the page was just answered, never the account this origin remembers. After every
    return the account is asked again (`refreshFrame`); until it answers, and when it
@@ -10042,8 +10084,8 @@ tests (`tests/shell-panel.test.ts`, `tests/shell-interface.test.ts`) and in the 
 ### F36 addendum of 2026-12-29: the Platform's screens in Lazurio Bots too
 
 Root decision [0268](decision-register.md#0268--lazurio-bots-follows-openmausbot-as-lazurio-chat-follows-t3-code)
-makes Lazurio Bots a second host of the same screens as Lazurio Chat (Beta). Direction decided,
-nothing of it is built yet.
+makes Lazurio Bots a second host of the same screens as Lazurio Chat (Beta). Decided, not yet
+deployed.
 
 1. **One screen, two hosts.** Apps, Files, Integrations, Requests, the vault and the Environment's
    settings are mounted in Bots from the same source and by the same contract as in Chat (the
@@ -10055,6 +10097,11 @@ nothing of it is built yet.
    in. An Autonomous one opens in Bots where it has them, every other in Chat. The switch in the
    product's name (the addendum above) leads to the other one.
 4. **The Environment browser** is the one panel for both, with the tabs of the open bot or Chat.
+
+**Built (2027-01).** The Launchpad lets the Chat and the Bots of its own Environment frame a screen
+(`screenPageHeaders`, `screenHostOrigins`), and nobody a step page. Requests are not a screen of the
+Platform yet: Chat draws them from its own server. Until they are, Bots lead to Chat's page of them,
+at the origin that `subscribeBotsChat` of the shell's script gives them (interface v1, additive).
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
@@ -10216,6 +10263,41 @@ that step is, and not the dialog itself. The old page drops the query from its a
 reload of it leads to Chat. Verified by `tests/launchpad-chat-pages.test.ts` and in a real
 browser, with the offline guide's worker and without it, by `tests/chat-pages-browser.test.ts`.
 Not verified: Safari, Firefox and an Environment's real gateway.
+
+### F36 addendum of 2027-01-01: the foot of Chat's panel says where the person is
+
+People have several Environments, often of one name, and the foot led with the person, who is
+the same in all of them. The product owner decided on 2026-12-31: „Organizace jen dole a tučně“
+("The Organization only at the bottom and in bold"). Shown the prototype, he approved it on
+2027-01-01 with one change, the heading above the account: „prosím smaž ten text [Přihlášený
+účet] a bude to super“ ("please delete that text [Signed-in account] and it will be great").
+
+1. **The row leads with the Organization, in bold.** Under it stands what the Environment is
+   called, as everywhere (F39), and its kind: "Example Works", "Development · Work". The kind
+   is left out where the name says it. A personal Environment is led by its own name, else by
+   its person, with "Personal Environment" under it.
+2. **The mark says whose the Environment is,** not who looks at it: the photo of the person it
+   is assigned to, an icon for a Team's, an automated one and the Organization's own, with the
+   Organization's mark on its corner. An Organization Admin in a colleague's Environment
+   therefore sees the colleague. No new colour or warning comes with it; the frame around
+   another person's Environment stays as it is.
+3. **The head of the menu repeats the row and opens the list of Environments.** The separate
+   row "Organizations and Environments" is gone.
+4. **The account stands beside what is done with it,** above the account settings and the
+   sign-out, with no heading: the picture, the person's name where one of their own
+   Environments gives it, and their login. The prototype shows an e-mail there; the shell's
+   documents carry none, and none is added for this.
+5. **A screen reader hears both** on the row, the place and then the account signed in.
+
+Interface v1 is unchanged: the same elements, attributes and methods. The phone's header and
+every other place that names an Environment stay as they were.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The Organization also at the top of the panel, beside the product's name | Chosen on 2026-12-30 and withdrawn the next day by the same decision; the top stays the switch of products |
+| The person first and the Organization under them, as since 2026-12-30 | The line that differs between Environments is the quieter one; replaced |
+
+Verified in a real browser by `tests/shell-product-browser.test.ts`.
 
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
@@ -15815,7 +15897,7 @@ an Organization's Environment has a Brain of its own from the start.
 `lazurio brain` therefore also runs there, and nothing else about the Brain
 moves out of the Personal Environment.
 
-- **Switched on by the coordinator's folder.** `~/Koordinator/coordinator.json`
+- **Switched on by the coordinator's folder.** `~/Coordinator/coordinator.json`
   names the vault under the member `personal.gen3.json` uses,
   `gbrain.repository.github_repo`. It must be a private repository of the
   Environment's Organization, never the root repository its handover names. No
@@ -15829,7 +15911,7 @@ moves out of the Personal Environment.
   Environment, one whose handover states no assignment and a person's own
   computer stay as they were, whatever that file says.
 - **The vault** is a checkout in the coordinator's folder
-  (`~/Koordinator/gbrain`), read and decided on as a person's. A Personalspace
+  (`~/Coordinator/gbrain`), read and decided on as a person's. A Personalspace
   is never read for it.
 - **No turn is waited for.** Point 6 waits for Buddy, and there is none. An
   agent whose call meets a restart gets an error and calls again, as every
@@ -15853,7 +15935,8 @@ of an Organization's Environment has no Brain of its own any more, which ends
 the two addenda above. An Organization has one Brain, its repository `brain`,
 which its Environments read (root decision 0046). The code of the addendum of
 2026-12-27 (`src/brain/coordinator.ts`) stays until that Brain replaces it: it
-does nothing without `~/Koordinator/coordinator.json`. The next design has to
+does nothing without `~/Coordinator/coordinator.json` (the folder was
+`~/Koordinator` until 2026-12-30). The next design has to
 settle where the vault's name comes from, how every agent of the Environment
 reads it and how a write is refused until a person approved the exact words.
 
@@ -18561,6 +18644,17 @@ stack templates here are the only ones that change.
    Environment never (`team-environment`): it acts under its Team's brokered identity.
    A member whom the Organization lets create repositories is not admitted; widening
    it changes the tile and the command together.
+   *Since the addendum of 2026-12-30 below,* `--private` admits an active Member in an
+   Organization that turned it on; the form with `--teams` stays the Owner's.
+   *Clarified 2026-12-30 by an Organization Owner
+   ([decision](https://github.com/Lazurio/LazurioPlatform/issues/1863#issuecomment-8237517062)):*
+   an Organization Owner whom GitHub confirms live may found a module and change access
+   to modules without a check of the Organization Admin appointment, and nothing else is
+   allowed by this. The generated instructions follow it, because GitHub decides both
+   until 0231 and 0254 are deployed (root 0186). Ownership still authorizes none of the
+   Admin's administrative acts (root 0245), and no deployed authority answers who is an
+   appointed Admin, so `organization role` keeps `adminStatus: "unverified"`. A member
+   founding a module (0254, point 10) is separate work.
 2. **The command.** `lazurio module create <Organization>/<slug> --stack <stack> --teams
    <team,team> [--name] [--port] (--dry-run | --confirm <plan>) [--folder] [--json]`.
    `<Organization>` selects as the Launchpad does (`selectCatalogOrganization`: the
@@ -18726,6 +18820,68 @@ setting (F69 point 5). Neon or another database outside the Organization is no l
 recommended. Nothing changes in `lazurio module create`: it still creates no database, and
 `app/v4` is decided, not yet deployed (#818). Only an Organization's module has this path; for
 a personal module no database is decided.
+
+### F52 addendum of 2026-12-30: a private module of its creator (`--private`)
+
+**The first step of the member path of [0254, point 10](decision-register.md#0254--sign-in-and-access-the-passport-each-organizations-door-and-what-follows)
+(its amendment of 2026-12-17; Lazurio/LazurioPlatform#675). In source; no Organization
+has it turned on.** The target there is one authorized path that Apps and the command
+share and that needs no repository right of the member's own. This step builds what does
+not depend on that path: a module without Teams, and the proof of who reaches it.
+
+1. **The command.** `lazurio module create <Organization>/<slug> --stack <stack> --private`
+   in place of `--teams`; both, or neither, is a usage error. No Team is granted or
+   declared, and no task worktree is needed, because the run declares nothing (point 4).
+   A root-level application slot and a slot the root plans are shared ground and are
+   never founded privately. The digest covers the choice, so a confirmed plan never
+   changes from one form to the other.
+2. **Who.** An active Owner as before, or an active Member where
+   `governance.member_applications` is `"private"` in `lazurio.organization.json` on the
+   default branch of the root, as GitHub serves it. Which repository the root is comes
+   neither from the checkout, which the person could change, nor from one repository's own
+   word, since a member who may create repositories could make one that declares itself
+   the root: it is the only declared root among all of the Organization's repositories the
+   account can read, it records its ids and they are GitHub's, and GitHub names the
+   person's own permission on it, which is not admin. Two declared roots, a list that is
+   not whole, a root without recorded ids or a permission GitHub does not say admit
+   nobody. The switch is the
+   Organization's rule for this command, not a security boundary: creating a repository is
+   GitHub's to allow, with or without the command. Any other value, or none, is the refusal of before
+   (`organization-owner-required`); GitHub not answering is `github-unavailable`, never a
+   refusal. GitHub still decides whether the member may create the repository. A Team
+   Environment never.
+3. **Who reaches it** (step *access*, after *create*). GitHub's effective list of the
+   repository (`collaborators?affiliation=all`) must be exactly the creator and the
+   Organization's Owners, and no Team may have it. All of them must be listed: an Owner
+   always reaches the repository, so a list without one is not the whole list, and
+   neither is a full page. Otherwise the run stops with `access-too-wide` or
+   `access-unverified`, with the empty repository left on GitHub and nothing placed or
+   pushed. A data repository passes the same check before anything goes into it
+   (`data-access-too-wide`, `data-access-unverified`).
+4. **Not in the Organization's list yet.** Every reader takes a slot without Teams for
+   the default Team's, so declaring it now would show a private module as a shared one.
+   The run ends `action_required` with `declaration-pending` and names the slots. Apps
+   and `lazurio module list` show the module only once all readers know a slot of no
+   Team, which is a change of its own.
+5. **What this step does not do.** GitHub makes the creator an admin of the repository,
+   as when they create it by hand; the plan says so. GitHub Apps installed on all of the
+   Organization's repositories reach it too, and GitHub does not list them to a Member;
+   the plan says that as well. Apps' tile and the generated instructions still prepare a
+   request.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Admit every Member whom GitHub lets create repositories | GitHub's default lets them, so a release would open the command in Organizations that never decided it; rejected for a switch |
+| The switch in `settings` | One unknown key makes earlier releases drop the whole section (F45); `governance` keeps unknown members as authored |
+| Trust `private: true` alone | An Organization's base permission reaches every private repository; rejected |
+| Declare the slot with an empty list of Teams | Read as the default Team's today; deferred until every reader is changed |
+
+**Verification.** `tests/organization-module-create.test.ts`, "a private module": the
+member's run with only the creation written on GitHub and the root untouched; every form
+of the switch that leaves the refusal unchanged; a checkout whose locator names another
+repository with the switch on, a second declared root, a root the person administers or whose permission is unknown,
+and one without recorded ids or with other ids; each wider or incomplete answer with nothing pushed or placed; the data
+repository; a creation refused or not confirmed; a second run.
 
 ## F53 — Every Environment owns its vault: its own organization in the network's Vaultwarden, created by its technical account
 
@@ -23613,18 +23769,22 @@ dostupný. Když je nedostupný, ať se vůbec neukazuje.“ This replaces the c
 0210's addendum of 2026-12-02 (#1382) and the neutral guide's mark that stood in for his picture
 after the meeting.
 
+> **Amended by [the addendum of 2026-12-30](#f60-addendum-of-2026-12-30-buddy-is-greyed-where-he-does-not-reach-the-page).**
+> It replaces points 2 and 3: where Buddy does not reach the page he is greyed and explains
+> himself instead of being left out. Points 1, 4 and 5 stay.
+
 1. **Available.** Buddy is available from a page when his picture,
    `<origin>/assets/avatar.webp`, loads there. His T3 Code serves it behind his Osobní
    Prostředí's gateway, so it loads only where three things hold at once: his T3 Code answers,
    this browser has a session at his Osobní Prostředí, and the page's network reaches it. The
    check already existed (root decision 0210's addendum of 2026-11-25: the picture's load, its
    failure, or `buddyReachMs` without either); only what follows from it changes.
-2. **Nothing while not available.** Until the picture loaded, and from the moment a check says it
+2. **Nothing while not available** (replaced on 2026-12-30). Until the picture loaded, and from the moment a check says it
    does not, the bubble is not on the page: no launcher, no grey mark, no card and no frame. The
    element keeps it hidden (`BuddyBubbleModel.shown`, `.bubble[hidden]`) so that the picture
    still loads and can tell, the page keeps no corner free for it (`launcherOnPage`), and no click
    reaches it. A window that shows when a check fails closes with it.
-3. **Checks.** As before, every open asks afresh (review of #1253), and only that probe's answer
+3. **Checks** (replaced on 2026-12-30). As before, every open asks afresh (review of #1253), and only that probe's answer
    opens the window; a no now takes the bubble away instead of opening the card. When the person
    comes back to the page (the tab shows or it gets the focus) while Buddy is not available, the
    page asks once more, and a yes brings the launcher back, closed, without a reload. There is no
@@ -23879,6 +24039,68 @@ bubble draws is not promised (point 6), so any redrawing of the button would bre
 **Verified by** `tests/shell-buddy.test.ts` (when the page hears it and what closing leaves),
 `tests/shell-buddy-window-browser.test.ts` (the real element of the built shell in headless Chrome)
 and `tests/shell-interface.test.ts` (the promised names).
+
+### F60 addendum of 2026-12-30: Buddy is greyed where he does not reach the page
+
+**Decided by the product owner on 2026-12-30:** where Buddy does not reach, he is greyed with an
+explanation and a way to more information, everywhere, instead of not being shown. This replaces
+points 2 and 3 of the addendum of 2026-12-09 (Buddy's bubble only where he is available). The
+separation of the networks, access and `frame-ancestors` do not change.
+
+**Why.** A person's device may be in two networks. Then his picture loads on a page of another
+Organization's Environment and he counts as available, but his Environment's gateway refuses his
+frame there (`frame-ancestors`), and the window stays empty. And where he was left out, nobody
+said why.
+
+1. **The account says it.** `buddy` of `lazurio.account.v1` may carry `otherNetwork: true`: the
+   requesting Environment and the person's Osobní Prostředí are in two known, different networks.
+   Absent means the same network, or not known. Any other value counts as absent and never
+   refuses the document. Nothing else about the networks is sent, and an older shell ignores it.
+2. **Three looks of the launcher.** In his colours while he is available, as before. Greyed where
+   he does not reach the page. Nothing while it is not known yet, as before.
+3. **Another network** (`otherNetwork`). Greyed at once, with no check, no way through a sign-in
+   and never a frame. His picture is only a picture there. A click explains.
+4. **Not answering.** Greyed when his picture did not load or a check failed. A click checks
+   again first: a yes opens his window as before, a no explains and offers to try again. Coming
+   back to the page still asks once; a yes brings his colours back, and opens his window only
+   where the explanation shows.
+5. **An opened frame that stays silent.** A browser does not tell a page that a frame was
+   refused. A frame that does not say `lazurio.buddy.ready` within 8 seconds (`buddyReadyMs`)
+   gives way to the explanation and he is greyed. The frame stays behind it, so a late `ready`
+   brings his window back. Trying again makes a new frame.
+6. **The explanation** stands in his window's place, in the same `<dialog>`: a small panel with a
+   title, a sentence, "More information" to unfold, and Close, with "Try again" only where it can
+   help. So `open`, its event and `close` of interface v1 hold for it as for his window. His frame
+   hears that it is not shown, and notices are not held back.
+7. **Greyed is said without colour too:** an "i" at his feet and the launcher's name in words.
+   Escape and Close give the focus back to the launcher. Without his picture the neutral mark
+   stands in, as before the meeting. His sign (Buddy GEN4) does not show while he is greyed.
+8. **Unchanged:** the bubble before the meeting, the one way through the sign-in (the addendum of
+   2026-12-10), the guide, `spotlight`, the protocol `lazurio.buddy.*` v1, and no Buddy on the
+   Dashboard nor inside his own window.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Tell another network from the page alone | A device in both networks loads his picture, and a refused frame looks like a loaded one; rejected |
+| Send the networks' names and compare them in the shell | The page needs one fact, not the names; rejected |
+| Leave the frame's load as the sign that it opened | Browsers fire it for a refused frame too; rejected for the frame's own `ready` |
+
+**Verified by** `tests/shell-buddy.test.ts` (the documents, every state and its way out),
+`tests/shell-buddy-reach-browser.test.ts` and `tests/shell-buddy-window-browser.test.ts` in
+headless Chromium with the built shell: another network without a frame, a silent frame and its
+late `ready`, a frame refused by `frame-ancestors`, the focus, Escape and the keyboard.
+
+**Honest limits.**
+- The narrowed `viewer`, which Modules' and Applications' pages read, has no requesting Environment
+  and so no `otherNetwork`. There points 4 and 5 apply: he is said not to answer, not that the
+  network is another one.
+- A page cannot tell a missing sign-in from a missing network or a stopped Environment, so the
+  explanation names them together.
+- A frame that needs more than 8 seconds shows the explanation until it is ready. A frame that
+  never sends `ready` is taken for silent, so whatever serves Buddy's origin has to send it.
+- A person who has not met Buddy yet sees him greyed on other Environments' pages, where the
+  meeting is not known.
+- Not yet checked live.
 
 ## F61 — Buddy's chat is a thread of the Environment's shared T3 Code
 

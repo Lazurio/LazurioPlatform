@@ -5,11 +5,12 @@ import { join } from "node:path";
 import { connectCdp } from "../src/browser/people/cdp";
 import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 
-// F60's addendum of 2026-12-09, through the view in a real Chrome: where
-// the page does not reach Buddy's origin, nothing of his is on the page,
-// neither a launcher nor a card; once the origin answers and the person
-// comes back to the page, the launcher appears and a click opens his
-// frame; lost again, the next click's probe takes the bubble away. The
+// F60's addenda of 2026-12-09 and 2026-12-30, through the view in a real
+// Chrome: nothing is on the page until it is known whether it reaches
+// Buddy's origin; where it does not, his launcher is greyed and a click
+// explains after a fresh check, with no frame; once the origin answers and
+// the person comes back to the page, he has his colours and a click opens
+// his frame; lost again, the next click explains. The
 // browser itself decides whether Buddy's origin answers: every request to
 // it is failed or fulfilled by the test (a picture, or his page). Skipped
 // where no Chrome is installed; `LAZURIO_TEST_CHROME` names one.
@@ -143,7 +144,9 @@ async function headlessChrome(executable: string, reaches: () => boolean) {
 type State = {
   layout: string | null;
   launcherShown: boolean;
-  card: boolean;
+  greyed: boolean;
+  mark: boolean;
+  explains: boolean;
   frames: number;
 };
 
@@ -163,7 +166,7 @@ async function until(
 }
 
 test.skipIf(chrome === null || uid === 0)(
-  "unreached, nothing of Buddy is on the page; reached and back on the page, his launcher appears and opens his frame; lost again, the next click takes the bubble away",
+  "unreached, Buddy is greyed and a click explains; reached and back on the page, he has his colours and opens his frame; lost again, the next click explains",
   async () => {
     if (chrome === null) return;
     let reaches = false;
@@ -181,43 +184,44 @@ test.skipIf(chrome === null || uid === 0)(
         (state) => state.layout !== null,
         15_000,
       );
-      // His picture failed: no launcher, no card, no frame, and a click
-      // where it would be reaches nothing.
-      await Bun.sleep(500);
-      const off = await read();
+      // His picture failed: greyed, with the neutral mark, no frame.
+      const off = await until(read, (state) => state.launcherShown, 10_000);
       expect(off).toEqual({
         layout: "closed",
-        launcherShown: false,
-        card: false,
+        launcherShown: true,
+        greyed: true,
+        mark: true,
+        explains: false,
         frames: 0,
       });
       await browser.evaluate("buddyTest.click(), true");
-      await Bun.sleep(300);
+      const said = await until(read, (state) => state.explains, 10_000);
+      expect(said).toEqual({ ...off, layout: "panel", explains: true });
+      await browser.evaluate("buddyTest.click(), true");
       expect(await read()).toEqual(off);
-      // His origin answers, and the person comes back to the page: the
-      // launcher appears, closed.
+      // His origin answers, and the person comes back to the page: his
+      // colours, closed.
       reaches = true;
       await browser.evaluate("buddyTest.returned(), true");
-      const back = await until(read, (state) => state.launcherShown, 10_000);
-      expect(back.layout).toBe("closed");
-      expect(back.frames).toBe(0);
+      const back = await until(read, (state) => !state.greyed, 10_000);
+      expect(back).toEqual({ ...off, greyed: false, mark: false });
       for (const width of [390, 1280]) {
         await browser.viewport(width);
         expect((await read()).launcherShown).toBe(true);
       }
       await browser.evaluate("buddyTest.click(), true");
       const on = await until(read, (state) => state.frames === 1, 10_000);
-      expect(on.card).toBe(false);
+      expect(on.explains).toBe(false);
       expect(on.layout).not.toBe("closed");
-      // Lost right after: closed, the next click's probe fails and the
-      // bubble goes, with no card.
+      // Lost right after: closed, the next click's probe fails and his
+      // window explains, the frame hidden behind it.
       await browser.evaluate("buddyTest.click(), true");
       await until(read, (state) => state.layout === "closed", 5_000);
       reaches = false;
       await browser.evaluate("buddyTest.click(), true");
-      const lost = await until(read, (state) => !state.launcherShown, 10_000);
-      expect(lost.card).toBe(false);
-      expect(lost.layout).toBe("closed");
+      const lost = await until(read, (state) => state.explains, 10_000);
+      expect(lost.greyed).toBe(true);
+      expect(lost.layout).toBe("panel");
     } finally {
       await browser.close();
       server.stop(true);

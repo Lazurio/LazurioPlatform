@@ -74,13 +74,26 @@ export type ContentGit = Readonly<{
     directory: string,
     message: string,
     fallback?: CommitIdentity | undefined,
+    /** The branch of a repository it makes; `main` unless named. */
+    branch?: string,
   ): Promise<Readonly<{ ok: true }> | Readonly<{ ok: false; detail: string }>>;
+  /** Makes `main` of a fresh clone start at `commit`, which the clone must
+   * hold, and forgets where it was cloned from: a new repository that keeps
+   * the history up to that commit. */
+  startAt(
+    directory: string,
+    commit: string,
+  ): Promise<Readonly<{ ok: true }> | Readonly<{ ok: false; detail: string }>>;
+  /** Git's id of everything the commit checked out in `directory` holds. */
+  tree(directory: string): Promise<string | null>;
   /** Points the `origin` of the repository `directory` at `url` and pushes
    * its `main` there, with gh as the credential helper of an HTTPS remote as
    * the clone has it. */
   push(
     directory: string,
     remote: Readonly<{ url: string; credentialHelper?: string | undefined }>,
+    /** `main` unless named. */
+    branch?: string,
   ): Promise<Readonly<{ ok: true }> | Readonly<{ ok: false; detail: string }>>;
   /** Whether a present checkout is a partial clone: a promisor remote or
    * `extensions.partialClone` in its configuration. Git fetches a missing
@@ -968,9 +981,9 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
           ? false
           : null;
     },
-    async commitAll(directory, message, fallback) {
+    async commitAll(directory, message, fallback, branch = "main") {
       for (const args of [
-        ["init", "--quiet", "--initial-branch=main"],
+        ["init", "--quiet", `--initial-branch=${branch}`],
         ["add", "--all"],
       ]) {
         const result = await write(directory, args, commitTimeoutMs);
@@ -992,7 +1005,22 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
         commitTimeoutMs,
       );
     },
-    async push(directory, remote) {
+    async startAt(directory, commit) {
+      const moved = await write(directory, [
+        "checkout",
+        "--quiet",
+        "--no-track",
+        "-B",
+        "main",
+        commit,
+      ]);
+      return moved.ok
+        ? write(directory, ["remote", "remove", "origin"])
+        : moved;
+    },
+    tree: (directory) =>
+      read(directory, ["rev-parse", "--verify", "HEAD^{tree}"]),
+    async push(directory, remote, branch = "main") {
       const added = await write(directory, [
         "remote",
         "add",
@@ -1008,7 +1036,7 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
           "--quiet",
           "--set-upstream",
           "origin",
-          "main",
+          branch,
         ],
         cloneTimeoutMs,
       );

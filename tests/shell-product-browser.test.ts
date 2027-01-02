@@ -11,7 +11,7 @@ import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 // origins (F36's addendum of 2026-12-29): one page places it as Chat does,
 // the other places `<lazurio-column-head active="automate">` exactly as
 // MausBot does. A third has the profile at the foot of Chat's panel, which
-// announces a newer Lazurio. Chrome's own requests are answered here, so the addresses are
+// says where the person is and announces a newer Lazurio. Chrome's own requests are answered here, so the addresses are
 // the real shape of an Environment's and nothing leaves the test. Skipped
 // where no Chrome is installed; `LAZURIO_TEST_CHROME` names one.
 
@@ -61,6 +61,13 @@ const pages: Readonly<Record<string, string>> = {
 const foot = `${chat}foot`;
 const footPage = page(
   `<lazurio-profile layout="row" screens='{"settings":"/settings/lazurio/environment"}'></lazurio-profile>`,
+);
+
+/** Chat's header on a phone: the Environment's name in a button of its own
+ * and the profile that draws none. */
+const phone = `${chat}phone`;
+const phonePage = page(
+  `<button style="max-width: 100%"><lazurio-environment>Environment</lazurio-environment></button><lazurio-profile layout="none"></lazurio-profile>`,
 );
 
 let cdp: CdpConnection;
@@ -120,7 +127,14 @@ beforeAll(async () => {
     if (resourceType === "Document") opened.push(url.host);
     const [body, type] =
       resourceType === "Document"
-        ? [url.href === foot ? footPage : pages[url.host], "text/html"]
+        ? [
+            url.href === foot
+              ? footPage
+              : url.href === phone
+                ? phonePage
+                : pages[url.host],
+            "text/html",
+          ]
         : url.pathname === "/.lazurio/shell.js"
           ? [script, "text/javascript"]
           : url.pathname === "/.lazurio/shell.json"
@@ -476,7 +490,7 @@ test.skipIf(chrome === null)(
       ),
     ).toEqual([
       true,
-      `Profil: ${account.operator.login}. Čeká nová verze: Lazurio 1.1.0`,
+      `Profil: Example Works, ada · Pracovní, přihlášený účet ada. Čeká nová verze: Lazurio 1.1.0`,
       "profile",
     ]);
     // The menu leads to the same place.
@@ -500,7 +514,9 @@ test.skipIf(chrome === null)(
     await until(`card?.textContent.includes("1.2.0") && !${dot}`);
     await again({ ...on, locale: "cs" });
     await until(`!card && !${dot}`);
-    expect(await evaluate(described)).toBe(`Profil: ${account.operator.login}`);
+    expect(await evaluate(described)).toBe(
+      "Profil: Example Works, ada · Pracovní, přihlášený účet ada",
+    );
     await evaluate("localStorage.clear()");
   },
   60_000,
@@ -512,6 +528,165 @@ const width = (value: number) =>
     { width: value, height: 800, deviceScaleFactor: 1, mobile: false },
     session,
   );
+
+// The pictures are refused here, so each mark holds its letters or its icon.
+const lines = (of: string) =>
+  `((at) => [[...at.querySelectorAll(".profile-words > span")].map(line => line.textContent), at.querySelector(".avatar").textContent, at.querySelector(".avatar svg") !== null, at.querySelector(".org-badge")?.textContent ?? null])(profile.querySelector(${JSON.stringify(of)}))`;
+
+test.skipIf(chrome === null)(
+  "the foot says where the person is, the Organization first, and its menu who is signed in",
+  async () => {
+    const [personal, team] = account.environments;
+    if (personal === undefined || team === undefined)
+      throw new Error("Missing fixtures");
+    const { name: _, ...unnamed } = own;
+    const someone = {
+      ...unnamed,
+      assignee: "eda-example",
+      assigneeName: "Eda Example",
+    };
+    const cases = [
+      [own, ["Example Works", "ada · Work"], "A", false, "E"],
+      [
+        { ...own, name: "Development", assigneeName: "Ada Example" },
+        ["Example Works", "Development · Work"],
+        "A",
+        false,
+        "E",
+      ],
+      // An Admin in a colleague's Environment sees whose it is.
+      [someone, ["Example Works", "Eda Example · Work"], "EE", false, "E"],
+      [team, ["Example Works", "Team Sales"], "", true, "E"],
+      [
+        { ...own, kind: "automated", name: "Operations", assignee: null },
+        ["Example Works", "Operations · Work"],
+        "",
+        true,
+        "E",
+      ],
+      [personal, ["Ada personal", "Personal Environment"], "A", false, null],
+      [
+        { ...personal, name: "Personal" },
+        ["ada", "Personal Environment"],
+        "A",
+        false,
+        null,
+      ],
+    ] as const;
+    for (const [environment, place, letters, drawn, badge] of cases) {
+      const name =
+        "assigneeName" in environment ? environment.assigneeName : undefined;
+      await visit(foot, {
+        ...on,
+        current: environment.id,
+        environments: [environment],
+      });
+      await until(
+        `profile.querySelector(".profile") && ![...profile.querySelectorAll(".profile img, .profile-menu img")].length`,
+      );
+      const seen = [[...place], letters, drawn, badge];
+      expect(await evaluate(lines(".profile"))).toEqual(seen);
+      expect(await evaluate(lines(".profile-head"))).toEqual(seen);
+      expect(await evaluate(described)).toBe(
+        `Profile: ${place.join(", ")}, signed in as ada`,
+      );
+      expect(await evaluate(lines(".profile-account"))).toEqual([
+        name === "Ada Example" ? [name, "@ada"] : ["ada"],
+        "A",
+        false,
+        null,
+      ]);
+    }
+  },
+  60_000,
+);
+
+test.skipIf(chrome === null)(
+  "the head of the menu changes the Environment, by a press and by the keyboard, and the account stands by the sign-out",
+  async () => {
+    try {
+      for (const value of [390, 1440]) {
+        await width(value);
+        await visit(foot, { ...on, signOut: "/gateway/sign-out" });
+        await until(`profile?.querySelector(".profile")`);
+        await click(`profile.querySelector(".profile")`);
+        await until(`profile.querySelector(".profile-menu").open`);
+        expect(
+          await evaluate(
+            `[...profile.querySelectorAll(".profile-menu :is(a, button, .profile-account .profile-words)")].map(of => of.getAttribute("aria-label") ?? of.textContent)`,
+          ),
+        ).toEqual([
+          "Switch Environment: Example Works, ada · Work",
+          "Settings",
+          "ada",
+          "Account settings",
+          "Sign out",
+        ]);
+        // On a phone the menu slides in.
+        await evaluate(
+          `Promise.all(profile.querySelector(".profile-menu").getAnimations().map(of => of.finished)).then(() => 0)`,
+        );
+        // The head fills the menu from edge to edge and nothing overflows it.
+        expect(
+          await evaluate(
+            `(([menu, head]) => [head.getBoundingClientRect().width === menu.clientWidth, menu.scrollWidth <= menu.clientWidth, head.scrollWidth <= head.clientWidth])([".profile-menu", ".profile-head"].map(of => profile.querySelector(of)))`,
+          ),
+        ).toEqual([true, true, true]);
+        if (value === 390)
+          await click(`profile.querySelector(".profile-head")`);
+        else {
+          expect(await evaluate("profile.activeElement.className")).toBe(
+            "profile-head",
+          );
+          await press("Enter", "Enter", "\r");
+        }
+        await until(`profile.querySelector(".switcher-dialog").open`);
+        expect(
+          await evaluate(`profile.querySelector(".profile-menu").open`),
+        ).toBe(false);
+      }
+    } finally {
+      await cdp.send("Emulation.clearDeviceMetricsOverride", {}, session);
+    }
+  },
+  60_000,
+);
+
+test.skipIf(chrome === null)(
+  "on a phone Chat's header says whose the Environment is and then what it is called, in one line",
+  async () => {
+    const words = `document.querySelector("lazurio-environment").shadowRoot.querySelector(".identity-text")`;
+    const seen = `[${words}.innerText, ${words}.getClientRects().length, ${words}.scrollWidth > ${words}.clientWidth]`;
+    try {
+      await width(390);
+      await visit(phone);
+      await until(words);
+      expect(await evaluate(seen)).toEqual(["Example Works · ada", 1, false]);
+      // Short of room, the end of the name gives way.
+      await evaluate(
+        `void document.querySelector("aside").style.setProperty("width", "110px")`,
+      );
+      expect(await evaluate(seen)).toEqual(["Example Works · ada", 1, true]);
+      // A wide window has the mark instead of the words.
+      await width(1000);
+      expect(await evaluate(`${words}.innerText`)).not.toContain(
+        "Example Works",
+      );
+      const personal = account.environments[0];
+      await width(390);
+      await visit(phone, {
+        ...on,
+        current: personal?.id,
+        environments: [personal],
+      });
+      await until(words);
+      expect(await evaluate(`${words}.innerText`)).toBe("Ada personal");
+    } finally {
+      await cdp.send("Emulation.clearDeviceMetricsOverride", {}, session);
+    }
+  },
+  60_000,
+);
 
 test.skipIf(chrome === null)(
   "the card also takes the room that a host keeps beside the profile",

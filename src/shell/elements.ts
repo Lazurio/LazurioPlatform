@@ -44,6 +44,7 @@ import {
   parseShell,
   type Shell,
   type ShellAccount,
+  type ShellBuddy,
   type ShellBuddySignal,
   type ShellSignedOut,
   shellSchema,
@@ -66,6 +67,7 @@ import {
 import { createGuideLayer } from "./guide-layer";
 import { icon, type ShellIcon, tileIcon, tilePaints } from "./icons";
 import {
+  badgedMark,
   drawIdentity,
   environmentElement,
   organizationMark,
@@ -96,17 +98,19 @@ import {
 import { installShellTokens } from "./tokens";
 import { vendorText } from "./vendor-text" with { type: "macro" };
 import {
+  botsChatOrigin,
   type ColumnNotice,
   type ColumnSetupPrompt,
   columnHead,
   elementIdentity,
-  environmentName,
   environmentSettingsHref,
   hereOf,
   identityOrganization,
   identityText,
   initialsOf,
   type Product,
+  panelAccount,
+  panelPlace,
   panelTools,
   personalSpace,
   personalStandIn,
@@ -269,7 +273,35 @@ const permitsPanel = (shell: Shell | ShellSignedOut | null): boolean =>
   shell.chatPanel === true &&
   !onBuddysOwnPage();
 
+// The Chat that the switch in Lazurio Bots leads to (F36's addendum of
+// 2026-12-29 on the screens in Bots), by the same reads and losses as the
+// panel: it can change or go while the panel stays ready.
+let botsChat: string | null = null;
+const botsChatChanges = new EventTarget();
+
+function publishBotsChat(shell: Shell | ShellSignedOut | null): void {
+  const next =
+    !pageAway && shell?.schema === shellSchema && permitsPanel(shell)
+      ? botsChatOrigin(shell, location.origin)
+      : null;
+  if (next === botsChat) return;
+  botsChat = next;
+  botsChatChanges.dispatchEvent(new Event("change"));
+}
+
+/** Interface v1: the origin of that Chat or null, immediately and then on
+ * each change until unsubscribed. */
+export function subscribeBotsChat(
+  listener: (origin: string | null) => void,
+): () => void {
+  const notify = () => listener(botsChat);
+  notify();
+  botsChatChanges.addEventListener("change", notify);
+  return () => botsChatChanges.removeEventListener("change", notify);
+}
+
 function publishPanel(shell: Shell | ShellSignedOut | null): void {
+  publishBotsChat(shell);
   const next = !pageAway && permitsPanel(shell);
   if (next === panelReady) return;
   panelReady = next;
@@ -926,10 +958,18 @@ function openSwitcher(
   return switcher;
 }
 
-/** The person's picture; their initials or the person icon where there is
- * none or it does not load. */
-function accountPhoto(shell: Shell): HTMLElement {
-  const { avatar, initials } = shell.operator;
+/** The picture of the person signed in. */
+const accountPhoto = (shell: Shell): HTMLElement => roundPhoto(shell.operator);
+
+/** A person's picture; their initials or the person icon where there is none
+ * or it does not load. */
+function roundPhoto({
+  avatar,
+  initials,
+}: Readonly<{
+  avatar: string | null;
+  initials: string | null;
+}>): HTMLElement {
   const standIn = () => {
     const mark = element("span", "avatar");
     if (initials !== null) mark.textContent = initials;
@@ -1560,16 +1600,49 @@ export class LazurioProfile extends PanelElement {
     this.drawn = next;
     const copy = this.copy(shell);
     const environment = currentEnvironment(shell);
-    const person = shell.operator.login ?? copy.account;
-    const words = () => {
+    const who = panelAccount(shell, copy);
+    const place =
+      environment === null ? null : panelPlace(shell, environment, copy);
+    const words = ({
+      title,
+      detail,
+    }: Readonly<{ title: string; detail: string | null }>) => {
       const text = element("span", "profile-words");
-      text.append(element("span", "profile-name", person));
-      if (environment !== null)
-        text.append(
-          element("span", "profile-where", environmentName(environment, copy)),
-        );
+      // A narrow panel cuts either at the end.
+      for (const [name, line] of [
+        ["profile-name", title],
+        ["profile-where", detail],
+      ] as const) {
+        if (line === null) continue;
+        const part = element("span", name, line);
+        part.title = line;
+        text.append(part);
+      }
       return text;
     };
+    // Where the person is: whose Environment it is, then what it is called.
+    const here = () => {
+      if (place === null) return [accountPhoto(shell), words(who)];
+      const { mark, organization } = place;
+      let picture: HTMLElement;
+      if (mark.kind === "account") picture = accountPhoto(shell);
+      else if (mark.kind === "person") picture = roundPhoto(mark);
+      else {
+        picture = element("span", "avatar");
+        picture.append(icon(mark.icon, 18));
+      }
+      if (organization !== undefined)
+        picture = badgedMark(picture, organization);
+      // The words beside it say the same.
+      picture.setAttribute("aria-hidden", "true");
+      return [picture, words(place)];
+    };
+    const where =
+      place === null
+        ? null
+        : [place.title, place.detail]
+            .filter((part) => part !== null)
+            .join(", ");
     // A newer Lazurio stands on its card; where there is none, or it was put
     // off, a dot here says so. The menu leads to it either way.
     const carded = version !== null && !putOff && layout !== "icon";
@@ -1579,10 +1652,10 @@ export class LazurioProfile extends PanelElement {
         : copy.updateWaits.replace("{version}", version);
     this.button.setAttribute(
       "aria-label",
-      `${copy.profile}: ${person}${dot === null ? "" : `. ${dot}`}`,
+      `${copy.profile}: ${[where, shell.operator.login === null ? null : fillShell(copy.signedInAs, { login: shell.operator.login })].filter((part) => part !== null).join(", ")}${dot === null ? "" : `. ${dot}`}`,
     );
     this.button.title = dot ?? "";
-    this.button.replaceChildren(accountPhoto(shell), words());
+    this.button.replaceChildren(...here());
     if (dot !== null) this.button.append(element("span", "update-dot"));
     this.announce(
       carded && environment !== null ? version : null,
@@ -1619,16 +1692,19 @@ export class LazurioProfile extends PanelElement {
       settings.addEventListener("click", close);
       rows.push(settings);
     }
-    const environments = element("button", "switcher-row");
-    environments.type = "button";
-    environments.setAttribute("aria-haspopup", "dialog");
-    environments.setAttribute(
-      "aria-keyshortcuts",
-      "Meta+Shift+E Control+Shift+E",
+    // The head is where the person is, and a press on it changes that.
+    const head = element("button", "profile-head");
+    head.type = "button";
+    head.setAttribute("aria-haspopup", "dialog");
+    head.setAttribute("aria-keyshortcuts", "Meta+Shift+E Control+Shift+E");
+    head.setAttribute(
+      "aria-label",
+      [copy.switchEnvironment, where]
+        .filter((part) => part !== null)
+        .join(": "),
     );
-    environments.append(...rowWords("building", copy.environments));
-    environments.addEventListener("click", () => this.showEnvironments());
-    rows.push(environments);
+    head.append(...here(), icon("chevron-right", 16));
+    head.addEventListener("click", () => this.showEnvironments());
     const theirs: readonly RailAccountEntry[] =
       account.kind === "menu"
         ? account.entries
@@ -1641,17 +1717,17 @@ export class LazurioProfile extends PanelElement {
             },
           ];
     const own = theirs.map((entry) => accountRow(this, entry, "user", close));
-    const head = element("div", "profile-head");
-    head.append(accountPhoto(shell), words());
+    const signedIn = element("div", "profile-account");
+    signedIn.append(accountPhoto(shell), words(who));
     const list = element("div", "switcher-list");
-    list.append(head, ...rows, element("hr"), ...own);
+    list.append(head, ...rows, element("hr"), signedIn, ...own);
     // The account may answer while the menu or the list is open.
     const at = [...this.menu.querySelectorAll("a, button")].indexOf(
       this.root.activeElement as Element,
     );
     this.menu.setAttribute("aria-label", copy.profile);
     this.menu.replaceChildren(list);
-    if (at >= 0) [...rows, ...own][at]?.focus();
+    if (at >= 0) [head, ...rows, ...own][at]?.focus();
     if (this.picker.open) this.switcher?.update(shell);
     if (this.button.parentNode === null)
       this.root.replaceChildren(
@@ -2205,8 +2281,8 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
 
   // Coming back to this page, perhaps from Buddy's own page where the
   // person signed in: while Buddy is not available here the page asks
-  // again, and his bubble comes back on a yes (F60's addendum of
-  // 2026-12-09).
+  // again, and his bubble gets its colours back on a yes (F60's addenda of
+  // 2026-12-09 and 2026-12-30).
   private readonly cameBack = () => {
     if (document.visibilityState === "visible") this.bubble?.returned();
   };
@@ -2390,7 +2466,12 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
     if (origin === null && this.bubble === null) return;
     this.bubble ??= createBuddyBubble({
       origin: () => this.origin(),
+      otherNetwork: () => this.named()?.otherNetwork === true,
       probe: (probe) => this.view?.probe(probe),
+      later: (run, ms) => {
+        const timer = setTimeout(run, ms);
+        return () => clearTimeout(timer);
+      },
       facts: () => {
         const shell = state.drawn();
         if (shell === null && !this.onApplication()) return null;
@@ -2425,6 +2506,7 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
             logo,
             toggle: () => this.clickLauncher(),
             escape: () => this.bubble?.escape() ?? false,
+            retry: () => this.bubble?.retry(),
             follow: (href, event) => this.followMeeting(href, event),
             store: browserStore(),
             menu: () => this.noticeMenu(),
@@ -2665,6 +2747,8 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
     // A page that sets `open` without the person's click: the browser would
     // refuse, and this origin would never ask again.
     if (navigator.userActivation?.isActive === false) return;
+    // Greyed, he may only explain himself: no moment to ask for notices.
+    if (this.bubble?.model()?.launcher.outOfReach != null) return;
     if (
       !shouldAskBuddyNotices({
         permission: notificationPermission(),
@@ -2746,16 +2830,18 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
   /** Buddy's origin while this is the page's bubble; none on Buddy's own
    * page, where no Buddy is drawn inside Buddy. */
   private origin(): string | null {
+    return this.named()?.origin ?? null;
+  }
+  /** Buddy as the page's documents name him, for `origin`. */
+  private named(): ShellBuddy | null {
     if (!this.isConnected || bubbleHost !== this || onBuddysOwnPage())
       return null;
     const drawn = state.drawn();
-    if (drawn !== null) return drawn.buddy?.origin ?? null;
+    if (drawn !== null) return drawn.buddy ?? null;
     // An Organization's Application has no shell document: Buddy's origin
     // comes from the person's verified account, only on a page its
     // deliverer named the Application's (plan B2 of #1554).
-    return this.onApplication()
-      ? (state.viewer()?.buddy?.origin ?? null)
-      : null;
+    return this.onApplication() ? (state.viewer()?.buddy ?? null) : null;
   }
 
   /** Whether this is an Organization's Application's page, as its origin and

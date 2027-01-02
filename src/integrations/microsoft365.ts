@@ -362,6 +362,46 @@ export const microsoft365Template = "microsoft365";
 
 /** The authorization and token endpoints of the Organization's tenant: a
  * single-tenant app is reached through its tenant, never `common`. */
+/** Whether the company app has this return address registered, as Microsoft
+ * itself shows without a sign-in: asked for a silent one (`prompt=none`), it
+ * redirects with an error only to a registered address and answers anything
+ * else with a page of its own. A localhost address's port does not count, its
+ * path does. No answer, or any other, is no evidence. */
+export async function microsoft365RegistersAddress(
+  tenant: string,
+  client: string,
+  uri: string,
+  fetcher: (url: string, init: RequestInit) => Promise<Response> = fetch,
+): Promise<boolean> {
+  const url = new URL(microsoft365Endpoints(tenant).authorizationUrl);
+  url.search = new URLSearchParams({
+    client_id: client,
+    response_type: "code",
+    response_mode: "query",
+    redirect_uri: uri,
+    scope: "openid",
+    prompt: "none",
+  }).toString();
+  try {
+    const answer = await fetcher(url.href, {
+      redirect: "manual",
+      credentials: "omit",
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    await answer.body?.cancel();
+    const target = URL.parse(answer.headers.get("location") ?? "");
+    return (
+      answer.status === 302 &&
+      target !== null &&
+      `${target.origin}${target.pathname}` === uri &&
+      target.searchParams.get("error") !== null
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function microsoft365Endpoints(tenantId: string): Readonly<{
   authorizationUrl: string;
   tokenUrl: string;

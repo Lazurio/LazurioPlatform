@@ -528,3 +528,49 @@ test("a thousand-repository scan checks 999 other tips in twenty bounded queries
     49,
   ]);
 });
+
+test("a plain read is one GET, and only GitHub's 404 is missing", async () => {
+  const { github, calls } = await fakeGh(`case "$*" in
+*orgs/Example) echo '{"id":7}' ;;
+*orgs/Nobody) echo '{"message":"Not Found","status":"404"}'; exit 1 ;;
+*orgs/Hidden) echo '{"message":"Forbidden","status":"403"}'; exit 1 ;;
+*) echo 'no JSON' ;;
+esac`);
+  const read = (path: string) => github.read?.(path);
+  expect(await read("orgs/Example")).toEqual({
+    kind: "read",
+    value: { id: 7 },
+  });
+  expect(await read("orgs/Nobody")).toEqual({ kind: "missing" });
+  expect(await read("orgs/Hidden")).toEqual({ kind: "unavailable" });
+  expect(await read("orgs/Odd")).toEqual({ kind: "unavailable" });
+  expect((await calls())[0]).toBe("api --method GET orgs/Example");
+});
+
+test("a plain write sends its body whole and keeps GitHub's own refusal", async () => {
+  const { github, calls } = await fakeGh(`case "$*" in
+*orgs/Example*) /bin/cat > "$HOME/sent" ;;
+*orgs/Hidden) echo '{"message":"Must be an owner","status":"403"}'; exit 1 ;;
+*orgs/Slow*) exit 1 ;;
+esac`);
+  // Nested lists of objects, which gh's own fields would take apart.
+  const rules = { rules: [{ type: "a", parameters: { x: 1, y: true } }] };
+  expect(await github.write?.("POST", "orgs/Example/rules", rules)).toEqual({
+    kind: "done",
+  });
+  expect(
+    JSON.parse(await readFile(join(parent, "home", "sent"), "utf8")),
+  ).toEqual(rules);
+  expect(await github.write?.("DELETE", "orgs/Hidden")).toEqual({
+    kind: "refused",
+    detail: "HTTP 403 Must be an owner",
+  });
+  expect(await github.write?.("PATCH", "orgs/Slow", {})).toEqual({
+    kind: "unavailable",
+  });
+  expect(await calls()).toEqual([
+    "api --method POST orgs/Example/rules --input -",
+    "api --method DELETE orgs/Hidden",
+    "api --method PATCH orgs/Slow --input -",
+  ]);
+});

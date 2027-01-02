@@ -79,7 +79,7 @@ Each one is a slot in the Organization's `modules.manifest.json`; a Team is a
 declaration on the slot, not a directory, and a Team reaches a Module through its
 live GitHub grant. The catalog (`lazurio organization list`, `lazurio module list`)
 reads every Module through its slot. A slot whose repository is not created yet
-carries `status: "planned_slot"`. The old `modules/` layout is retired. Who may
+carries `status: "planned_slot"`, and `lazurio module create` founds it in place. The old `modules/` layout is retired. Who may
 start a Module follows the Organization's manifest and live GitHub grants, never a
 check inside the App against the Team an Environment runs under (decision
 [0176](decision-register.md#0176--modules-sit-side-by-side-in-workspace-an-app-reads-a-declared-sibling-only-as-slug)).

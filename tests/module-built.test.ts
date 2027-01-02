@@ -686,11 +686,26 @@ test("two apps compete for the one build: the one waiting behind the other's bui
   const { operations } = fixture;
   try {
     await fixture.hold();
-    // site's build runs (held); next's waits for the one build.
-    const first = operations.ensure("site", { mayStart: true, waitMs: 300 });
-    expect(answer(await first).outcome).toBe("build-pending");
-    const waiting = answer(
-      await operations.ensure("next", { mayStart: true, waitMs: 300 }),
+    // While site is held, ensure joins each start already in progress.
+    // The first answer can precede even the record of the wait.
+    const pending = async (id: string) =>
+      answer(await operations.ensure(id, { mayStart: true, waitMs: 300 }));
+    const first = await until(
+      () => pending("site"),
+      ({ outcome, build }) =>
+        outcome !== "start-pending" && !build?.building?.queued,
+    );
+    expect(first).toMatchObject({
+      outcome: "build-pending",
+      healthy: false,
+      build: {
+        building: { commit: fixture.head(), queued: false },
+        current: null,
+      },
+    });
+    const waiting = await until(
+      () => pending("next"),
+      ({ outcome }) => outcome !== "start-pending",
     );
     expect(waiting).toMatchObject({
       outcome: "build-pending",
@@ -702,13 +717,17 @@ test("two apps compete for the one build: the one waiting behind the other's bui
       ["site", fixture.port],
       ["next", fixture.port3],
     ] as const) {
-      const ready = answer(
-        await until(
-          () => operations.ensure(id, { mayStart: true, waitMs: 2000 }),
-          (result) => result.kind === "module" && result.healthy,
-        ),
+      const ready = await until(
+        async () =>
+          answer(
+            await operations.ensure(id, { mayStart: false, waitMs: 2000 }),
+          ),
+        (result) => result.healthy,
       );
-      expect(ready.build).toMatchObject({ mode: "built", building: null });
+      expect(ready).toMatchObject({
+        healthy: true,
+        build: { mode: "built", building: null },
+      });
       expect(
         await fetch(`http://127.0.0.1:${port}/`).then((response) =>
           response.text(),

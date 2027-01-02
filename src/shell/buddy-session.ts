@@ -6,7 +6,7 @@ import { environmentIdOf, isShellBuddyOrigin } from "./contract";
 // Module's page straight from a link has no session yet at their Osobní
 // Prostředí's gateway, which lives only on `.<login>.lazurio.io` and is made
 // only by a top-level redirect through the issuer. Buddy's picture then
-// answers 401 and the bubble stays away (the addendum of 2026-12-09).
+// answers 401 and he stands greyed (the addendum of 2026-12-30).
 // Opening the Osobní Prostředí's Launchpad makes that session; this does the
 // same, once:
 // - When his picture failed, the page asks only whether his origin is

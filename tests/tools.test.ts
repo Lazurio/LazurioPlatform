@@ -5,6 +5,7 @@ import {
   mkdtemp,
   readFile,
   realpath,
+  rm,
   stat,
   symlink,
   writeFile,
@@ -1046,6 +1047,72 @@ test("each catalog probe reads signed in, as whom, signed out or unknown from it
   expect(signInLabel({ email: "a" })).toBeUndefined();
 });
 
+test("composio's sign-in: only Composio's own refusal of the key makes it lapsed, and a check that failed settles nothing (#1946)", async () => {
+  const none =
+    '{"account_type":"human","email":null,"current_org_name":null,"enhanced_controls_enabled":null}\n';
+  const read = async (
+    whoami: ReturnType<typeof answer> | "timeout",
+    orgs: ReturnType<typeof answer> | "timeout" = answer("[]"),
+  ) => {
+    const asked: string[] = [];
+    const [signIn] = await toolsSignIn(
+      [
+        {
+          probe: probeOf("composio"),
+          status: {
+            name: "composio",
+            command: "composio",
+            installed: true,
+            path: "/bin/composio",
+            updater: "curated",
+            source: "https://example.invalid",
+          },
+        },
+      ],
+      {
+        path: "/bin",
+        home: "/home/o",
+        run: async (command) => {
+          asked.push(command.slice(1).join(" "));
+          return command[1] === "whoami" ? whoami : orgs;
+        },
+      },
+    );
+    return { signIn, asked };
+  };
+  const refused = answer(
+    "",
+    1,
+    'Caused by: 401 {"error":{"message":"Invalid or revoked user API key","code":2113,"slug":"UserApiKey_Unauthorized","status":401}}',
+  );
+  // A key that works, and no key at all, are known from the first answer.
+  expect(await read(answer('{"email":"op@example.com"}'), refused)).toEqual({
+    signIn: { state: "signed-in", account: "op@example.com" },
+    asked: ["whoami"],
+  });
+  for (const nothing of [answer(""), answer("", 0, "You are not logged in")])
+    expect(await read(nothing, refused)).toEqual({
+      signIn: { state: "signed-out" },
+      asked: ["whoami"],
+    });
+  // No email: Composio's answer to the key decides.
+  expect(await read(answer(none), refused)).toEqual({
+    signIn: { state: "signed-out", lapsed: true },
+    asked: ["whoami", "orgs list"],
+  });
+  for (const failed of [
+    answer("", 1, "Caused by: Unable to connect."),
+    answer("", 1, "Caused by: 503 Service Unavailable"),
+    answer('[{"id":"org_1","name":"First"}]'),
+    "timeout" as const,
+  ])
+    expect((await read(answer(none), failed)).signIn).toEqual({
+      state: "unknown",
+    });
+  // The check itself failed, whatever a later one would say.
+  expect((await read("timeout", refused)).signIn).toEqual({ state: "unknown" });
+});
+
 test("sign-in probes run in parallel for installed tools only, bounded, with PATH, HOME and XDG only", async () => {
   const calls: {
     command: readonly string[];
@@ -1176,6 +1243,35 @@ exit 1
   expect(text.text.split("\n")[1]).toBe(
     `gh        required     launchpad  enabled   2.86.0 ${join(bin, "gh")}  (signed in as octo, SSH key not linked: lazurio tools login gh --ssh-key)`,
   );
+
+  // A Composio key that Composio refuses: what the person does about it.
+  await writeFile(
+    join(bin, "composio"),
+    `#!/bin/sh
+case "$1" in
+--version) echo "0.4.3";;
+whoami) echo '{"account_type":"human","email":null}';;
+orgs) echo "401 UserApiKey_Unauthorized" >&2; exit 1;;
+esac
+`,
+  );
+  await chmod(join(bin, "composio"), 0o755);
+  const lapsed = await runToolsCommand(
+    ["list", "--folder", folder, "--sign-in"],
+    context,
+  );
+  expect(
+    (lapsed.result as { tools: Record<string, unknown>[] }).tools.find(
+      (tool) => tool.name === "composio",
+    ),
+  ).toMatchObject({
+    signIn: { state: "signed-out", lapsed: true },
+    renew: null,
+  });
+  expect(lapsed.text).toContain(
+    "(sign-in no longer valid: the provider refuses it)\n          the user signs in again in the Launchpad under Settings → Tools",
+  );
+  await rm(join(bin, "composio"));
 
   const note = (tool: string, revision: number, ...rest: string[]) =>
     run(

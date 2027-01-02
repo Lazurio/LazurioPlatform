@@ -344,7 +344,7 @@ export async function resolveAnonymousRoot(
 type Verdict = RootDeclaration | "does-not-declare" | "unavailable";
 
 async function verdict(
-  github: ContentGitHub,
+  github: Pick<ContentGitHub, "declaration">,
   login: string,
   repository: string,
 ): Promise<Verdict> {
@@ -421,7 +421,10 @@ export async function resolveOrganizationRootRepository(
 // published answer. In that case skip no names and refuse partial scans.
 // Installation keeps its original candidate order and fallback semantics.
 export async function scanPublishedRoots(
-  github: ContentGitHub,
+  github: Pick<
+    ContentGitHub,
+    "declaration" | "organizationRepositories" | "declarationSnapshot"
+  >,
   login: string,
   mode:
     | { alreadyChecked: readonly string[] }

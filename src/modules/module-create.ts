@@ -14,6 +14,7 @@ import {
   readCheckoutJson,
 } from "../providers/owned-json";
 import { carriedBun } from "../tools/environment-bun";
+import { parseModuleManifest } from "./manifest";
 import {
   organizationDryRunSteps,
   type PlannedOrganizationModule,
@@ -69,6 +70,10 @@ export type ModuleCreateRequest = Readonly<{
   /** The Teams of an Organization's module (`--teams`): its slot's
    * `teams` and its initial grants (root decision 0186 point 1). */
   teams?: readonly string[] | undefined;
+  /** An Organization's module of its creator alone (`--private`): no Teams,
+   * no slot declared, and the repository verified to reach only the creator
+   * and the Organization's Owners before anything is pushed. */
+  private?: boolean | undefined;
   /** A data repository for the module (`--data`): `<owner>/<slug>-data`
    * in repository-db, mounted as the module's `db/`. */
   data?: boolean | undefined;
@@ -78,7 +83,16 @@ export type ModuleCreateRequest = Readonly<{
  * repository's name, git for the layout, and the templates. */
 export type ModuleCreateHost = Readonly<{
   holder: PersonalspaceHolderRead;
-  github: Pick<ContentGitHub, "repository" | "viewer" | "membership" | "team">;
+  github: Pick<
+    ContentGitHub,
+    | "repository"
+    | "viewer"
+    | "membership"
+    | "team"
+    | "declaration"
+    | "organizationRepositories"
+    | "declarationSnapshot"
+  >;
   git: Pick<ContentGit, "worktree" | "ignored">;
   /** Test seam: the embedded templates by default. */
   templates?: ScaffoldTemplates | undefined;
@@ -116,6 +130,9 @@ export type ModuleCreateReport = {
   /** An Organization's module: each Team of `--teams`, its GitHub slug and
    * the permission the run grants it on the repository. */
   teams: { slug: string; github_slug: string; permission: string }[];
+  /** With `--private` only: the repository is for its creator and the
+   * Organization's Owners, and the slot is not declared by the run. */
+  access?: "creator";
   /** With `--data`: the module's data repository the run creates (private,
    * never adopted), its slot, its mount and the engine the app depends on. */
   data: {
@@ -342,6 +359,12 @@ async function plan(
       "A personal module has no Teams: it is the user's own.",
       "Leave out the Teams.",
     );
+  if (request.private === true)
+    throw new ModuleCreateRefusal(
+      "private-is-personal",
+      "A personal module is always the user's own; --private is for an Organization's module.",
+      "Leave out --private.",
+    );
   report.scope = "personalspace";
   report.module.name = `${personalspaceName}/${name}`;
   report.module.slug = name;
@@ -513,6 +536,8 @@ export function planDigest(
     addsPool: boolean;
     /** An Organization's module: the Organization and the Team grants. */
     organization?: Readonly<{ slug: string; github: string }>;
+    /** An Organization's module of its creator alone (`--private`). */
+    access?: "creator";
     grants?: readonly Readonly<{
       team: string;
       github: string;
@@ -547,6 +572,7 @@ export function planDigest(
       : {
           organization: input.organization,
           grants: input.grants ?? [],
+          ...(input.access === undefined ? {} : { access: input.access }),
         }),
     ...(input.founding === undefined ? {} : { founding: input.founding }),
     repository: input.repository,
@@ -603,6 +629,7 @@ export function confirmCommand(
     ...((request.teams ?? []).length === 0
       ? []
       : ["--teams", shellWord((request.teams ?? []).join(","))]),
+    ...(request.private === true ? ["--private"] : []),
     ...(request.data === true ? ["--data"] : []),
     ...(request.name === undefined ? [] : ["--name", shellWord(request.name)]),
     ...(request.port === undefined ? [] : ["--port", String(request.port)]),
@@ -613,10 +640,11 @@ export function confirmCommand(
 }
 
 // A word as a POSIX shell reads it: bare when it is plain, quoted otherwise.
+// Without a backslash, which the terminal output shows doubled (`shown`).
 export const shellWord = (word: string) =>
   /^[A-Za-z0-9_./:=@%+,-]+$/.test(word)
     ? word
-    : `'${word.replaceAll("'", "'\\''")}'`;
+    : `'${word.replaceAll("'", `'"'"'`)}'`;
 
 /**
  * The module's data repository (`--data`), of either form: `<owner>/<slug>-
@@ -807,18 +835,37 @@ const realpathOrNull = (path: string) => realpath(path).catch(() => null);
  * Every port a module of the Folder leases, as far as it can be read: the
  * modules of every Organization (`workspace/*`, `mission-control`,
  * `design-system`), the gateway's globs, and of the held Personalspace. A
- * declaration that cannot be read holds no port this plan could see.
+ * declaration that cannot be read holds no port this plan could see;
+ * `unread` hears of each one that is there, for a caller that must not take
+ * its ports for free. `except` leaves out one directory of
+ * `organizations/`.
  */
 export async function folderLeasePorts(
   folder: string,
   space: string | null,
+  unread: (path: string) => void = () => {},
+  except?: string,
 ): Promise<number[]> {
   const manifests: string[] = [];
+  const failed = (path: string, error: unknown) => {
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") unread(path);
+  };
   const visible = async (directory: string) =>
-    (await readdir(directory, { withFileTypes: true }).catch(() => []))
-      .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+    (
+      await readdir(directory, { withFileTypes: true }).catch((error) => {
+        failed(directory, error);
+        return [];
+      })
+    )
+      .filter((entry) => {
+        if (entry.name.startsWith(".")) return false;
+        if (entry.isSymbolicLink()) unread(join(directory, entry.name));
+        return entry.isDirectory();
+      })
       .map((entry) => join(directory, entry.name));
-  for (const root of await visible(join(folder, "organizations"))) {
+  const organizations = join(folder, "organizations");
+  for (const root of await visible(organizations)) {
+    if (except !== undefined && root === join(organizations, except)) continue;
     for (const module of await visible(join(root, "workspace")))
       manifests.push(join(module, "lazurio.module.json"));
     manifests.push(
@@ -831,7 +878,20 @@ export async function folderLeasePorts(
       manifests.push(join(module, "lazurio.module.json"));
   const ports = new Set<number>();
   for (const path of manifests) {
-    const document = await readCheckoutJson(path).catch(() => null);
+    let document: unknown;
+    try {
+      document = await readCheckoutJson(path);
+    } catch (error) {
+      failed(path, error);
+      continue;
+    }
+    // Only a manifest its own reader takes says every port; what another one
+    // says is still kept clear of.
+    try {
+      parseModuleManifest(document);
+    } catch {
+      unread(path);
+    }
     const leases = (document as { port_leases?: unknown } | null)?.port_leases;
     if (!Array.isArray(leases)) continue;
     for (const lease of leases) {

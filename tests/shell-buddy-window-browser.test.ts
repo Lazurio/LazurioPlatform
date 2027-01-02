@@ -31,6 +31,7 @@ const framePage = `<!doctype html><title>Buddy</title><input id="draft"><script>
 addEventListener("message", ({ data }) => {
   if (data.test === "ask") parent.postMessage({ type: "lazurio.buddy.layout", v: 1, mode: data.mode }, "*");
   if (data.test === "write") document.getElementById("draft").value = data.text;
+  if (data.test === "ready") parent.postMessage({ type: "lazurio.buddy.ready", v: 1 }, "*");
   if (data.test === "read") parent.postMessage({ draft: document.getElementById("draft").value }, "*");
 });
 parent.postMessage({ type: "lazurio.buddy.ready", v: 1 }, "*");
@@ -91,7 +92,7 @@ const root = () => buddy.shadowRoot;
 const frame = () => root()?.querySelector("iframe")?.contentWindow;
 window.host = {
   buddy, events,
-  withBuddy: () => account({ buddy: { origin: ${JSON.stringify(buddyOrigin)} } }),
+  withBuddy: (extra) => account({ buddy: { origin: ${JSON.stringify(buddyOrigin)}, ...extra } }),
   withoutBuddy: () => account({}),
   // Buddy whose sign the page follows, on an origin the browser has not
   // asked about notices yet; what it is asked is counted.
@@ -103,6 +104,15 @@ window.host = {
       signal: { state: "quiet", since: null, request: null, startedBy: null } } });
   },
   launcher: () => root()?.querySelector(".launcher"),
+  // What stands on the page instead of him, and what his window explains.
+  greyed: () => host.launcher()?.dataset.out ?? null,
+  explains: () => {
+    const section = root()?.querySelector(".explain");
+    return !section || section.getBoundingClientRect().width === 0
+      ? null : section.querySelector("h2").textContent;
+  },
+  frames: () => root()?.querySelectorAll("iframe").length ?? 0,
+  frameShown: () => (root()?.querySelector("iframe")?.getBoundingClientRect().height ?? 0) > 0,
   layout: () => {
     const dialog = root()?.querySelector("dialog");
     return !dialog?.open || dialog.getBoundingClientRect().width === 0
@@ -177,7 +187,15 @@ async function openHost(executable: string) {
     targetId,
     flatten: true,
   })) as { sessionId: string };
-  const network = { reaches: true };
+  // `frame`: his page as it is, without its first `ready`, or refused by
+  // his gateway's `frame-ancestors`.
+  const network = {
+    reaches: true,
+    frame: "ready" as "ready" | "silent" | "refused",
+    asked: 0,
+  };
+  type Reply = (reaches: boolean) => Promise<unknown>;
+  let onProbe: ((reply: Reply) => void) | undefined;
   cdp.onEvent((event) => {
     if (event.method !== "Fetch.requestPaused" || event.sessionId !== sessionId)
       return;
@@ -185,9 +203,18 @@ async function openHost(executable: string) {
       requestId: string;
       request: { url: string };
     };
-    const picture = new URL(request.url).pathname === "/assets/avatar.webp";
-    void (
-      network.reaches
+    const url = new URL(request.url);
+    const picture = url.pathname === "/assets/avatar.webp";
+    if (!picture) network.asked += 1;
+    const html =
+      network.frame === "silent"
+        ? framePage.replace(
+            /parent\.postMessage\([^)]*\);\n<\/script>/,
+            "</script>",
+          )
+        : framePage;
+    const reply: Reply = (reaches) =>
+      reaches
         ? cdp.send(
             "Fetch.fulfillRequest",
             {
@@ -198,10 +225,16 @@ async function openHost(executable: string) {
                   name: "content-type",
                   value: picture ? "image/png" : "text/html",
                 },
+                ...(!picture && network.frame === "refused"
+                  ? [
+                      {
+                        name: "content-security-policy",
+                        value: "frame-ancestors https://other.lazurio.io",
+                      },
+                    ]
+                  : []),
               ],
-              body: (picture ? pixel : Buffer.from(framePage)).toString(
-                "base64",
-              ),
+              body: (picture ? pixel : Buffer.from(html)).toString("base64"),
             },
             sessionId,
           )
@@ -209,8 +242,15 @@ async function openHost(executable: string) {
             "Fetch.failRequest",
             { requestId, errorReason: "AddressUnreachable" },
             sessionId,
-          )
-    ).catch(() => undefined);
+          );
+    // Only the fresh check for this open waits. The launcher picture and
+    // the frame still get their usual answers.
+    if (picture && url.searchParams.has("lazurio-reach") && onProbe) {
+      onProbe(reply);
+      onProbe = undefined;
+    } else {
+      void reply(network.reaches).catch(() => undefined);
+    }
   });
   await cdp.send(
     "Fetch.enable",
@@ -230,6 +270,11 @@ async function openHost(executable: string) {
   const page = {
     network,
     run,
+    pauseNextProbe() {
+      const probe = Promise.withResolvers<Reply>();
+      onProbe = probe.resolve;
+      return probe.promise;
+    },
     /** Waits until `expression` is true on the page. */
     async until(expression: string) {
       const started = Date.now();
@@ -258,6 +303,19 @@ async function openHost(executable: string) {
           sessionId,
         );
     },
+    async enter() {
+      const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+      await cdp.send(
+        "Input.dispatchKeyEvent",
+        { type: "keyDown", text: "\r", ...key },
+        sessionId,
+      );
+      await cdp.send(
+        "Input.dispatchKeyEvent",
+        { type: "keyUp", ...key },
+        sessionId,
+      );
+    },
     async escape() {
       const key = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 };
       for (const type of ["keyDown", "keyUp"])
@@ -266,6 +324,9 @@ async function openHost(executable: string) {
     /** The page anew, with Buddy available. */
     async fresh() {
       network.reaches = true;
+      network.frame = "ready";
+      network.asked = 0;
+      onProbe = undefined;
       await cdp.send(
         "Page.navigate",
         { url: `http://127.0.0.1:${server.port}/` },
@@ -275,9 +336,9 @@ async function openHost(executable: string) {
       // The size of the window an earlier test left in this tab.
       await run("sessionStorage.clear()");
     },
-    async withBuddy() {
+    async withBuddy(extra: Readonly<Record<string, unknown>> = {}) {
       await page.fresh();
-      await run("host.withBuddy()");
+      await run(`host.withBuddy(${JSON.stringify(extra)})`);
       await page.until("host.launcher()?.getBoundingClientRect().width > 0");
     },
     async close() {
@@ -318,9 +379,10 @@ test.skipIf(skipped)(
   "the page opens the window as a click does and closes it without moving the focus; the text inside stays",
   async () => {
     await page.withBuddy();
-    await page.run("host.buddy.open = true");
-    // His origin is asked first: not open yet.
-    expect(await page.run("host.buddy.open")).toBe(false);
+    // A fast answer can arrive between two evaluations.
+    expect(await page.run("host.buddy.open = true; host.buddy.open")).toBe(
+      false,
+    );
     await page.until("host.buddy.open");
     expect(await page.run("host.layout()")).toBe("panel");
     expect(await page.run("host.focused()")).toBe("iframe");
@@ -351,6 +413,52 @@ test.skipIf(skipped)(
   },
   30_000,
 );
+
+for (const reaches of [true, false]) {
+  test.skipIf(skipped)(
+    `opening waits for the reachability probe to ${reaches ? "succeed" : "fail"}`,
+    async () => {
+      await page.withBuddy();
+      const probe = page.pauseNextProbe();
+      await page.run("host.buddy.open = true");
+      const reply = await probe;
+      try {
+        expect(
+          await page.run(
+            "[host.buddy.open, host.layout(), host.events.length]",
+          ),
+        ).toEqual([false, "none", 0]);
+      } finally {
+        await reply(reaches);
+      }
+
+      if (reaches) {
+        await page.until("host.buddy.open");
+        expect(await page.run("[host.layout(), host.focused()]")).toEqual([
+          "panel",
+          "iframe",
+        ]);
+        expect(await page.events()).toEqual([true]);
+      } else {
+        // Greyed, and his window explains instead of an empty frame.
+        await page.until("host.buddy.open");
+        expect(
+          await page.run(
+            "[host.greyed(), host.layout(), host.explains(), host.frames(), host.focused()]",
+          ),
+        ).toEqual([
+          "silent",
+          "panel",
+          "Buddy is not answering right now",
+          0,
+          "h2",
+        ]);
+        expect(await page.events()).toEqual([true]);
+      }
+    },
+    30_000,
+  );
+}
 
 test.skipIf(skipped)(
   "the event follows the person's click, Escape and the frame's own controls, never the way between the panel and full screen",
@@ -420,13 +528,121 @@ test.skipIf(skipped)(
     await page.run("host.withoutBuddy()");
     await page.until("!host.buddy.open");
     expect(await page.events()).toEqual([false]);
-    // His origin is lost: the check before opening says so, nothing opens.
+  },
+  30_000,
+);
+
+test.skipIf(skipped)(
+  "in another network he is greyed at once and explains; nothing is loaded from him but his picture; Escape and Close give the focus back",
+  async () => {
+    // A device in both networks: his picture loads all the same.
+    await page.withBuddy({ otherNetwork: true });
+    await page.until("host.launcher().querySelector('img').naturalWidth === 1");
+    expect(
+      await page.run(
+        "[host.greyed(), host.launcher().getAttribute('aria-label'), host.launcher().querySelector('.info').getBoundingClientRect().width]",
+      ),
+    ).toEqual([
+      "network",
+      "Buddy cannot reach this page, more information",
+      24,
+    ]);
+    await page.clickLauncher();
+    expect(
+      await page.run(
+        "[host.buddy.open, host.explains(), host.frames(), host.focused()]",
+      ),
+    ).toEqual([true, "Buddy cannot reach this page", 0, "h2"]);
+    // Trying again cannot help here; what is unfolded fits in the window.
+    expect(
+      await page.run(`(() => {
+        const dialog = host.buddy.shadowRoot.querySelector("dialog");
+        const before = dialog.getBoundingClientRect();
+        dialog.querySelector("summary").click();
+        const after = dialog.getBoundingClientRect();
+        return [
+          [...dialog.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.textContent),
+          after.height > before.height && after.top >= 0 && after.bottom === before.bottom,
+          dialog.getAttribute("aria-labelledby") === dialog.querySelector("h2:not(.meet-line)").id,
+        ];
+      })()`),
+    ).toEqual([["Close"], true, true]);
+    await page.escape();
+    expect(await page.run("[host.layout(), host.focused()]")).toEqual([
+      "none",
+      "launcher",
+    ]);
+    // By the keyboard, and closed by its own button.
+    await page.enter();
+    await page.until("host.buddy.open");
+    await page.run(
+      "[...host.buddy.shadowRoot.querySelectorAll('.explain button')].at(-1).click()",
+    );
+    expect(await page.run("[host.layout(), host.focused()]")).toEqual([
+      "none",
+      "launcher",
+    ]);
+    expect(await page.events()).toEqual([true, false, true, false]);
+    expect(page.network.asked).toBe(0);
+    // Moved to the top left, he explains below himself, as tall as the words.
+    await page.run(
+      "localStorage.setItem('lazurio.buddy.place', JSON.stringify({ h: 'left', x: 20, v: 'top', y: 20 }))",
+    );
+    await page.withBuddy({ otherNetwork: true });
+    await page.clickLauncher();
+    expect(
+      await page.run(`(() => {
+        localStorage.removeItem("lazurio.buddy.place");
+        const dialog = host.buddy.shadowRoot.querySelector("dialog");
+        const at = dialog.getBoundingClientRect();
+        return [at.left, at.top, at.width, dialog.scrollHeight - dialog.clientHeight];
+      })()`),
+    ).toEqual([20, 90, 340, 0]);
+  },
+  30_000,
+);
+
+test.skipIf(skipped)(
+  "a frame that stays silent gives way to the explanation, and comes back with what is written in it once it says ready",
+  async () => {
     await page.withBuddy();
-    page.network.reaches = false;
-    await page.run("host.buddy.open = true");
-    await page.until("host.launcher().getBoundingClientRect().width === 0");
-    expect(await page.run("host.buddy.open")).toBe(false);
-    expect(await page.events()).toEqual([]);
+    page.network.frame = "silent";
+    await page.clickLauncher();
+    await page.until("host.frameShown()");
+    await page.until("host.explains() === 'Buddy is not answering right now'");
+    // The focus moved out of the hidden frame to the words.
+    expect(
+      await page.run("[host.greyed(), host.frameShown(), host.focused()]"),
+    ).toEqual(["silent", false, "h2"]);
+    await page.run("host.tell({ test: 'write', text: 'unsent' })");
+    await page.run("host.tell({ test: 'ready' })");
+    await page.until("host.frameShown()");
+    expect(
+      await page.run("[host.greyed(), host.explains(), host.focused()]"),
+    ).toEqual([null, null, "iframe"]);
+    expect(await page.run("host.draft()")).toBe("unsent");
+    expect(await page.events()).toEqual([true]);
+  },
+  30_000,
+);
+
+test.skipIf(skipped)(
+  "a frame his gateway refuses is no empty window: it explains, and Try again opens him once he answers",
+  async () => {
+    await page.withBuddy();
+    page.network.frame = "refused";
+    await page.clickLauncher();
+    await page.until("host.explains() === 'Buddy is not answering right now'");
+    page.network.frame = "ready";
+    await page.run(
+      "host.buddy.shadowRoot.querySelector('.explain-retry').click()",
+    );
+    await page.until("host.frameShown()");
+    await page.until("host.draft().then((draft) => draft === '')");
+    expect(
+      await page.run("[host.greyed(), host.explains(), host.frames()]"),
+    ).toEqual([null, null, 1]);
+    expect(page.network.asked).toBe(2);
   },
   30_000,
 );

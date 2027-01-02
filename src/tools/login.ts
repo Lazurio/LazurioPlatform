@@ -14,6 +14,11 @@ import {
 import { converse, readClaude, readCodex } from "./ai-probe";
 import { activatableTools, findTool, type ToolEntry } from "./catalog";
 import { challengeUrl } from "./challenge-url";
+import {
+  composioHoldsNoKey,
+  composioRefusesKey,
+  composioSignIn,
+} from "./composio-sign-in";
 import { ghStatus } from "./gh-status";
 import { ensureGitIdentity, type GitIdentity } from "./git-identity";
 import { plainText } from "./redact";
@@ -142,6 +147,9 @@ export type LoginFailure =
   | "unexpected-output"
   | "tool-exit"
   | "not-confirmed"
+  /** composio: its CLI holds a sign-in whose state could not be checked (it
+   * did not reach Composio), so nothing was removed or started (#1946). */
+  | "sign-in-unread"
   /** wacli: WhatsApp refused or ended the link (`logged_out`) after a QR
    * or pairing code was shown, so the pairing did not hold (#1457). */
   | "revoked"
@@ -321,6 +329,8 @@ const defaultChallengeMs = 60_000;
 // confirm the sign-in (retried every 2 s), within the minute above.
 const defaultConnectedMs = 20_000;
 const probeTimeoutMs = 10_000;
+// Removing a key Composio refuses, which only changes the CLI's own files.
+const composioLogoutMs = 15_000;
 // Linking the SSH key after the sign-in: every step is bounded by 30 s.
 const sshLinkMs = 5 * 60_000;
 // The services after an AI sign-in: a unit restart and T3 Code's refresh,
@@ -548,6 +558,14 @@ export function createLoginSessions(environment: LoginEnvironment) {
         )
       ).signIn;
     try {
+      if (entry.name === "composio")
+        return await composioSignIn(
+          (command, timeoutMs) =>
+            environment.run(command, timeoutMs, probeEnv()),
+          path,
+          signInProbe,
+          probeTimeoutMs,
+        );
       return readSignIn(
         signInProbe,
         await environment.run(
@@ -686,6 +704,15 @@ export function createLoginSessions(environment: LoginEnvironment) {
     const signIn = await probe(entry, path);
     if (!current(session) || !owned()) return "gone";
     if (signIn.state !== "signed-in") return "not-yet";
+    finishSignedIn(session, signIn, keep);
+    return "signed-in";
+  }
+
+  function finishSignedIn(
+    session: Session,
+    signIn: ToolSignIn,
+    keep?: Streamed,
+  ) {
     finish(
       session,
       {
@@ -699,7 +726,6 @@ export function createLoginSessions(environment: LoginEnvironment) {
       },
       keep,
     );
-    return "signed-in";
   }
 
   function track(session: Session, child: Streamed) {
@@ -928,11 +954,12 @@ export function createLoginSessions(environment: LoginEnvironment) {
     await linkAndFinish(session, path, signedIn);
   }
 
-  async function startComposio(
+  // Composio's first step: the login URL it printed, null for none, or
+  // undefined when the session ended.
+  async function composioLoginUrl(
     session: Session,
-    entry: ToolEntry,
     path: string,
-  ) {
+  ): Promise<string | null | undefined> {
     // Step one prints the login URL and records a pending login in the
     // tool's own store; `--no-skill-install` keeps agent plugins out.
     // It runs as a process of the session, so a cancel, an expiry or a
@@ -954,17 +981,64 @@ export function createLoginSessions(environment: LoginEnvironment) {
     answered = true;
     if (!current(session)) return;
     session.processes.delete(first);
-    if (firstExit !== 0) return fail(session, "tool-exit");
+    if (firstExit !== 0) {
+      fail(session, "tool-exit");
+      return;
+    }
     const candidate = /https?:\/\/[^\s"'<>]+/.exec(output.join("\n"))?.[0];
-    const url =
-      candidate === undefined
-        ? undefined
-        : challengeUrl(candidate, ["dashboard.composio.dev"]);
-    if (url === undefined)
-      return fail(
+    if (candidate === undefined) return null;
+    const url = challengeUrl(candidate, ["dashboard.composio.dev"]);
+    if (url === undefined) fail(session, "unexpected-url");
+    return url;
+  }
+
+  // The CLI offers no login while it holds any key, without checking it. So
+  // its silence is looked into: a sign-in that works is the outcome, a key
+  // Composio itself refuses is removed from this Environment (`composio
+  // logout`; the person's apps stay connected at Composio) for the login to
+  // start, and one that could not be checked stays as it is (#1946). True
+  // when the login may start now.
+  async function composioMayStart(
+    session: Session,
+    entry: ToolEntry,
+    path: string,
+  ): Promise<boolean> {
+    const held = await probe(entry, path);
+    if (!current(session)) return false;
+    if (held.state === "signed-in") {
+      finishSignedIn(session, held);
+      return false;
+    }
+    if (held.lapsed !== true) {
+      fail(
         session,
-        candidate === undefined ? "unexpected-output" : "unexpected-url",
+        held.state === "unknown" ? "sign-in-unread" : "unexpected-output",
       );
+      return false;
+    }
+    const removed = await environment.run(
+      [path, "logout"],
+      composioLogoutMs,
+      processEnv(),
+    );
+    if (!current(session)) return false;
+    if (removed === "timeout" || removed.exitCode !== 0) {
+      fail(session, "tool-exit");
+      return false;
+    }
+    return true;
+  }
+
+  async function startComposio(
+    session: Session,
+    entry: ToolEntry,
+    path: string,
+  ) {
+    let url = await composioLoginUrl(session, path);
+    if (url === null && (await composioMayStart(session, entry, path)))
+      url = await composioLoginUrl(session, path);
+    if (!current(session) || url === undefined) return;
+    if (url === null) return fail(session, "unexpected-output");
     session.expiresAt = now() + lifetimes.composio;
     setChallenge(session, { kind: "url", url });
     // Step two completes the pending login once the operator signed in.
@@ -1662,6 +1736,11 @@ export function createLoginSessions(environment: LoginEnvironment) {
       } catch {
         return { kind: "composio-organizations-failed", reason: "tool-exit" };
       }
+      if (composioHoldsNoKey(result) || composioRefusesKey(result))
+        return {
+          kind: "composio-organizations-failed",
+          reason: "not-signed-in",
+        };
       if (result === "timeout" || result.exitCode !== 0)
         return { kind: "composio-organizations-failed", reason: "tool-exit" };
       const organizations = parseComposioOrganizations(result.stdout);

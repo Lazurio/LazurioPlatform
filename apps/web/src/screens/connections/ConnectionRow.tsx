@@ -233,6 +233,8 @@ export function EntryActions({
       switch (entry.state) {
         case "signed-out":
           return step(gt`Connect`, "outline", { kind: "composio" });
+        case "lapsed":
+          return step(gt`Sign in again`, "outline", { kind: "composio" });
         case "not-allowed":
         case "unreadable":
           return null;

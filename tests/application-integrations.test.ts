@@ -88,6 +88,57 @@ test("a connection requires a live answer for this Application, role and connect
     verifiedContext("orders", { ...answer(context), isError: true }),
   ).toBeNull();
   expect(verifiedContext("orders", answer({ reason: "forbidden" }))).toBeNull();
+
+  // The username only labels the account (module-kit's AppPerson allows
+  // null). Without a usable one the same subject is still verified.
+  const { subject } = context.person;
+  const nameless = { ...context, app_role: "admin", person: { subject } };
+  for (const username of [null, undefined, "", "Not a username", 7])
+    expect(
+      verifiedContext(
+        "orders",
+        answer({ ...nameless, person: { subject, username } }),
+      ),
+    ).toEqual({ subject, username: null });
+  // A missing name relaxes nothing else, and a name never replaces a subject.
+  for (const patch of [
+    { module: "returns" },
+    { deployment: "environment" },
+    { channel: "webmcp" },
+    { app_role: "none" },
+    { app_role: undefined },
+    { person: { username: null } },
+    { person: { subject: null, username: "alena" } },
+    { person: { subject: "alena", username: "alena" } },
+    { person: { subject: subject.toUpperCase(), username: null } },
+  ])
+    expect(
+      verifiedContext("orders", answer({ ...nameless, ...patch })),
+    ).toBeNull();
+  const completed = answer(nameless);
+  for (const failed of [
+    { ...completed, status: "paused" },
+    { ...completed, isError: true },
+    { ...completed, structured: { ...completed.structured, status: "failed" } },
+    {
+      ...completed,
+      structured: {
+        status: "completed",
+        result: { ...completed.structured.result, ok: false },
+      },
+    },
+    {
+      ...completed,
+      structured: {
+        status: "completed",
+        result: {
+          ok: true,
+          data: { isError: true, structuredContent: nameless },
+        },
+      },
+    },
+  ])
+    expect(verifiedContext("orders", failed)).toBeNull();
 });
 
 function fixture(options: { probe?: boolean | null; context?: boolean } = {}) {
@@ -96,7 +147,7 @@ function fixture(options: { probe?: boolean | null; context?: boolean } = {}) {
   let starts = 0;
   let deletes = 0;
   let pending = false;
-  let who = "alena";
+  let person: { subject: string; username: string | null } = context.person;
   let fail = false;
   const manual = {
     slug: "manual",
@@ -112,10 +163,7 @@ function fixture(options: { probe?: boolean | null; context?: boolean } = {}) {
         ? { state: "ok", integrations: [manual], connections }
         : { state: "unavailable" },
     probe: async () => (options.probe === undefined ? true : options.probe),
-    context: async () =>
-      options.context === false
-        ? null
-        : { subject: context.person.subject, username: who },
+    context: async () => (options.context === false ? null : person),
     writing,
     matches: async () => true,
     pending: () => (pending ? {} : null),
@@ -145,8 +193,8 @@ function fixture(options: { probe?: boolean | null; context?: boolean } = {}) {
     stop: () => {
       pending = false;
     },
-    change: () => {
-      who = "bob";
+    change: (next: Partial<typeof person> = { username: "bob" }) => {
+      person = { ...person, ...next };
     },
     fail: () => {
       fail = true;
@@ -359,6 +407,25 @@ test("removal reads back a lost reply and preserves other connections", async ()
   );
   expect(f.writes).toEqual([0, 1]);
 });
+test("an account without a username is active under its connection's label and stays bound to its subject", async () => {
+  const f = fixture();
+  f.change({ username: null });
+  f.add("one");
+  const [card] = await f.service.list([offer]);
+  expect(card?.state).toBe("active");
+  expect(card?.accounts).toMatchObject([{ state: "active", name: "one" }]);
+  const selected = required(card?.accounts[0]?.id);
+  // Another account behind the same connection, also without a name.
+  f.change({ subject: "0d3f9c52-6a1e-4c0b-9f57-2b8e1d7a4c63" });
+  expect(await f.service.remove(offer, selected)).toBe(false);
+  expect(f.writes).toEqual([0, 0]);
+  const [now] = await f.service.list([offer]);
+  expect(await f.service.remove(offer, required(now?.accounts[0]?.id))).toBe(
+    true,
+  );
+  expect(f.writes).toEqual([0, 1]);
+});
+
 test("stale confirmations, unverified removal and unavailable reads never claim success", async () => {
   const f = fixture();
   f.add("first");
@@ -383,6 +450,7 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     let expired = false;
     let calls = 0;
     let missing = 1;
+    let person: unknown = context.person;
     let unreadable = false;
     const sending = Promise.withResolvers<void>();
     const deliver = Promise.withResolvers<void>();
@@ -413,7 +481,10 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
             ? { ok: false, error: { code: "tool_not_found" } }
             : expired
               ? { ok: false, error: { code: "oauth_reauth_required" } }
-              : { ok: true, data: { structuredContent: context } };
+              : {
+                  ok: true,
+                  data: { structuredContent: { ...context, person } },
+                };
         return {
           kind: "answer",
           status: 200,
@@ -601,6 +672,21 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     ).toHaveLength(2);
     missing = 0;
     expect(await guidance()).toEqual({ state: "active" });
+    // An answer without a username still verifies the account, shown by its
+    // connection's label in Executor. One without a subject does not.
+    person = { ...context.person, username: null };
+    expect((await list())[0]).toMatchObject({
+      state: "active",
+      accounts: [{ state: "active", name: "person@example.test" }],
+    });
+    expect(await guidance()).toEqual({ state: "active" });
+    person = { subject: null, username: "alena" };
+    expect((await list())[0]).toMatchObject({
+      state: "unknown",
+      accounts: [{ state: "unknown", name: "person@example.test" }],
+    });
+    expect(await guidance()).toEqual({ state: "unknown" });
+    person = context.person;
     viewer = "bob";
     allowed = false;
     expect(await guidance()).toEqual({ state: "unavailable" });

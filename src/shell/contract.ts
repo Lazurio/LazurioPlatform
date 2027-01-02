@@ -294,6 +294,10 @@ export type ShellBuddy = Readonly<{
    * person's own Osobní Prostředí, whose Launchpad follows it; absent
    * wherever the account names him. */
   signal?: ShellBuddySignal;
+  /** The page's Environment and Buddy's are in two known, different
+   * networks (F60's addendum of 2026-12-30, additive in v1): he is drawn
+   * greyed, never opened. Only the account says it; absent otherwise. */
+  otherNetwork?: true;
 }>;
 
 export type Shell = Readonly<{
@@ -474,7 +478,8 @@ export const isBuddysOwnPage = (origin: string): boolean =>
 /** The `buddy` member of either document: absent or null is none
  * (`undefined`); otherwise an object whose `origin` is Buddy's
  * (`isShellBuddyOrigin`), or `false` for anything else. Members it does not
- * know are ignored, as in every member of the documents. */
+ * know are ignored, as in every member of the documents, and so is an
+ * `otherNetwork` that is not `true`. */
 export function parseShellBuddy(
   value: unknown,
 ): ShellBuddy | undefined | false {
@@ -485,11 +490,11 @@ export function parseShellBuddy(
     value.signal === undefined
       ? undefined
       : (parseBuddySignal(value.signal) ?? unavailableSignal);
-  return Object.freeze(
-    signal === undefined
-      ? { origin: value.origin }
-      : { origin: value.origin, signal },
-  );
+  return Object.freeze({
+    origin: value.origin,
+    ...(signal === undefined ? {} : { signal }),
+    ...(value.otherNetwork === true ? { otherNetwork: true as const } : {}),
+  });
 }
 
 /** Whether an entry's id is the one its Apps address gives it: an https
@@ -1054,8 +1059,9 @@ export type ShellAccount = Readonly<{
   preferences: Readonly<{ openApps: "tab" | "same" }>;
   /** Buddy's bubble for the requesting Environment (decision F60, additive in
    * v1): the Dashboard names it for everyone who has Buddy, whatever network
-   * the request comes from (root decision 0210, addendum of 2026-11-25); the
-   * page alone decides whether it can reach his window. Its origin is that of
+   * the request comes from (root decision 0210, addendum of 2026-11-25), and
+   * says where the two are in different networks (`otherNetwork`); otherwise
+   * the page alone decides whether it can reach his window. Its origin is that of
    * an Environment of kind `personal` the document lists. */
   buddy?: ShellBuddy;
   /** The applications colleagues made available to the person (decision

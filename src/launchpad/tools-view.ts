@@ -258,7 +258,8 @@ function parseSignIn(input: unknown): ToolSignIn | null {
     !optionalText(value.organization) ||
     (value.identity !== undefined &&
       !identities.includes(value.identity as GhIdentity)) ||
-    (value.workflow !== undefined && typeof value.workflow !== "boolean")
+    (value.workflow !== undefined && typeof value.workflow !== "boolean") ||
+    (value.lapsed !== undefined && value.lapsed !== true)
   )
     return null;
   const ssh = value.ssh === undefined ? undefined : parseSshStatus(value.ssh);
@@ -267,6 +268,7 @@ function parseSignIn(input: unknown): ToolSignIn | null {
   if (limit === null) return null;
   return {
     state: value.state,
+    ...(value.lapsed === undefined ? {} : { lapsed: value.lapsed }),
     ...(limit === undefined ? {} : { limit }),
     ...(value.account === undefined ? {} : { account: value.account }),
     ...(value.organization === undefined
@@ -832,7 +834,10 @@ export function signInLine(
 ): string {
   const signIn = tool.signIn;
   if (signIn === undefined) return copy.toolsSignInUnchecked;
-  if (signIn.state === "signed-out") return copy.toolsSignedOut;
+  if (signIn.state === "signed-out")
+    return signIn.lapsed === true
+      ? copy.toolsSignInLapsed
+      : copy.toolsSignedOut;
   if (signIn.state === "unknown") return copy.toolsSignInUnknown;
   if (
     brokered &&
@@ -1345,6 +1350,7 @@ const loginFailures = [
   "unexpected-output",
   "tool-exit",
   "not-confirmed",
+  "sign-in-unread",
   "revoked",
   "invalid-phone",
   "spawn-failed",
@@ -1893,6 +1899,7 @@ export function loginEndMessage(
       "unexpected-output": "toolsLoginFailureOutput",
       "tool-exit": "toolsLoginFailureExit",
       "not-confirmed": "toolsLoginFailureNotConfirmed",
+      "sign-in-unread": "toolsLoginFailureUnread",
       revoked: "toolsLoginFailureRevoked",
       "invalid-phone": "toolsLoginPhoneInvalid",
       "spawn-failed": "toolsLoginFailureSpawn",
@@ -1906,6 +1913,7 @@ export function loginEndMessage(
       message: copy[reasons[state.reason]],
       agent:
         state.reason !== "invalid-phone" &&
+        state.reason !== "sign-in-unread" &&
         state.reason !== "not-signed-in" &&
         state.reason !== "environment-unreadable",
       retry: true,

@@ -10,7 +10,7 @@ import type { PageRoutes } from "./page";
 import { webFilesPath } from "./web-build";
 
 // The Platform's web (apps/web): the pages `<lazurio-screen>` frames in Chat
-// (F36's addendum of 2026-12-26) and the files they load. Only a hosted
+// and in Bots (F36's addenda of 2026-12-26 and 2026-12-29) and the files they load. Only a hosted
 // Launchpad serves them, through its inner listener and after the gateway's
 // admission (server.ts); the Launchpad's own page has none of it.
 
@@ -31,18 +31,21 @@ const pictures: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** The headers of a screen's page behind the gateway: only the Environment's
- * own Chat may frame it, a list narrower than Nová karta's, and nobody a step
+ * own Chat and Bots may frame it, a list narrower than Nová karta's, and nobody a step
  * page, which may itself show the Environment browser (`browserOrigin`) for a
  * sign-in that runs there. The page runs and loads nothing but the
  * Launchpad's own. Styles may stand in the page, as its components place some
  * there, and a picture may be one it made itself from a file's bytes
  * (`blob:`). Two screens also show some of GitHub's (`pictures`). */
 export function screenPageHeaders(
-  entry: Pick<MachineEntry, "t3codeOrigin">,
+  entry: Pick<MachineEntry, "t3codeOrigin" | "mausbotOrigin">,
   pathname: string,
   browserOrigin: string | null = null,
 ): Readonly<Record<string, string>> {
   const step = stepPagePaths.includes(pathname);
+  const hosts = [entry.t3codeOrigin, entry.mausbotOrigin].filter(
+    (origin) => origin !== undefined,
+  );
   return Object.freeze({
     "Content-Security-Policy": [
       "default-src 'self'",
@@ -52,7 +55,7 @@ export function screenPageHeaders(
       "base-uri 'none'",
       "form-action 'none'",
       ...(step && browserOrigin !== null ? [`frame-src ${browserOrigin}`] : []),
-      `frame-ancestors ${step ? "'none'" : entry.t3codeOrigin}`,
+      `frame-ancestors ${step ? "'none'" : hosts.join(" ")}`,
     ].join("; "),
     "X-Content-Type-Options": "nosniff",
   });
