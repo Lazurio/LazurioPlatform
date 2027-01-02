@@ -756,10 +756,20 @@ export class WhatsappIntake {
     try {
       messages = (
         await this.options.wacli.messages(group.chat, RUN_MESSAGES)
-      ).filter((message) => message.chat === group.chat && !message.service);
+      ).filter(
+        (message) =>
+          message.chat === group.chat &&
+          !message.service &&
+          // Another try gives Bots what the first one gave, so it does not matter which of them they took.
+          (!offered || offered.input.includes(message.id)),
+      );
     } catch (error) {
       this.lastError = errorText(error);
-      return fail("wacli");
+      const since = offered?.since ?? this.now();
+      // Bots may have taken it already, so wacli is asked again before the answer is given up.
+      if (!offered || this.now() - since >= BOTS_WAIT_MS) return fail("wacli");
+      offers[group.chat] = { ...offered, since };
+      return this.persist();
     }
     const chat = this.chat(group.chat);
     const payload = runEvent(
@@ -769,12 +779,7 @@ export class WhatsappIntake {
       new Set(chat.lastInput ?? []),
       (sender) => this.isTeam(sender),
     );
-    const input = [
-      ...new Set([
-        ...(offered?.input ?? []),
-        ...messages.map((message) => message.id),
-      ]),
-    ];
+    const input = offered?.input ?? messages.map((message) => message.id);
     const id = `wa:${group.key}:${trigger.ids.at(-1)}`;
     let taken: { run: string; duplicate: boolean };
     try {

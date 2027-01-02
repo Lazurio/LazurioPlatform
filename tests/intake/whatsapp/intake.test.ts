@@ -3184,7 +3184,7 @@ describe("a restart or a change in the middle", () => {
     again.runs.set("run-1", must(h.runs.get("run-1")));
     await again.intake.catchUp();
     expect(again.saved().runs).toMatchObject([
-      { runId: "run-1", ids: [first.id] },
+      { runId: "run-1", ids: [first.id], inputIds: [first.id] },
     ]);
     expect(again.saved().pending[A]?.ids).toEqual([second.id]);
     await again.intake.tick();
@@ -3197,7 +3197,54 @@ describe("a restart or a change in the middle", () => {
       `wa:a:${first.id}`,
       `wa:a:${second.id}`,
     ]);
+    // The run never saw the second question, so that one is new to the next run, and the first is not.
+    expect(
+      again
+        .events()
+        .at(-1)
+        ?.messages.map((message) => [message.id, message.new]),
+    ).toEqual([
+      [first.id, undefined],
+      [second.id, true],
+    ]);
     expect(again.saved()).toMatchObject({ pending: {}, offers: {} });
+  });
+
+  it("gives Bots at another try what the first one gave, though newer messages came meanwhile", async () => {
+    const h = harness();
+    h.bots.take = () => {
+      h.queued.pop();
+      throw new WorkRefusal("unreachable", "never arrived");
+    };
+    const first = await h.incoming({ chat: A, text: `${MENTION} první` });
+    h.stored({ chat: A, text: "Ještě doplním podrobnosti." });
+    delete h.bots.take;
+    await h.intake.tick();
+    expect(h.queued).toHaveLength(1);
+    expect(h.events()[0]?.messages.map((message) => message.id)).toEqual([
+      first.id,
+    ]);
+    expect(h.saved().runs).toMatchObject([{ inputIds: [first.id] }]);
+  });
+
+  it("does not give up a question Bots may have taken because wacli fails to read once", async () => {
+    const h = harness();
+    h.bots.take = () => {
+      throw new WorkRefusal("unreachable", "no answer");
+    };
+    await h.incoming({ chat: A, text: `${MENTION} první` });
+    delete h.bots.take;
+    const read = h.wacli.messages.bind(h.wacli);
+    h.wacli.messages = async () => {
+      throw new Error("wacli messages list: timed out");
+    };
+    await h.intake.tick();
+    expect(h.toOperator()).toEqual([]);
+    h.wacli.messages = read;
+    await h.answer("run-1", reply(CLEAN));
+    await h.intake.tick();
+    expect(h.queued).toHaveLength(1);
+    expect(h.toGroups()).toHaveLength(1);
   });
 
   it("keeps an unsure question apart also when Bots then refuse for a while, and tells the operator once it lasts", async () => {
