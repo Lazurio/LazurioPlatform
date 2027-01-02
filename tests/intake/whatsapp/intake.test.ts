@@ -3227,6 +3227,42 @@ describe("a restart or a change in the middle", () => {
     expect(h.saved().runs).toMatchObject([{ inputIds: [first.id] }]);
   });
 
+  it("gives the whole of the first try again after any number of newer messages, as the messages stand then", async () => {
+    const h = harness();
+    h.stored({ chat: A, text: "Dobrý den, mám dotaz." });
+    const typo = h.stored({ chat: A, text: "Jde o přihlešení." });
+    const gone = h.stored({ chat: A, text: "To sem nepatří." });
+    const given: string[][] = [];
+    h.bots.take = () => {
+      given.push(
+        must(h.events().at(-1)).messages.map((message) => message.text),
+      );
+      h.queued.pop();
+      throw new WorkRefusal("unreachable", "never arrived");
+    };
+    const asked = await h.incoming({ chat: A, text: `${MENTION} poradíte?` });
+    for (let index = 0; index < 60; index++) {
+      h.clock.now += 1_000;
+      h.stored({ chat: A, text: `další zpráva ${index}` });
+    }
+    await h.intake.tick();
+    expect(given).toHaveLength(2);
+    expect(given[1]).toEqual(must(given[0]));
+    expect(readFileSync(join(h.dir, "whatsapp.json"), "utf8")).not.toContain(
+      "poradíte",
+    );
+    h.wacli.edited(typo, "Jde o přihlášení.");
+    Object.assign(gone, { service: true, text: "" });
+    delete h.bots.take;
+    await h.intake.tick();
+    expect(h.events()[0]?.trigger_message_ids).toEqual([asked.id]);
+    expect(h.events()[0]?.messages.map((message) => message.text)).toEqual([
+      "Dobrý den, mám dotaz.",
+      "Jde o přihlášení.",
+      `${MENTION} poradíte?`,
+    ]);
+  });
+
   it("does not give up a question Bots may have taken because wacli fails to read once", async () => {
     const h = harness();
     h.bots.take = () => {
@@ -3234,13 +3270,13 @@ describe("a restart or a change in the middle", () => {
     };
     await h.incoming({ chat: A, text: `${MENTION} první` });
     delete h.bots.take;
-    const read = h.wacli.messages.bind(h.wacli);
-    h.wacli.messages = async () => {
-      throw new Error("wacli messages list: timed out");
+    const read = h.wacli.message.bind(h.wacli);
+    h.wacli.message = async () => {
+      throw new Error("wacli messages show: timed out");
     };
     await h.intake.tick();
     expect(h.toOperator()).toEqual([]);
-    h.wacli.messages = read;
+    h.wacli.message = read;
     await h.answer("run-1", reply(CLEAN));
     await h.intake.tick();
     expect(h.queued).toHaveLength(1);

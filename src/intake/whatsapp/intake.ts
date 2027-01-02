@@ -754,15 +754,11 @@ export class WhatsappIntake {
     };
     let messages: WaMessage[];
     try {
-      messages = (
-        await this.options.wacli.messages(group.chat, RUN_MESSAGES)
-      ).filter(
-        (message) =>
-          message.chat === group.chat &&
-          !message.service &&
-          // Another try gives Bots what the first one gave, so it does not matter which of them they took.
-          (!offered || offered.input.includes(message.id)),
-      );
+      messages = offered
+        ? await this.offeredMessages(group.chat, offered.input)
+        : (await this.options.wacli.messages(group.chat, RUN_MESSAGES)).filter(
+            (message) => message.chat === group.chat && !message.service,
+          );
     } catch (error) {
       this.lastError = errorText(error);
       const since = offered?.since ?? this.now();
@@ -859,6 +855,22 @@ export class WhatsappIntake {
     this.log(
       `[whatsapp-intake] ${group.key}: ${trigger.kind} handed to the bot (run ${taken.run})`,
     );
+  }
+
+  /** Another try gives Bots the messages the first one gave, so it does not matter which of them they took. They are read
+   * by their ids, however many came since; only ids are on the disk, so a message edited meanwhile comes as it stands now
+   * and one deleted meanwhile not at all. */
+  private async offeredMessages(
+    chat: string,
+    ids: readonly string[],
+  ): Promise<WaMessage[]> {
+    const messages: WaMessage[] = [];
+    for (const id of ids) {
+      const message = await this.options.wacli.message(chat, id);
+      if (message && (!message.service || message.edited))
+        messages.push(message);
+    }
+    return messages;
   }
 
   /** The standing instructions of a group's source, written again at each run from the group map and the note. */
