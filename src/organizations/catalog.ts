@@ -135,8 +135,7 @@ export type CatalogApp = Readonly<{
 /** Where a module's Team membership comes from: the canonical
  * `module_slots[].teams`, the legacy alias (`workspaces`, then the singular
  * `workspace`) read for compatibility, or neither (the default Team). A
- * Personalspace module has no Teams at all, nor has an Organization module
- * whose slot says `default_team: false` (`none`). */
+ * Personalspace module has no Teams at all (`none`). */
 export type TeamsSource = "teams" | "legacy-alias" | "default" | "none";
 
 /** The Team of a workspace module that declares none (decision 0041). */
@@ -146,8 +145,8 @@ export type CatalogModule = Readonly<{
   organization: string;
   module: string;
   path: string;
-  /** Team slugs, N:M, in declaration order; empty only for a module without
-   * a Team (`teamsSource` `none`). */
+  /** Team slugs, N:M, in declaration order; never empty for an Organization
+   * module (see `teamsSource`), empty for a Personalspace module. */
   teams: readonly string[];
   teamsSource: TeamsSource;
   apps: readonly CatalogApp[];
@@ -175,9 +174,7 @@ export type CatalogModule = Readonly<{
    * without the vault, and why: a note, not a refusal (root decision 0196,
    * decision F46). */
   secretsNotProvided?: readonly RuntimeSecretFinding[];
-  /** `teams-invalid` when the declared membership is not a list of slugs;
-   * `default-team-conflict` when the slot carries a `default_team` that does
-   * not count (see `slotTeams`). */
+  /** `teams-invalid` when the declared membership is not a list of slugs. */
   issues?: readonly string[];
   /** Its repository's GitHub page, read from the slot's `git.url` (or the
    * legacy `repo` or `repository`) when that names a github.com repository;
@@ -382,27 +379,12 @@ function declaredTeams(canonical: Data): CatalogTeam[] {
 // entries are dropped, and nothing left means the default Team. Display only:
 // a value that is not a list of Team slugs is reported on the module
 // (`teams-invalid`), never guessed and never blocks it.
-//
-// `default_team: false` says that the module has no Team (root decision 0254,
-// a private module of its creator). It counts only in a slot without any of
-// the three membership fields: their presence decides, never their content,
-// so every reader of the manifest comes to the same answer. Beside one of
-// them, or with another value, it is reported (`default-team-conflict`) and
-// the slot reads as it would without it.
 function slotTeams(slot: unknown): {
   teams: string[];
   source: TeamsSource;
-  issues: string[];
+  invalid: boolean;
 } {
   const value = isRecord(slot) ? slot : {};
-  const conflict =
-    Object.hasOwn(value, "default_team") &&
-    (value.default_team !== false ||
-      ["teams", "workspaces", "workspace"].some((field) =>
-        Object.hasOwn(value, field),
-      ));
-  if (Object.hasOwn(value, "default_team") && !conflict)
-    return { teams: [], source: "none", issues: [] };
   const canonical = Array.isArray(value.teams);
   const plural = !canonical && Array.isArray(value.workspaces);
   const declared: unknown[] = canonical
@@ -434,13 +416,9 @@ function slotTeams(slot: unknown): {
         !teamSlug.test(team) ||
         team === "productionspace",
     );
-  const issues = [
-    ...(invalid ? ["teams-invalid"] : []),
-    ...(conflict ? ["default-team-conflict"] : []),
-  ];
   return teams.length === 0
-    ? { teams: [defaultTeam], source: "default", issues }
-    : { teams, source: canonical ? "teams" : "legacy-alias", issues };
+    ? { teams: [defaultTeam], source: "default", invalid }
+    : { teams, source: canonical ? "teams" : "legacy-alias", invalid };
 }
 
 // Whether the default app's preparation can run as far as is known without
@@ -1059,7 +1037,9 @@ export async function readCatalogOrganization(
     await Promise.all(
       result.entries.map(async (entry) => {
         if (entry.module === null) return [];
-        const { teams, source, issues } = slotTeams(bySlotPath.get(entry.path));
+        const { teams, source, invalid } = slotTeams(
+          bySlotPath.get(entry.path),
+        );
         const apps =
           entry.kind === "module-observed" ? entry.apps.map(catalogApp) : [];
         const defaultApp =
@@ -1102,7 +1082,7 @@ export async function readCatalogOrganization(
             ...(file === undefined ? {} : { file }),
             ...(preparation ? { preparationRefused: true } : {}),
             ...secretFields(executable ? own : {}),
-            ...(issues.length === 0 ? {} : { issues: Object.freeze(issues) }),
+            ...(invalid ? { issues: Object.freeze(["teams-invalid"]) } : {}),
             ...(url === null ? {} : { url }),
             ...(absent ? { absent: true as const } : {}),
             ...(absence === undefined ? {} : { absence }),

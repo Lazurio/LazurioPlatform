@@ -2,12 +2,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 
-const PLACE_ID = "app";
+const root = document.getElementById("root");
+if (!root) throw new Error("index.html has no #root element");
 
-const place = document.getElementById(PLACE_ID);
-if (!place) throw new Error(`index.html has no element with id "${PLACE_ID}" to draw the app into`);
-
-createRoot(place).render(
+createRoot(root).render(
   <StrictMode>
     <App />
   </StrictMode>,

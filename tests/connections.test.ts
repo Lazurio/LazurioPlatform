@@ -57,8 +57,6 @@ type Daemon = {
   loseAnswer: boolean;
   /** The life Codex names for a code, in seconds; null names none. */
   lifeSeconds: number | null;
-  /** The host's clock: a second of its own could turn between the two. */
-  now: () => number;
 };
 
 /** A ledger in memory, as a file would keep it across a restart: writes
@@ -121,7 +119,6 @@ async function fakeDaemon(parent: string) {
     errorMessages: false,
     loseAnswer: false,
     lifeSeconds: 600,
-    now: Date.now,
   };
   let pairings = 0;
   const server = Bun.serve({
@@ -181,7 +178,7 @@ async function fakeDaemon(parent: string) {
                 ? {}
                 : {
                     expiresAt:
-                      Math.floor(daemon.now() / 1000) + daemon.lifeSeconds,
+                      Math.floor(Date.now() / 1000) + daemon.lifeSeconds,
                   }),
             });
           case "remoteControl/pairing/status":
@@ -196,7 +193,7 @@ async function fakeDaemon(parent: string) {
                   clientId: "client-2",
                   displayName: "iPhone",
                   platform: "ios",
-                  lastSeenAt: daemon.now(),
+                  lastSeenAt: Date.now(),
                 },
                 ...daemon.devices,
               ];
@@ -244,14 +241,12 @@ async function setup(
     restartable: boolean;
     socket: string;
     ledger: PairingLedgerStore;
-    clock: number;
   }> = {},
 ) {
   const parent = await mkdtemp(join(tmpdir(), "connections-"));
   const fake = await fakeDaemon(parent);
   const journal: Json[] = [];
-  let clock = options.clock ?? Date.now();
-  fake.daemon.now = () => clock;
+  let clock = Date.now();
   const restarts: number[] = [];
   const trusts: number[] = [];
   const host: ConnectionsHost = {
@@ -653,7 +648,7 @@ test("a restart of the Launchpad: the live code and the limit survive, no code i
       until: first.expiresAt,
     });
     expect(s.pairings()).toBe(1);
-    s.advance(first.expiresAt - s.now() + 60_000);
+    s.advance(first.expiresAt - Date.now() + 60_000);
     expect((await after.start()).kind).toBe("pairing");
     expect(s.pairings()).toBe(2);
     // The limit counts the starts the ledger kept, whichever process.
@@ -714,8 +709,7 @@ test("a code is shown only once the ledger holds its end, for every life Lazurio
   }
   // The same hour written: a restart 16 minutes later makes no second code.
   const ledger = memoryLedger();
-  // The last millisecond of a second, where an hour used to read as longer.
-  const t = await setup({ ledger: ledger.store, clock: 1_800_000_000_999 });
+  const t = await setup({ ledger: ledger.store });
   try {
     t.daemon.lifeSeconds = 60 * 60;
     const first = await t.connections.start();
@@ -731,8 +725,9 @@ test("a code is shown only once the ledger holds its end, for every life Lazurio
     // A life longer than an hour is never shown.
     const u = t.restarted();
     t.advance(60 * 60_000);
-    // The first life past the hour that whole seconds can name.
-    t.daemon.lifeSeconds = 60 * 60 + 1;
+    // Two hours from the test's clock (the fake names real time).
+    t.daemon.lifeSeconds =
+      Math.ceil((t.now() - Date.now()) / 1000) + 2 * 60 * 60;
     expect(await u.start()).toMatchObject({
       kind: "blocked",
       reason: "no-remote-control",

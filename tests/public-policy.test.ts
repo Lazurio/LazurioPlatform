@@ -146,34 +146,6 @@ test("the icons carry the MIT text of NOTICE's licensor and Lucide's notice", as
   expect(notice).toContain("apps/web/src/icons/LICENSE.");
 });
 
-// Owner decision on 2027-01-01: what Lazurio writes into an Organization's
-// repositories comes without conditions. The licence files stay here; that
-// none is written hold tests/organization-create.test.ts (the root's files by
-// their hashes) and tests/module-scaffold.test.ts (the embedded files).
-test("the templates of a root and a Module carry the whole MIT-0 text of NOTICE's licensor", async () => {
-  const notice = await repositoryText("NOTICE");
-  const licensor = /^Copyright 2026 (.+)$/m.exec(notice)?.[1] ?? "";
-  // MIT without its one condition.
-  const words = (text: string) => text.split(/\s+/).filter(Boolean).join(" ");
-  const mit0 = words(
-    mitLicense(licensor)
-      .replace("MIT License", "MIT No Attribution")
-      .replace("(c) ", "")
-      .replace(
-        /, subject to the following conditions:[\s\S]*?Software\.\n/,
-        ".",
-      ),
-  );
-  for (const directory of [
-    "src/organizations/root-template",
-    "src/modules/templates",
-  ]) {
-    const licence = await repositoryText(`${directory}/LICENSE`);
-    expect(words(licence)).toBe(mit0);
-    expect(notice).toContain(`${directory}/LICENSE`);
-  }
-});
-
 test("NOTICE lists exactly the exception's three parts, and no wider path", async () => {
   const notice = await repositoryText("NOTICE");
   const list = /The exception covers exactly:\n((?:(?:- | {2})[^\n]*\n)+)/.exec(

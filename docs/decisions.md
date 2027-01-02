@@ -215,8 +215,7 @@ URL and legacy redirect policy, artifact/package names and trusted signing ident
 Keep an auditable mapping `legacy source/ref → reviewed reused component → Platform ref`.
 Do not copy private planning, provider operations or customer context into public docs.
 Matěj selected [Elastic License 2.0](licensing.md) for newly owned Platform
-code, documentation, runtime and embedded templates; since 2027-01-01 the templates
-written into repositories are [MIT-0](licensing.md#templates-of-a-root-and-a-module-mit-0). User content and marketplace
+code, documentation, runtime and embedded templates. User content and marketplace
 submissions retain their own rights; dependencies retain original terms/notices.
 No legacy FSL source is relicensed and no automatic Apache transition applies.
 
@@ -18566,8 +18565,6 @@ stack templates here are the only ones that change.
    Environment never (`team-environment`): it acts under its Team's brokered identity.
    A member whom the Organization lets create repositories is not admitted; widening
    it changes the tile and the command together.
-   *Since the addendum of 2026-12-30 below,* `--private` admits an active Member in an
-   Organization that turned it on; the form with `--teams` stays the Owner's.
    *Clarified 2026-12-30 by an Organization Owner
    ([decision](https://github.com/Lazurio/LazurioPlatform/issues/1863#issuecomment-8237517062)):*
    an Organization Owner whom GitHub confirms live may found a module and change access
@@ -18742,68 +18739,6 @@ setting (F69 point 5). Neon or another database outside the Organization is no l
 recommended. Nothing changes in `lazurio module create`: it still creates no database, and
 `app/v4` is decided, not yet deployed (#818). Only an Organization's module has this path; for
 a personal module no database is decided.
-
-### F52 addendum of 2026-12-30: a private module of its creator (`--private`)
-
-**The first step of the member path of [0254, point 10](decision-register.md#0254--sign-in-and-access-the-passport-each-organizations-door-and-what-follows)
-(its amendment of 2026-12-17; Lazurio/LazurioPlatform#675). In source; no Organization
-has it turned on.** The target there is one authorized path that Apps and the command
-share and that needs no repository right of the member's own. This step builds what does
-not depend on that path: a module without Teams, and the proof of who reaches it.
-
-1. **The command.** `lazurio module create <Organization>/<slug> --stack <stack> --private`
-   in place of `--teams`; both, or neither, is a usage error. No Team is granted or
-   declared, and no task worktree is needed, because the run declares nothing (point 4).
-   A root-level application slot and a slot the root plans are shared ground and are
-   never founded privately. The digest covers the choice, so a confirmed plan never
-   changes from one form to the other.
-2. **Who.** An active Owner as before, or an active Member where
-   `governance.member_applications` is `"private"` in `lazurio.organization.json` on the
-   default branch of the root, as GitHub serves it. Which repository the root is comes
-   neither from the checkout, which the person could change, nor from one repository's own
-   word, since a member who may create repositories could make one that declares itself
-   the root: it is the only declared root among all of the Organization's repositories the
-   account can read, it records its ids and they are GitHub's, and GitHub names the
-   person's own permission on it, which is not admin. Two declared roots, a list that is
-   not whole, a root without recorded ids or a permission GitHub does not say admit
-   nobody. The switch is the
-   Organization's rule for this command, not a security boundary: creating a repository is
-   GitHub's to allow, with or without the command. Any other value, or none, is the refusal of before
-   (`organization-owner-required`); GitHub not answering is `github-unavailable`, never a
-   refusal. GitHub still decides whether the member may create the repository. A Team
-   Environment never.
-3. **Who reaches it** (step *access*, after *create*). GitHub's effective list of the
-   repository (`collaborators?affiliation=all`) must be exactly the creator and the
-   Organization's Owners, and no Team may have it. All of them must be listed: an Owner
-   always reaches the repository, so a list without one is not the whole list, and
-   neither is a full page. Otherwise the run stops with `access-too-wide` or
-   `access-unverified`, with the empty repository left on GitHub and nothing placed or
-   pushed. A data repository passes the same check before anything goes into it
-   (`data-access-too-wide`, `data-access-unverified`).
-4. **Not in the Organization's list yet.** Every reader takes a slot without Teams for
-   the default Team's, so declaring it now would show a private module as a shared one.
-   The run ends `action_required` with `declaration-pending` and names the slots. Apps
-   and `lazurio module list` show the module only once all readers know a slot of no
-   Team, which is a change of its own.
-5. **What this step does not do.** GitHub makes the creator an admin of the repository,
-   as when they create it by hand; the plan says so. GitHub Apps installed on all of the
-   Organization's repositories reach it too, and GitHub does not list them to a Member;
-   the plan says that as well. Apps' tile and the generated instructions still prepare a
-   request.
-
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| Admit every Member whom GitHub lets create repositories | GitHub's default lets them, so a release would open the command in Organizations that never decided it; rejected for a switch |
-| The switch in `settings` | One unknown key makes earlier releases drop the whole section (F45); `governance` keeps unknown members as authored |
-| Trust `private: true` alone | An Organization's base permission reaches every private repository; rejected |
-| Declare the slot with an empty list of Teams | Read as the default Team's today; deferred until every reader is changed |
-
-**Verification.** `tests/organization-module-create.test.ts`, "a private module": the
-member's run with only the creation written on GitHub and the root untouched; every form
-of the switch that leaves the refusal unchanged; a checkout whose locator names another
-repository with the switch on, a second declared root, a root the person administers or whose permission is unknown,
-and one without recorded ids or with other ids; each wider or incomplete answer with nothing pushed or placed; the data
-repository; a creation refused or not confirmed; a second run.
 
 ## F53 — Every Environment owns its vault: its own organization in the network's Vaultwarden, created by its technical account
 
