@@ -685,7 +685,12 @@ test("a Launchpad whose Folder holds no Organization answers Služby serveru's s
           headers,
         })
       ).json(),
-    ).toEqual({ kind: "organization-owner", owner: false, member: false });
+    ).toEqual({
+      kind: "organization-owner",
+      owner: false,
+      member: false,
+      founds: false,
+    });
     // Module start reads the Folder's own Organizations: none is Example.
     expect(
       await (

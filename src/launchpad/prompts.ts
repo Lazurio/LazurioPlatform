@@ -5,6 +5,7 @@ import {
   newModulePrompt,
   newModuleRequestPrompt,
   newPersonalModulePrompt,
+  newPrivateModulePrompt,
 } from "./apps-view";
 import { organizationName } from "./catalog-view";
 import { type PrepareTarget, preparePrompt } from "./content-view";
@@ -54,7 +55,8 @@ export const promptSchema = "lazurio.prompt.v1";
  * Environment never is. `organization-member`: only where it is an active
  * Organization Member and no Organization Owner, by the same answer, the
  * rule of the muted tile; an Organization Owner founds the module, and a Team Environment is
- * neither. `environment-operator`: the person behind this
+ * neither. `organization-founder`: such a Member where the Organization offers
+ * its Members to found private modules. `environment-operator`: the person behind this
  * Environment's admission, only where its preset has the onboarding
  * (first-run.ts `hasOnboarding`): the person a personal or work Environment
  * or a computer signs in to GitHub as, and the responsible user of an
@@ -67,6 +69,7 @@ export const promptSchema = "lazurio.prompt.v1";
 export type PromptAudience =
   | "organization-owner"
   | "organization-member"
+  | "organization-founder"
   | "environment-operator"
   | "personalspace-holder";
 
@@ -78,6 +81,10 @@ const prompts = {
   // the module, so the agent prepares a request with the skill
   // `admin-request`. It asks; it founds nothing.
   "new-module-request": { who: "organization-member", scope: "organization" },
+  // The same Member's "+ Nový modul" where the Organization lets its Members
+  // found private modules (F36 addendum of 2027-01-02): the agent founds it
+  // with `lazurio module create <Organization>/<slug> --private`.
+  "new-private-module": { who: "organization-founder", scope: "organization" },
   // "Vyřešit v Chatu" when preparing the content stopped (root decision
   // 0188): the wireframe's `preparePrompt`.
   "prepare-content": { who: "environment-operator", scope: "folder" },
@@ -117,13 +124,17 @@ export const isOrganizationPrompt = (
 ): id is OrganizationPromptId => prompts[id].scope === "organization";
 
 /** Whether GitHub's live answer `role` lets this identity get a prompt of an
- * Organization's audience; no role gets none. */
+ * Organization's audience; no role gets none. `founds`: whether the
+ * Organization offers its Members to found private modules
+ * (`checkoutOffersFounding`). */
 export const audienceAdmits = (
   audience: PromptAudience,
   role: OrganizationRole | null,
+  founds = false,
 ): boolean =>
   (audience === "organization-owner" && role === "admin") ||
-  (audience === "organization-member" && role === "member");
+  (audience === "organization-member" && role === "member") ||
+  (audience === "organization-founder" && role === "member" && founds);
 
 /** The answer of the route, and what the fork accepts. */
 export type PromptDocument = Readonly<{
@@ -176,8 +187,11 @@ export function promptDocument(
   copy: Copy,
   brief: PromptBrief | null = null,
 ): PromptDocument {
-  const prompt =
-    id === "new-module-request" ? newModuleRequestPrompt : newModulePrompt;
+  const prompt = {
+    "new-module": newModulePrompt,
+    "new-module-request": newModuleRequestPrompt,
+    "new-private-module": newPrivateModulePrompt,
+  }[id];
   return Object.freeze({
     schema: promptSchema,
     id: brief?.id ?? id,

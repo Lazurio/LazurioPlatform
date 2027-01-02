@@ -108,7 +108,12 @@ export type AppsSources = Readonly<{
   /** Whether GitHub was not heard yet on what the person may do. */
   asking?: boolean;
 }>;
-export type Roles = Readonly<{ owner: boolean; member: boolean }>;
+export type Roles = Readonly<{
+  owner: boolean;
+  member: boolean;
+  /** A Member whom the Organization lets found private applications. */
+  founds: boolean;
+}>;
 
 /** The Dashboard page of an Organization, as the shell document names it. */
 export const dashboardOf =

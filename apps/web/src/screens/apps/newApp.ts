@@ -44,8 +44,21 @@ export function descriptionProblem(text: string): "empty" | "long" | null {
 }
 export const descriptionLength = newModuleDescriptionLength;
 
+/** The same person over a template: an Organization Owner takes one over, so
+ * whoever may found only a private application asks for it. */
+export function overTemplate<
+  To extends Readonly<{ group: AppsGroup; offer: NewModuleOffer }>,
+>(to: To): To {
+  return to.offer.variant === "private"
+    ? {
+        ...to,
+        offer: { ...to.offer, id: "new-module-request", variant: "member" },
+      }
+    : to;
+}
+
 /** The brief that adds a template where the offer is for; null where it
- * cannot be added there. A member's asks the Organization Admin. */
+ * cannot be added there. Anyone but an Owner asks the Organization Admin. */
 export function templateBrief(
   template: MarketplaceOffer,
   seed: AdoptionSeed,
@@ -68,9 +81,9 @@ export function templateBrief(
     login: offer.organization,
     slug,
   };
-  return offer.variant === "member"
-    ? adoptionRequestPrompt(template, seed, organization, copy, locale)
-    : adoptionPrompt(template, seed, organization, copy, locale);
+  return offer.variant === "admin"
+    ? adoptionPrompt(template, seed, organization, copy, locale)
+    : adoptionRequestPrompt(template, seed, organization, copy, locale);
 }
 
 /** What follows once the template's brief is sent, and whether its module
@@ -92,9 +105,9 @@ export function templateWords(
     what: fill(
       own
         ? copy.marketWhatPersonal
-        : offer.variant === "member"
-          ? copy.marketRequestWhat
-          : copy.marketWhat,
+        : offer.variant === "admin"
+          ? copy.marketWhat
+          : copy.marketRequestWhat,
       values,
     ),
     taken:

@@ -19,6 +19,7 @@ export type BriefPromptId = NewModuleOffer["id"];
 const briefPrompts: readonly string[] = [
   "new-module",
   "new-module-request",
+  "new-private-module",
   "new-personal-module",
 ] satisfies readonly BriefPromptId[];
 
@@ -31,7 +32,7 @@ export const briefKeptMs = 24 * 60 * 60_000;
 export const briefsKept = 64;
 
 const briefId =
-  /^(new-module|new-module-request|new-personal-module)-([0-9a-f]{32})$/;
+  /^(new-module|new-module-request|new-private-module|new-personal-module)-([0-9a-f]{32})$/;
 
 /** The prompt a brief's id names, or null for any other id: within Chat's
  * grammar of a prompt's id (`chatPromptHref`). */

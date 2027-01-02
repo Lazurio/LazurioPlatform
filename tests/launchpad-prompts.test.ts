@@ -1,5 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initializeHandoverFolder } from "../src/folder/initialize-folder";
@@ -9,6 +16,7 @@ import {
   newModulePrompt,
   newModuleRequestPrompt,
   newPersonalModulePrompt,
+  newPrivateModulePrompt,
 } from "../src/launchpad/apps-view";
 import {
   chatTakesPromptsAt,
@@ -115,9 +123,21 @@ test("the prompts: new-module for the Organization's Owner, new-module-request f
     ["organization-member", "member", true],
     ["organization-member", "admin", false],
     ["organization-member", null, false],
+    ["organization-founder", "member", false],
   ] as const)
     expect([audience, role, audienceAdmits(audience, role)]).toEqual([
       audience,
+      role,
+      admitted,
+    ]);
+  // A private module only for a Member whom the Organization lets found one.
+  expect(promptAudience("new-private-module")).toBe("organization-founder");
+  for (const [role, admitted] of [
+    ["member", true],
+    ["admin", false],
+    [null, false],
+  ] as const)
+    expect([role, audienceAdmits("organization-founder", role, true)]).toEqual([
       role,
       admitted,
     ]);
@@ -728,6 +748,7 @@ test("hosted: a member gets the request to the Organization Admin and never the 
       kind: "organization-owner",
       owner: false,
       member: true,
+      founds: false,
     });
   } finally {
     await member.close();
@@ -747,11 +768,70 @@ test("hosted: a member gets the request to the Organization Admin and never the 
       kind: "organization-owner",
       owner: true,
       member: false,
+      founds: false,
     });
   } finally {
     await owner.close();
   }
 }, 30_000);
+
+test("hosted: a Member is offered a private module only where the Organization's checkout says so, and its Owner never", async () => {
+  for (const [value, founds] of [
+    ["service", true],
+    ["private", true],
+    ["team", false],
+  ] as const)
+    for (const owner of [false, true]) {
+      const hosted = await hostedLaunchpad(owner, "0.1.2-lazurio.3");
+      try {
+        const path = join(
+          hosted.folder,
+          "organizations",
+          "example_GEN3",
+          "lazurio.organization.json",
+        );
+        const declaration = JSON.parse(await readFile(path, "utf8"));
+        declaration.governance = {
+          ...declaration.governance,
+          member_applications: value,
+        };
+        await writeFile(path, JSON.stringify(declaration));
+        const expected = founds && !owner;
+        const role = await fetch(
+          `${hosted.base}/api/organizations/example/owner`,
+          { headers: hosted.valid },
+        );
+        expect(await role.json()).toMatchObject({ founds: expected });
+        const answer = await fetch(
+          `${hosted.base}/.lazurio/prompts/new-private-module?org=example-org`,
+          { headers: hosted.valid },
+        );
+        expect(answer.status).toBe(expected ? 200 : 404);
+        if (expected)
+          expect(await answer.json()).toMatchObject({
+            id: "new-private-module",
+            text: newPrivateModulePrompt("Example Company", "Example-Org", cs),
+          });
+        const kept = await fetch(`${hosted.base}/api/prompts/brief`, {
+          method: "POST",
+          headers: {
+            ...hosted.valid,
+            origin: hosted.entry.externalOrigin,
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            id: "new-private-module",
+            org: "Example-Org",
+            description: "Evidence reklamací.",
+          }),
+        });
+        expect(kept.status).toBe(expected ? 200 : 404);
+      } finally {
+        await hosted.close();
+      }
+    }
+}, 60_000);
 
 test("hosted: a public Environment's visitors are nobody's members, whatever its account answers", async () => {
   const open = await hostedLaunchpad(false, "0.1.2-lazurio.3", undefined, true);
@@ -763,6 +843,7 @@ test("hosted: a public Environment's visitors are nobody's members, whatever its
       kind: "organization-owner",
       owner: false,
       member: false,
+      founds: false,
     });
     const refused = await fetch(
       `${open.base}/.lazurio/prompts/new-module-request?org=example-org`,

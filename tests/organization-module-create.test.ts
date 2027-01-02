@@ -2283,7 +2283,9 @@ describe("a private module (--private)", () => {
     const begin = () => created(setup, overrides, host);
     return { ...world, setup, begin, ...(await begin()) };
   };
-  const placed = (setup: Setup) => readdir(join(setup.root, "workspace"));
+  // A directory lists its entries in an order of the filesystem's own.
+  const placed = async (setup: Setup) =>
+    (await readdir(join(setup.root, "workspace"))).sort();
   const pageOf = (name: string, data = false) =>
     foundingPage("acme", {
       name,

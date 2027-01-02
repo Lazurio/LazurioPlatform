@@ -336,6 +336,7 @@ test("hosted: the script, the fonts and the document only after the gateway's ad
       kind: "organization-owner",
       owner: false,
       member: false,
+      founds: false,
     });
     // The Steward's question of "Přístup k modulu" (S15): the same.
     const maintain = `${base}/api/organizations/example/modules/deals/maintain`;

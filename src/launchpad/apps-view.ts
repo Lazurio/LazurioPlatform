@@ -926,6 +926,9 @@ export function appsHomeParts(
      * with the
      * muted tile (F36's addendum of 2026-11-05). */
     member?: boolean;
+    /** Whether that Member may found private modules here (F36's addendum of
+     * 2027-01-02). */
+    founds?: boolean;
     /** The group's shared applications (`sharedApplicationsSection`): null
      * or absent while the account is not read, cannot be read or shares
      * nothing here, so the home then says nothing about them. */
@@ -938,6 +941,7 @@ export function appsHomeParts(
   const offer = newModuleOffer(group, {
     owner: input.owner ?? false,
     member: input.member ?? false,
+    founds: input.founds ?? false,
     holder: input.holder ?? null,
   });
   // Whoever gets the offer sees the Workspace it ends, even before the first
@@ -957,7 +961,7 @@ export function appsHomeParts(
   // A member without a module keeps the plain sentence over it: how to get
   // access stays the first thing said.
   const waiting =
-    offer?.variant === "member" &&
+    (offer?.variant === "member" || offer?.variant === "private") &&
     !sections.some(
       (section) =>
         (section.kind === "workspace" || section.kind === "applications") &&
@@ -1487,6 +1491,26 @@ export const newModuleRequestPrompt = (
     description ?? "",
   );
 
+/** The prompt of an Organization Member's "+ Nový modul" where the
+ * Organization lets its Members found private modules (F36's addendum of
+ * 2027-01-02): the Organization Owner's brief, for a module only the person
+ * has at first. */
+export const newPrivateModulePrompt = (
+  name: string,
+  login: string,
+  copy: Copy,
+  description: string | null = null,
+): string =>
+  described(
+    (description === null
+      ? copy.appsNewPrivateModulePrompt
+      : copy.appsNewPrivateModulePromptDescribed
+    )
+      .replaceAll("{name}", name)
+      .replaceAll("{login}", login),
+    description ?? "",
+  );
+
 /** The prompt "+ Nový modul" hands to Chat in the personal space (the
  * wireframe's `moduleBrief`, root decision 0185's addendum of 2026-10-13,
  * F36 addendum of 2026-10-14): the same opening, the personal space as a
@@ -1528,10 +1552,15 @@ export function personalHolderOf(list: ContentList | null): string | null {
  * personal space. The dialog builds the text with the person's description
  * (new-module-view.ts). */
 export type NewModuleOffer = Readonly<{
-  id: "new-module" | "new-module-request" | "new-personal-module";
-  /** The Organization Admin founds it, an Organization Member asks the Organization Admin for it, the
-   * personal space's holder founds it there. */
-  variant: "admin" | "member" | "personal";
+  id:
+    | "new-module"
+    | "new-module-request"
+    | "new-private-module"
+    | "new-personal-module";
+  /** The Organization Admin founds it, an Organization Member asks the Organization Admin for it or,
+   * where the Organization lets them, founds a private one, the personal
+   * space's holder founds it there. */
+  variant: "admin" | "member" | "private" | "personal";
   organization: string;
   name: string | null;
 }>;
@@ -1541,7 +1570,9 @@ export type NewModuleOffer = Readonly<{
  * says is its Organization Owner (`owner`, F36's Organization-rail
  * addendum, point 8), the prompt `new-module`, or an active Organization
  * Member (`member`, a Module Maintainer too), the muted tile and the prompt `new-module-request` (F36's addendum of
- * 2026-11-05); in the personal space listed without a reason, its verified
+ * 2026-11-05), or the plain tile and the prompt `new-private-module` where
+ * the Organization lets its Members found private modules (`founds`, F36's
+ * addendum of 2027-01-02); in the personal space listed without a reason, its verified
  * holder (`holder`, the login of the `present` personalspace item, #186), the
  * prompt `new-personal-module`. Everyone else, a Team Environment among them:
  * null. The prompt route decides again on every request, so a tile drawn
@@ -1551,6 +1582,7 @@ export function newModuleOffer(
   input: Readonly<{
     owner: boolean;
     member?: boolean;
+    founds?: boolean;
     holder: string | null;
   }>,
 ): NewModuleOffer | null {
@@ -1576,8 +1608,9 @@ export function newModuleOffer(
     };
   return input.member === true
     ? {
-        id: "new-module-request",
-        variant: "member",
+        ...(input.founds === true
+          ? { id: "new-private-module", variant: "private" }
+          : { id: "new-module-request", variant: "member" }),
         organization: login,
         name: group.name,
       }

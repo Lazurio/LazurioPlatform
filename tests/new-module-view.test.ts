@@ -37,6 +37,11 @@ const member: NewModuleOffer = {
   id: "new-module-request",
   variant: "member",
 };
+const own: NewModuleOffer = {
+  ...admin,
+  id: "new-private-module",
+  variant: "private",
+};
 const personal: NewModuleOffer = {
   id: "new-personal-module",
   variant: "personal",
@@ -67,6 +72,18 @@ test("the first screen says what a module is, and who builds it for each person"
   });
   expect(newModuleScreen("what", member, "", en)).toMatchObject({
     who: "The Organization Admin creates new modules and decides who gets access. You send them a description.",
+  });
+  // A Member who may found a private one: who has it, and the way to more.
+  expect(newModuleScreen("what", own, "", cs)).toMatchObject({
+    who: "Modul s vámi postaví agent v Chatu a nejdřív vám ukáže plán. Zatím ho budete mít jen vy a Vlastníci Organizace. Mají-li ho mít od začátku i kolegové, řekněte to agentovi a připraví žádost.",
+    template: true,
+  });
+  expect(newModuleScreen("brief", own, "Evidence reklamací.", cs)).toEqual({
+    step: "brief",
+    title: "Zadání pro agenta",
+    text: cs.newModuleBriefText,
+    brief:
+      "Chci postavit nový modul do Workspace Lazuria.\nBude v Organizaci Example Company (GitHub Example-Org), soukromý a zatím jen pro mě.\n\nMoje představa:\nEvidence reklamací.\n\nPoužij skill `new-module`. Vyptej se mě jen na to, co z mé představy nevyplývá, technické věci zvol sám a než začneš stavět, ukaž mi plán k potvrzení.",
   });
   // Templates go into an Organization only: no link that leads nowhere, and
   // no video that tells of an Organization Admin.
@@ -229,6 +246,10 @@ test("a brief's id names one of the three prompts and nothing else", () => {
   ])
     expect([id, briefPromptOf(id)]).toEqual([id, null]);
   expect(isBriefPrompt("new-module-request")).toBe(true);
+  expect(isBriefPrompt("new-private-module")).toBe(true);
+  expect(briefPromptOf(`new-private-module-${"0".repeat(32)}`)).toBe(
+    "new-private-module",
+  );
   expect(isBriefPrompt("prepare-content")).toBe(false);
 });
 

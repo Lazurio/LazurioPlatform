@@ -3,6 +3,7 @@ import {
   newModulePrompt,
   newModuleRequestPrompt,
   newPersonalModulePrompt,
+  newPrivateModulePrompt,
 } from "./apps-view";
 import type { MessageKey } from "./messages";
 
@@ -12,7 +13,8 @@ type Copy = Readonly<Record<MessageKey, string>>;
 // 2026-11-05): three screens, what a module is, what it should do, and the
 // whole brief before it goes to Chat. The same dialog speaks to an
 // Organization Admin, to an Organization Member, who asks the Organization
-// Admin instead (a Module Maintainer too), and to the holder of the personal space, who founds a module there.
+// Admin instead (a Module Maintainer too) or, where the Organization lets
+// them, founds a private module, and to the holder of the personal space, who founds a module there.
 // new-module-dialog.ts draws it. Nothing here decides who may do what: the
 // prompt route asks GitHub again.
 
@@ -48,8 +50,11 @@ export function newModuleBrief(
   const told = newModuleDescription(description);
   if (offer.variant === "personal")
     return newPersonalModulePrompt(offer.organization, copy, told);
-  const prompt =
-    offer.variant === "member" ? newModuleRequestPrompt : newModulePrompt;
+  const prompt = {
+    admin: newModulePrompt,
+    member: newModuleRequestPrompt,
+    private: newPrivateModulePrompt,
+  }[offer.variant];
   return prompt(
     offer.name ?? offer.organization,
     offer.organization,
@@ -150,7 +155,11 @@ export function newModuleScreen(
           { term: copy.newModulePartData, text: copy.newModulePartDataText },
           { term: copy.newModulePartApp, text: copy.newModulePartAppText },
         ],
-        who: member ? copy.newModuleByAdmin : copy.newModuleByAgent,
+        who: member
+          ? copy.newModuleByAdmin
+          : offer.variant === "private"
+            ? copy.newModulePrivate
+            : copy.newModuleByAgent,
         template: offer.variant !== "personal",
         video: offer.variant !== "personal",
       };

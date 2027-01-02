@@ -118,7 +118,7 @@ type Answers = {
   /** What was asked of it: the last part of the address and the body. */
   acts: string[];
   /** GitHub's answers; null where it does not answer. */
-  roles: { owner: boolean; member: boolean } | null;
+  roles: { owner: boolean; member: boolean; founds?: boolean } | null;
   maintain: boolean | null;
   picture: string | null;
   /** The skills' groups; null where they cannot be read. */
@@ -908,6 +908,50 @@ test.skipIf(!runs)(
     const [message] = (await prepared(tab)) as { text: string }[];
     expect(message?.text).toContain("Example Works");
     expect(message?.text).toContain("Admin");
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "a Member whom the Organization lets starts a private app: who has it, its own brief, and a template as a request",
+  async () => {
+    answers.roles = { owner: false, member: true, founds: true };
+    const tab = await person.tab("/composing?at=new/example");
+    await settles(title(tab), "New app");
+    // The heading is there before the answer that says what the person may.
+    const says = (page: Tab, words: string) => () =>
+      page.frame(
+        `document.querySelector('main').textContent.includes(${JSON.stringify(words)})`,
+      );
+    const own = "At first only you and the Organization Owners have it.";
+    const byAdmin = "The Organization Admin creates new apps";
+    await settles(says(tab, own), true);
+    expect(await says(tab, byAdmin)()).toBe(false);
+    await press(tab, "Build from scratch");
+    await settles(title(tab), "What should the new app do?");
+    await tab.frame(`${field}.focus()`);
+    await tab.type("Trips of our team");
+    await press(tab, "Continue in Chat");
+    await settles(async () => (await prepared(tab)).length, 1);
+    const [brief] = (await prepared(tab)) as { text: string }[];
+    expect(brief?.text).toContain("private and only mine at first");
+    expect(brief?.text).toContain("`new-module`");
+    expect(brief?.text).not.toContain("admin-request");
+
+    // An Organization Owner takes a template over: there it is a request.
+    const other = await person.tab("/composing?at=new/example");
+    await settles(title(other), "New app");
+    const { title: name } = builtInMarketplace.offers[0] as {
+      title: { en: string };
+    };
+    await press(other, name.en);
+    await settles(title(other), `New app from the template ${name.en}`);
+    await settles(says(other, byAdmin), true);
+    expect(await says(other, own)()).toBe(false);
+    await press(other, "Continue in Chat");
+    await settles(async () => (await prepared(other)).length, 1);
+    const [request] = (await prepared(other)) as { text: string }[];
+    expect(request?.text).toContain("Admin");
   },
   60_000,
 );
