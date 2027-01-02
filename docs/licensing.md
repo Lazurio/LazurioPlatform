@@ -36,7 +36,7 @@ optional company services, not required dependencies of a self-hosted Lazurio En
 | Newly owned Platform code and documentation | Elastic-2.0 and the accompanying copyright notice |
 | The Environment browser's contract: `src/browser/contract/`, the shell artifact's `browserContract` files and the functions T3 Code's overlay copied from `holds.ts` at 49d54c9 | MIT, the module's own licence file ([below](#the-environment-browsers-contract-mit)) |
 | Lazurio's icons: `apps/web/src/icons/paths.ts` | MIT, their own [LICENSE](../apps/web/src/icons/LICENSE) beside them, for anyone to use (decision F76 point 3, 2026-12-27). One drawing, `key`, is Lucide's `key-round` with its numbers rounded and stays under Lucide's ISC licence, which the same file carries |
-| Templates of an Organization's root and of a new Module, as files here and as written into a repository | MIT-0, no conditions ([below](#templates-of-a-root-and-a-module-mit-0)) |
+| Templates of an Organization's root and of a new Module without the layer of a personal one, as files here and as written into a repository | MIT-0, no conditions ([below](#templates-of-a-root-and-a-module-mit-0)) |
 | Supplied first-party runtime and the instructions, skills and manual Lazurio writes into the Folder | Elastic-2.0; retain the license and notices when copying these portions |
 | Existing reused code/assets | Exact original license and provenance; separate permission for intended reuse |
 | Binaries and dependencies | First-party parts under Elastic-2.0; bundled third-party components retain their original licenses and notices |
@@ -64,14 +64,18 @@ The grant is for the text that lands in the repository. The code that composes i
 the workflows and packages it calls and the rest of the Platform keep their own
 terms. The licence files stay here: neither command writes them.
 
-The layer `_personal/`, the `AGENTS.md` of a personal Module, stays Elastic-2.0:
-the question named only an Organization's repositories.
+The layer `_personal/`, the `AGENTS.md` of a personal Module, stays Elastic-2.0 as
+before: the question named only an Organization's repositories. Its licence is open
+in [#1958](https://github.com/Lazurio/LazurioPlatform/issues/1958).
 
-**Nothing from others.** The templates are written from what a Module needs and
-from the documentation of its framework and hold no file of a starter, so a new
-Module needs no one else's notice. Where a framework prescribes a shape, such as
-Starlight's collection `docs` in `content.config.ts`, the file follows its
-interface. The packages a Module depends on are not copied and keep their licences.
+**No starter of a framework.** Five files of the Module's templates matched public
+starters under MIT, whose notice has to go with every copy. On 2027-01-02 they
+were replaced by files written without sight of a starter or of the earlier files,
+from what a Module needs and from the interfaces of the installed packages
+(#1953 holds the brief and the author's report). Where an interface allows one way
+only, such as Starlight's collection `docs` in `content.config.ts`, another author
+arrives at the same lines. The packages a Module depends on are not copied and keep
+their licences.
 
 ## The Environment browser's contract: MIT
 

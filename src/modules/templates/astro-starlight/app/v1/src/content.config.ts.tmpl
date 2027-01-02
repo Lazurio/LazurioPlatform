@@ -1,13 +1,8 @@
-// The pages of this documentation. Starlight takes them from the collection
-// named `docs`: its loader reads src/content/docs/, its schema checks the
-// frontmatter of every page (`title` is required).
 import { defineCollection } from "astro:content";
 import { docsLoader } from "@astrojs/starlight/loaders";
 import { docsSchema } from "@astrojs/starlight/schema";
 
-const docs = defineCollection({
-  loader: docsLoader(),
-  schema: docsSchema(),
-});
-
-export const collections = { docs };
+// Starlight looks its pages up by the collection name "docs".
+export const collections = {
+  docs: defineCollection({ loader: docsLoader(), schema: docsSchema() }),
+};

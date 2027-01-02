@@ -1,16 +1,14 @@
-// Draws the App into #app of index.html, which loads this module; a module
-// runs once the page is parsed, so the element is there. StrictMode reports
-// impure components in development and adds nothing to the build.
-import * as React from "react";
-import * as ReactDOM from "react-dom/client";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 
-const page = document.querySelector("#app");
-if (page === null) throw new Error("index.html has no #app element");
+const PLACE_ID = "app";
 
-const app = ReactDOM.createRoot(page);
-app.render(
-  <React.StrictMode>
+const place = document.getElementById(PLACE_ID);
+if (!place) throw new Error(`index.html has no element with id "${PLACE_ID}" to draw the app into`);
+
+createRoot(place).render(
+  <StrictMode>
     <App />
-  </React.StrictMode>,
+  </StrictMode>,
 );
